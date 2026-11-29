@@ -2191,17 +2191,9 @@ create an interpreter for \LangVar{}, shown in
 figure~\ref{fig:interp-Lvar}.
 %
 \python{We change the \code{interp\_stmt} method in the interpreter
-  for \LangInt{} to take two extra parameters named \code{env}, which
-  we discuss in the next paragraph, and \code{cont} for
-  \emph{continuation}, which is the technical name for what comes
-  after a particular point in a program. The \code{cont} parameter is
-  the list of statements that follow the current statement.  Note
-  that \code{interp\_stmts} invokes \code{interp\_stmt} on the first
-  statement and passes the rest of the statements as the argument for
-  \code{cont}. This organization enables each statement to decide what
-  if anything should be evaluated after it, for example, allowing a
-  \code{return} statement to exit early from a function (see
-  Chapter~\ref{ch:Lfun}).}
+  for \LangInt{} to take an extra parameter named \code{env}, which
+  we discuss in the next paragraph, and add an \code{interp\_stmts}
+  method that interprets a list of statements, one after another.}
 
 The interpreter for \LangVar{} adds two new cases for
 variables and \racket{\key{let}}\python{assignment}. For
@@ -2287,24 +2279,19 @@ class InterpLint:
       case Call(Name('input_int'), []):
         return int(input())            
 
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case Expr(Call(Name('print'), [arg])):
         val = self.interp_exp(arg, env)
         print(val, end='')
-        return self.interp_stmts(cont, env)
       case Expr(value):
         self.interp_exp(value, env)
-        return self.interp_stmts(cont, env)
       case _:
         raise Exception('error in interp_stmt, unexpected ' + repr(s))
-    
+
   def interp_stmts(self, ss, env):
-    match ss:
-      case []:
-        return 0
-      case [s, *ss]:
-        return self.interp_stmt(s, env, ss)
+    for s in ss:
+      self.interp_stmt(s, env)
 
   def interp(self, p):
     match p:
@@ -2351,13 +2338,12 @@ class InterpLvar(InterpLint):
       case _:
         return super().interp_exp(e, env)
 
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case Assign([Name(id)], value):
         env[id] = self.interp_exp(value, env)
-        return self.interp_stmts(cont, env)
       case _:
-        return super().interp_stmt(s, env, cont)
+        super().interp_stmt(s, env)
 
 def interp_Lvar(p):
   return InterpLvar().interp(p)
@@ -7966,17 +7952,17 @@ class InterpLif(InterpLvar):
       case _:
         return super().interp_exp(e, env)
 
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case If(test, body, orelse):
         match self.interp_exp(test, env):
           case True:
-            return self.interp_stmts(body + cont, env)
+            self.interp_stmts(body, env)
           case False:
-            return self.interp_stmts(orelse + cont, env)
+            self.interp_stmts(orelse, env)
       case _:
-        return super().interp_stmt(s, env, cont)
-  ...      
+        super().interp_stmt(s, env)
+  ...
 \end{lstlisting}
 \fi}
 \end{tcolorbox}
@@ -11129,8 +11115,8 @@ The $\VOID{}$ expression produces the \code{\#<void>} value.
 \fi}
 {\if\edition\pythonEd\pythonColor
 %
-We add a new case for \code{While} in the \code{interp\_stmts}
-function, in which we repeatedly interpret the \code{body} so long as the
+We add a new case for \code{While} in the \code{interp\_stmt}
+method, in which we repeatedly interpret the \code{body} so long as the
 \code{test} expression remains true.
 %
 \fi}
@@ -11172,15 +11158,13 @@ function, in which we repeatedly interpret the \code{body} so long as the
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
 class InterpLwhile(InterpLif):
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case While(test, body, []):
-        if self.interp_exp(test, env):
-            self.interp_stmts(body + [s] + cont, env)
-        else:
-          return self.interp_stmts(cont, env)
+        while self.interp_exp(test, env):
+          self.interp_stmts(body, env)
       case _:
-        return super().interp_stmt(s, env, cont)
+        super().interp_stmt(s, env)
 \end{lstlisting}
 \fi}
 \end{tcolorbox}
@@ -14954,7 +14938,7 @@ class InterpLarray(InterpLtup):
       case _:
         return super().interp_exp(e, env)
 
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case Assign([Subscript(tup, index)], value):
         t = self.interp_exp(tup, env)
@@ -14963,9 +14947,8 @@ class InterpLarray(InterpLtup):
           t[n] = self.interp_exp(value, env)
         else:
           raise TrappedError('array index out of bounds')
-        return self.interp_stmts(cont, env)
       case _:
-        return super().interp_stmt(s, env, cont)
+        super().interp_stmt(s, env)
 \end{lstlisting}
 \fi}
   \end{tcolorbox}
@@ -15537,6 +15520,13 @@ the result of the function expression to obtain a function value.  We
 then extend the function's environment with the mapping of parameters to
 argument values. Finally, we interpret the body of the function in
 this extended environment.
+%
+\python{A \code{return} statement may occur inside \code{if} and
+  \code{while} statements, and it skips the rest of the function
+  body. So the case for \code{Return} raises a \code{ReturnValue}
+  exception that carries the returned value, and \code{apply\_fun}
+  catches the exception and produces its value as the result of the
+  call.}
 
 
 \begin{figure}[tp]
@@ -15586,12 +15576,20 @@ this extended environment.
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
+class ReturnValue(Exception):
+  def __init__(self, value):
+    self.value = value
+
 class InterpLfun(InterpLtup):
   def apply_fun(self, fun, args, e):
     match fun:
       case Function(name, xs, body, env):
-        new_env = env.copy().update(zip(xs, args))
-        return self.interp_stmts(body, new_env)
+        new_env = env.copy()
+        new_env.update(zip(xs, args))
+        try:
+          self.interp_stmts(body, new_env)
+        except ReturnValue as r:
+          return r.value
       case _:
         raise Exception('apply_fun: unexpected: ' + repr(fun))
     
@@ -15606,19 +15604,18 @@ class InterpLfun(InterpLtup):
       case _:
         return super().interp_exp(e, env)
 
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case Return(value):
-        return self.interp_exp(value, env)
+        raise ReturnValue(self.interp_exp(value, env))
       case FunctionDef(name, params, bod, dl, returns, comment):
         if isinstance(params, ast.arguments):
             ps = [p.arg for p in params.args]
         else:
             ps = [x for (x,t) in params]
         env[name] = Function(name, ps, bod, env)
-        return self.interp_stmts(cont, env)
       case _:
-        return super().interp_stmt(s, env, cont)
+        super().interp_stmt(s, env)
     
   def interp(self, p):
     match p:
@@ -17537,15 +17534,14 @@ class InterpLlambda(InterpLfun):
       case _:
         return super().interp_exp(e, env)
     
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case AnnAssign(lhs, typ, value, simple):
         env[lhs.id] = self.interp_exp(value, env)
-        return self.interp_stmts(cont, env)
       case Pass():
-        return self.interp_stmts(cont, env)
+        pass
       case _:
-        return super().interp_stmt(s, env, cont)
+        super().interp_stmt(s, env)
 \end{lstlisting}
 \fi}
   \end{tcolorbox}
@@ -19262,37 +19258,32 @@ class InterpLdyn(InterpLlambda):
       case _:
         return self.tag(super().interp_exp(e, env))
 
-  def interp_stmt(self, s, env, cont):
+  def interp_stmt(self, s, env):
     match s:
       case If(test, body, orelse):
         v = self.interp_exp(test, env)
         match self.untag(v, 'bool', s):
           case True:
-            return self.interp_stmts(body + cont, env)
+            self.interp_stmts(body, env)
           case False:
-            return self.interp_stmts(orelse + cont, env)
+            self.interp_stmts(orelse, env)
       case While(test, body, []):
-        v = self.interp_exp(test, env)
-        if self.untag(v, 'bool', test):
-            self.interp_stmts(body + [s] + cont, env)
-        else:
-          return self.interp_stmts(cont, env)
+        while self.untag(self.interp_exp(test, env), 'bool', test):
+          self.interp_stmts(body, env)
       case Assign([Subscript(tup, index)], value):
         tup = self.interp_exp(tup, env)
         index = self.interp_exp(index, env)
         tup_v = self.untag(tup, 'tuple', s)
         index_v = self.untag(index, 'int', s)
         tup_v[index_v] = self.interp_exp(value, env)
-        return self.interp_stmts(cont, env)
       case FunctionDef(name, params, bod, dl, returns, comment):
         if isinstance(params, ast.arguments):
             ps = [p.arg for p in params.args]
         else:
             ps = [x for (x,t) in params]
         env[name] = self.tag(Function(name, ps, bod, env))
-        return self.interp_stmts(cont, env)
       case _:
-        return super().interp_stmt(s, env, cont)
+        super().interp_stmt(s, env)
 \end{lstlisting}
 \end{tcolorbox}
 
