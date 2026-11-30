@@ -4053,12 +4053,21 @@ from \key{rax} to the destination location, as follows.
    movq %rax, -16(%rbp)
 \end{lstlisting}
 
-There is a similar corner case that also needs to be dealt with. If
-one argument is an immediate integer larger than $32$ bits (either
-greater or equal to $2^{31}$ or less than $-2^{31}$) and the
-other is a memory reference, then the instruction is invalid.  One can
-fix this, for example, by first moving the immediate integer into
+There is a similar corner case that also needs to be dealt with. An
+immediate integer that does not fit in $32$ bits (that is, greater
+than or equal to $2^{31}$ or less than $-2^{31}$) is allowed only as
+the source of a \key{movq} whose destination is a register. For
+example, the assembler rejects both of the following instructions.
+\begin{lstlisting}
+   addq $3000000000, %rcx
+   movq $3000000000, -8(%rbp)
+\end{lstlisting}
+One can fix this by first moving the immediate integer into
 \key{rax} and then using \key{rax} in place of the integer.
+\begin{lstlisting}
+   movq $3000000000, %rax
+   addq %rax, %rcx
+\end{lstlisting}
 
 \begin{exercise}
 \normalfont\normalsize Implement the \key{patch\_instructions} pass in
@@ -22700,18 +22709,29 @@ similarly for
 section~\ref{sec:select-Lany} we selected instructions for these
 operations on the basis of the idea that the underlying value was a tuple or
 array. But in the current setting, the underlying value is of type
-\PTUPLETYNAME{}\python{ or \PARRAYTYNAME{}}.  We have added three runtime
-functions to deal with this:
+\PTUPLETYNAME{}\python{ or \PARRAYTYNAME{}}.
+%
+\racket{The runtime functions
 \code{proxy\_vector\_ref},
 \code{proxy\_vector\_set}, and
-\code{proxy\_vector\_length} that inspect bit $62$ of the tag
-to determine whether the value is a proxy, and then
-dispatches to the the appropriate code.
+\code{proxy\_vector\_length} deal with this: they inspect bit $63$ of
+the tag to determine whether the value is a proxy, and then dispatch
+to the appropriate code.}
+%
+\python{The runtime provides three functions to deal with this:
+\code{proxy\_vec\_ref}, \code{proxy\_vec\_set}, and
+\code{proxy\_vec\_length}. They inspect bit $62$ of the tag to
+determine whether the value is an array or a tuple, and then call the
+corresponding function for arrays (\code{proxy\_vecof\_ref}, etc.) or
+for tuples (\code{proxy\_vector\_ref}, etc.), which inspects bit $63$
+to determine whether the value is a proxy.}
 %
 So \racket{\code{any-vector-ref}}\python{\code{any\_load\_unsafe}}
 can be translated as follows.
 We begin by projecting the underlying value out of the tagged value and
-then call the \code{proxy\_vector\_ref} procedure in the runtime.
+then call the
+\racket{\code{proxy\_vector\_ref}}\python{\code{proxy\_vec\_ref}}
+procedure in the runtime.
 {\if\edition\racketEd
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'any-vector-ref (list |$e_1$| |$e_2$|)))
@@ -22730,7 +22750,7 @@ Assign([|$\itm{lhs}$|], Call(Name('any_load_unsafe'), [|$e_1$|, |$e_2$|]))
 movq |$\neg 111$|, %rdi
 andq |$e_1'$|, %rdi
 movq |$e_2'$|, %rsi
-callq proxy_vector_ref
+callq proxy_vec_ref
 movq %rax, |$\itm{lhs'}$|
 \end{lstlisting}
 \fi}
@@ -22738,8 +22758,9 @@ movq %rax, |$\itm{lhs'}$|
 and \racket{\code{any-vector-length}}\python{\code{any\_len}} operators 
 are translated in a similar way. Alternatively, you could generate
 instructions to open-code
-the \code{proxy\_vector\_ref}, \code{proxy\_vector\_set},
-and \code{proxy\_vector\_length} functions.
+the \racket{\code{proxy\_vector\_ref}, \code{proxy\_vector\_set},
+and \code{proxy\_vector\_length}}\python{\code{proxy\_vec\_ref},
+\code{proxy\_vec\_set}, and \code{proxy\_vec\_length}} functions.
 
 \begin{exercise}\normalfont\normalsize
   Implement a compiler for the gradually typed \LangGrad{} language by
