@@ -8308,6 +8308,11 @@ class TypeCheckLvar:
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 class TypeCheckLif(TypeCheckLvar):
+  # Whether values of type t may be compared with == and !=.
+  # Every type in Lif may; later languages exclude some types.
+  def check_comparable(self, t, e):
+    pass
+
   def type_check_exp(self, e, env):
     match e:
       case Constant(value) if isinstance(value, bool):
@@ -8328,6 +8333,7 @@ class TypeCheckLif(TypeCheckLvar):
                                             or isinstance(cmp, NotEq):
         l = self.type_check_exp(left, env)
         r = self.type_check_exp(right, env)
+        self.check_comparable(l, e)
         check_type_equal(l, r, e)
         return bool
       case Compare(left, [cmp], [right]):
@@ -8376,6 +8382,10 @@ The type of a Boolean constant is \BOOLTY{}.
 %
 The equality operator requires the two arguments to have the same type,
 and therefore we handle it separately from the other operators.
+%
+\python{It also calls the \code{check\_comparable} method, which
+  accepts every type in \LangIf{}. Later type checkers override it to
+  reject \code{==} and \code{!=} on tuples, lists, and functions.}
 %
 \python{The other comparisons (less-than, etc.) require their
 arguments to be of type \INTTY{}, and they produce a \BOOLTY{}.}
@@ -12485,6 +12495,14 @@ can determine the element's type given the tuple type.
   Regarding writing an element to a tuple, the element's type must
   be equal to the ith element type of the tuple's type.
   The result type is \code{Void}.}
+%
+\python{The \code{is} operator requires its two operands to have the
+  same type. On the other hand, the type checker rejects \code{==} and
+  \code{!=} on tuples by overriding the \code{check\_comparable}
+  method. For example, after \code{t1 = 3, 7} and \code{t3 = 3, 7},
+  Python says that \code{t1 == t3} is \code{True} because \code{==}
+  compares the elements of the two tuples, but our compiler would
+  compare their addresses. So \LangVec{} programs compare tuples with \code{is}.}
 
 
 %% When allocating a tuple,
@@ -12559,6 +12577,15 @@ can determine the element's type given the tuple type.
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
 class TypeCheckLtup(TypeCheckLwhile):
+  # Tuples may not be compared with == or != (use is).
+  def check_comparable(self, t, e):
+    match t:
+      case TupleType(ts):
+        raise Exception('error: cannot compare tuples with == or != '
+                        '(use is) in ' + repr(e))
+      case _:
+        super().check_comparable(t, e)
+
   def type_check_exp(self, e, env):
     match e:
       case Compare(left, [cmp], [right]) if isinstance(cmp, Is):
@@ -14727,7 +14754,9 @@ expressions.  The type checking of the \code{len} function and the
 subscript operator are updated to handle lists. The type checker now
 also handles a subscript on the left-hand side of an assignment.
 Regarding multiplication, it takes two integers and returns an
-integer.
+integer. Like tuples, lists may not be compared with \code{==} or
+\code{!=}, so the type checker overrides \code{check\_comparable}
+to reject list types.
 %
 \fi}
 
@@ -14840,6 +14869,15 @@ class TypeCheckLarray(TypeCheckLtup):
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
     \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+  # Lists may not be compared with == or != (use is).
+  def check_comparable(self, t, e):
+    match t:
+      case ListType(ty):
+        raise Exception('error: cannot compare lists with == or != '
+                        '(use is) in ' + repr(e))
+      case _:
+        super().check_comparable(t, e)
+
   def type_check_stmts(self, ss, env):
     if len(ss) == 0:
       return VoidType()
@@ -15675,12 +15713,14 @@ Comparing functions with \racket{\code{eq?}}\python{\code{==} or
 chapter~\ref{ch:Llambda}, each reference to a function produces a new
 closure, so such a comparison would be false.)
 So in addition to the cases shown in figure~\ref{fig:type-check-Lfun},
-the type checker for \LangFun{} includes the following case for
-\racket{\code{eq?}. It checks that the first operand is not a function
+the type checker for \LangFun{} includes the following
+\racket{case for \code{eq?}. It checks that the first operand is not a function
   and then defers to the case for \code{eq?} in the super class, which
   checks that the two operands have the same type.}%
-\python{\code{==} and \code{!=}. It checks that the left operand is
-  not a function and that the two operands have the same type.}
+\python{override of the \code{check\_comparable} method, which
+  rejects function types. The case for \code{==} and \code{!=} in
+  \LangIf{} calls it on the left operand and then checks that the
+  two operands have the same type.}
 {\if\edition\racketEd
 \begin{lstlisting}
 [(Prim 'eq? (list e1 e2))
@@ -15693,14 +15733,13 @@ the type checker for \LangFun{} includes the following case for
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-case Compare(left, [cmp], [right]) if isinstance(cmp, Eq) \
-                                      or isinstance(cmp, NotEq):
-  l = self.type_check_exp(left, env)
-  r = self.type_check_exp(right, env)
-  if isinstance(l, FunctionType):
-    raise Exception('type_check_exp: cannot compare functions')
-  check_type_equal(l, r, e)
-  return bool
+# Functions may not be compared with == or !=.
+def check_comparable(self, t, e):
+  match t:
+    case FunctionType(ps, rt):
+      raise Exception('error: cannot compare functions in ' + repr(e))
+    case _:
+      super().check_comparable(t, e)
 \end{lstlisting}
 \fi}
 
