@@ -19458,7 +19458,7 @@ section~\ref{sec:compile-r7}; in the next section we describe the
   \MID \key{TupleType}\LS\key{AnyType()}^+\RS \\
   &\MID& \key{FunctionType}\LP \key{AnyType()}^{*}\key{, }\key{AnyType()}\RP \\
 \Exp & ::= & \INJECT{\Exp}{\FType} \MID \PROJECT{\Exp}{\FType} \\
-     &\MID& \CALL{\VAR{\skey{any\_tuple\_load}}}{\LS\Exp\key{, }\Exp\RS}\\
+     &\MID& \CALL{\VAR{\skey{any\_load}}}{\LS\Exp\key{, }\Exp\RS}\\
      &\MID& \CALL{\VAR{\skey{any\_len}}}{\LS\Exp\RS} \\
      &\MID& \CALL{\VAR{\skey{arity}}}{\LS\Exp\RS}  \\
      &\MID& \CALL{\VAR{\skey{make\_any}}}{\LS\Exp\key{, }\INT{\Int}\RS} 
@@ -19530,7 +19530,7 @@ simplifies the implementation and complies with the needs for
 compiling \LangDyn{}.
 
 The \racket{\code{any-vector}} operators
-\python{\code{any\_tuple\_load} and \code{any\_len}} adapt the tuple
+\python{\code{any\_load} and \code{any\_len}} adapt the tuple
 operations so that they can be applied to a value of type
 \racket{\code{Any}}\python{\code{AnyType}}.  They also generalize the
 tuple operations in that the index is not restricted to a literal
@@ -19618,7 +19618,7 @@ class TypeCheckLany(TypeCheckLlambda):
       case Project(value, typ):
         self.check_exp(value, AnyType(), env)
         return typ
-      case Call(Name('any_tuple_load'), [tup, index]):
+      case Call(Name('any_load'), [tup, index]):
         self.check_exp(tup, AnyType(), env)
         self.check_exp(index, IntType(), env)
         return AnyType()
@@ -19744,12 +19744,12 @@ class InterpLany(InterpLlambda):
             return val
           case _:
             raise Exception('failed project to ' + self.type_to_tag(typ))
-      case Call(Name('any_tuple_load'), [tup, index]):
+      case Call(Name('any_load'), [tup, index]):
         match self.interp_exp(tup, env):
           case Tagged(v, tag):
             return v[self.interp_exp(index, env)]
           case _:
-            raise Exception('in any_tuple_load untagged value')
+            raise Exception('in any_load untagged value')
       case Call(Name('any_len'), [value]):
         match self.interp_exp(value, env):
           case Tagged(value, tag):
@@ -20058,7 +20058,7 @@ $\Rightarrow$
 &
 \begin{minipage}{0.7\textwidth}
 \begin{lstlisting}
-Call(Name('any_tuple_load'),
+Call(Name('any_load'),
      [|$e_1'$|, Project(|$e_2'$|, IntType())])
 \end{lstlisting}
 \end{minipage}
@@ -20250,20 +20250,20 @@ translated in a similar way:
 %
 {\if\edition\pythonEd\pythonColor
 %
-The \code{any\_tuple\_load} operation combines the projection action
+The \code{any\_load} operation combines the projection action
 with the load operation.  Also, the load operation allows arbitrary
 expressions for the index, so the type checker for \LangAny{}
 (figure~\ref{fig:type-check-Lany}) cannot guarantee that the index is
 within bounds. Thus, we insert code to perform bounds checking at
-runtime. The translation for \code{any\_tuple\_load} is as follows.
+runtime. The translation for \code{any\_load} is as follows.
 
 \begin{lstlisting}
-Call(Name('any_tuple_load'), [|$e_1$|,|$e_2$|])
+Call(Name('any_load'), [|$e_1$|,|$e_2$|])
 |$\Rightarrow$|
 Block([Assign([|$t$|], |$e'_1$|), Assign([|$i$|], |$e'_2$|)],
       IfExp(Compare(TagOf(|$t$|), [Eq()], [Constant(2)]),
             IfExp(Compare(|$i$|, [Lt()], [Call(Name('any_len'), [|$t$|])]),
-                  Call(Name('any_tuple_load_unsafe'), [|$t$|, |$i$|]),
+                  Call(Name('any_load_unsafe'), [|$t$|, |$i$|]),
                   Call(Name('exit'), [])),
             Call(Name('exit'), [])))
 \end{lstlisting}
@@ -20317,7 +20317,7 @@ whose syntax definition is shown in figure~\ref{fig:c5-syntax}.
 \Exp &::=& \CALL{\VAR{\skey{make\_any}}}{\LS \Atm,\Atm \RS}\\
   &\MID& \key{TagOf}\LP \Atm \RP
   \MID \key{ValueOf}\LP \Atm , \FType \RP \\
-  &\MID& \CALL{\VAR{\skey{any\_tuple\_load\_unsafe}}}{\LS \Atm,\Atm \RS}\\
+  &\MID& \CALL{\VAR{\skey{any\_load\_unsafe}}}{\LS \Atm,\Atm \RS}\\
   &\MID& \CALL{\VAR{\skey{any\_len}}}{\LS \Atm \RS} \\
   &\MID& \CALL{\VAR{\skey{exit}}}{\LS\RS}
 \end{array}
@@ -20554,7 +20554,7 @@ movq %r11, |$\itm{lhs'}$|
 \end{lstlisting}
 \fi}
 
-\paragraph{\racket{\code{any-vector-ref}}\python{\code{\code{any\_tuple\_load\_unsafe}}}}
+\paragraph{\racket{\code{any-vector-ref}}\python{\code{\code{any\_load\_unsafe}}}}
 
 This operation combines the effect of \code{ValueOf} with reading an
 element of the tuple (see
@@ -20580,7 +20580,7 @@ movq 0(%r11) |$\itm{lhs'}$|
 %
 {\if\edition\pythonEd\pythonColor    
 \begin{lstlisting}
-Assign([|$\itm{lhs}$|], Call(Name('any_tuple_load_unsafe'), [|$e_1$|,|$e_2$|]))
+Assign([|$\itm{lhs}$|], Call(Name('any_load_unsafe'), [|$e_1$|,|$e_2$|]))
 |$\Longrightarrow$|
 movq $|$-8$|, %r11
 andq |$e_1'$|, %r11
@@ -20595,10 +20595,10 @@ movq 0(%r11) |$\itm{lhs'}$|
 \end{center}
 % $ pacify font lock
 
-%% \paragraph{\racket{\code{any-vector-set!}}\python{\code{any\_tuple\_store}}}
+%% \paragraph{\racket{\code{any-vector-set!}}\python{\code{any\_store}}}
 
 %% The code generation for
-%% \racket{\code{any-vector-set!}}\python{\code{any\_tuple\_store}} is
+%% \racket{\code{any-vector-set!}}\python{\code{any\_store}} is
 %% analogous to the above translation for reading from a tuple.
 
 
