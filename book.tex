@@ -18254,19 +18254,29 @@ types should be translated as follows:
 \begin{lstlisting}
 FunctionType([|$T_1, \ldots, T_n$|], |$T_r$|)
 |$\Rightarrow$|  
-TupleType([FunctionType([TupleType([]), |$T'_1, \ldots, T'_n$|], |$T'_r$|)])
+TupleType([FunctionType([Bottom(), |$T'_1, \ldots, T'_n$|], |$T'_r$|)])
 \end{lstlisting}
 \fi}
 %
 This type indicates that the first thing in the tuple is a
 function. The first parameter of the function is a tuple (a closure)
 and the rest of the parameters are the ones from the original
-function, with types $T'_1, \ldots, T'_n$.  The type for the closure
+function, with types $T'_1, \ldots, T'_n$.
+%
+\racket{The type for the closure
 omits the types of the free variables because (1) those types are not
 available in this context, and (2) we do not need them in the code that
 is generated for function application. So this type describes only the
 first component of the closure tuple. At runtime the tuple may have
-more components, but we ignore them at this point.
+more components, but we ignore them at this point.}
+%
+\python{The type for the closure is \code{Bottom()}, which the type
+  checker considers equal to every type. We do not give the closure a
+  tuple type because (1) the types of the free variables are not
+  available in this context, (2) two functions of the same type can
+  have closures with different numbers and types of free variables,
+  and (3) we do not need those types in the code that is generated for
+  function application.}
 
 We transform function application into code that retrieves the
 function from the closure and then calls the function, passing the
@@ -18403,7 +18413,7 @@ def lambda_0(fvs_1: tuple[bot,int,tuple[int]], z: int) -> int:
   y = fvs_1[2]
   return (x + y[0] + z)
 
-def f(fvs_2: tuple[bot], x: int) -> tuple[Callable[[tuple[],int],int]]:
+def f(fvs_2: tuple[bot], x: int) -> tuple[Callable[[bot,int],int]]:
   y = (uninitialized(int),)
   y[0] = 4
   return closure{1}({lambda_0}, x, y)
@@ -21100,9 +21110,12 @@ def consistent(self, t1, t2):
     case (_, AnyType()):
       return True
     case (FunctionType(ps1, rt1), FunctionType(ps2, rt2)):
-      return all(map(self.consistent, ps1, ps2)) and consistent(rt1, rt2)
+      return len(ps1) == len(ps2) \
+          and all(map(self.consistent, ps1, ps2)) \
+          and consistent(rt1, rt2)
     case (TupleType(ts1), TupleType(ts2)):
-      return all(map(self.consistent, ts1, ts2))
+      return len(ts1) == len(ts2) \
+          and all(map(self.consistent, ts1, ts2))
     case (_, _):
       return t1 == t2
 \end{lstlisting}  
