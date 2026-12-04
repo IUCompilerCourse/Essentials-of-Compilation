@@ -3211,6 +3211,9 @@ its caller.
 We discuss procedure calls in more detail further in this chapter and
 in chapter~\ref{ch:Lfun}.
 
+Appendix~\ref{riscv-sec:x86-quick-reference} contains a reference for
+all the RISC-V instructions used in this book.
+
 Figure~\ref{riscv-fig:p0-x86} depicts a RISC-V program that computes
 10 + 32. The instruction
 \lstinline{li a0, 10}
@@ -24989,23 +24992,23 @@ whose syntax definition is shown in figure~\ref{fig:c5-syntax}.
 \label{sec:select-Lany}
 \index{subject}{select instructions}
 
+{\if\edition\racketEd
 In the \code{select\_instructions} pass, we translate the primitive
 operations on the \ANYTY{} type to x86 instructions that manipulate
 the three tag bits of the tagged value. In the following descriptions,
 given an atom $e$ we use a primed variable $e'$ to refer to the result
 of translating $e$ into an x86 argument:
 
-\paragraph{\racket{\code{make-any}}\python{\code{make\_any}}}
+\paragraph{\code{make-any}}
 
 We recommend compiling the
-\racket{\code{make-any}}\python{\code{make\_any}} operation as follows
+\code{make-any} operation as follows
 if the tag is for \INTTY{} or \BOOLTY{}.  The \key{salq} instruction
 shifts the destination to the left by the number of bits specified by its
 source argument (in this case three, the length of the tag), and it
 preserves the sign of the integer. We use the \key{orq} instruction to
-combine the tag and the value to form the tagged value. 
+combine the tag and the value to form the tagged value.
 
-{\if\edition\racketEd
 \begin{lstlisting}
 (Assign |\itm{lhs}| (Prim 'make-any (list |$e$| (Int |$\itm{tag}$|))))
 |$\Rightarrow$|
@@ -25013,24 +25016,12 @@ movq |$e'$|, |\itm{lhs'}|
 salq $3, |\itm{lhs'}|
 orq $|$\itm{tag}$|, |\itm{lhs'}|
 \end{lstlisting}
-\fi}
-%
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|\itm{lhs}|], Call(Name('make_any'), [|$e$|, Constant(|$\itm{tag}$|)]))
-|$\Rightarrow$|
-movq |$e'$|, |\itm{lhs'}|
-salq $3, |\itm{lhs'}|
-orq $|$\itm{tag}$|, |\itm{lhs'}|
-\end{lstlisting}
-\fi}
-%
+
 The instruction selection\index{subject}{instruction selection} for
 tuples and procedures is different because there is no need to shift
 them to the left. The rightmost 3 bits are already zeros, so we simply
 combine the value and the tag using \key{orq}.  \\
 %
-{\if\edition\racketEd
 \begin{center}
 \begin{minipage}{\textwidth}
 \begin{lstlisting}
@@ -25041,41 +25032,20 @@ orq $|$\itm{tag}$|, |\itm{lhs'}|
 \end{lstlisting}
 \end{minipage}
 \end{center}
-\fi}
-%
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|\itm{lhs}|], Call(Name('make_any'), [|$e$|, Constant(|$\itm{tag}$|)]))
-|$\Rightarrow$|
-movq |$e'$|, |\itm{lhs'}|
-orq $|$\itm{tag}$|, |\itm{lhs'}|
-\end{lstlisting}
-\fi}
 
-\paragraph{\racket{\code{tag-of-any}}\python{\code{TagOf}}}
+\paragraph{\code{tag-of-any}}
 
-Recall that the \racket{\code{tag-of-any}}\python{\code{TagOf}}
+Recall that the \code{tag-of-any}
 operation extracts the type tag from a value of type \ANYTY{}. The
 type tag is the bottom $3$ bits, so we obtain the tag by taking the
 bitwise-and of the value with $111$ ($7$ decimal).
 %
-{\if\edition\racketEd
 \begin{lstlisting}
 (Assign |\itm{lhs}| (Prim 'tag-of-any (list |$e$|)))
 |$\Rightarrow$|
 movq |$e'$|, |\itm{lhs'}|
 andq $7, |\itm{lhs'}|
 \end{lstlisting}
-\fi}
-%
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|\itm{lhs}|], TagOf(|$e$|))
-|$\Rightarrow$|
-movq |$e'$|, |\itm{lhs'}|
-andq $7, |\itm{lhs'}|
-\end{lstlisting}
-\fi}
 
 
 \paragraph{\code{ValueOf}}
@@ -25087,24 +25057,13 @@ selection for integers and
 Booleans, in which we produce an untagged value by shifting it to the
 right by 3 bits:
 %
-{\if\edition\racketEd
 \begin{lstlisting}
 (Assign |\itm{lhs}| (ValueOf |$e$| |$T$|))
 |$\Rightarrow$|
 movq |$e'$|, |\itm{lhs'}|
 sarq $3, |\itm{lhs'}|
 \end{lstlisting}
-\fi}
-%
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|\itm{lhs}|], ValueOf(|$e$|, |$T$|))
-|$\Rightarrow$|
-movq |$e'$|, |\itm{lhs'}|
-sarq $3, |\itm{lhs'}|
-\end{lstlisting}
-\fi}
-%
+
 In the case for tuples and procedures, we zero out the rightmost 3
 bits. We accomplish this by creating the bit pattern $\ldots 0111$
 ($7$ decimal) and apply bitwise-not to obtain $\ldots 11111000$ (-8
@@ -25112,36 +25071,24 @@ decimal), which we \code{movq} into the destination $\itm{lhs'}$.
 Finally, we apply \code{andq} with the tagged value to get the desired
 result.
 %
-{\if\edition\racketEd
 \begin{lstlisting}
 (Assign |\itm{lhs}| (ValueOf |$e$| |$T$|))
 |$\Rightarrow$|
 movq $|$-8$|, |\itm{lhs'}|
 andq |$e'$|, |\itm{lhs'}|
 \end{lstlisting}
-\fi}
-%
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|\itm{lhs}|], ValueOf(|$e$|, |$T$|))
-|$\Rightarrow$|
-movq $|$-8$|, |\itm{lhs'}|
-andq |$e'$|, |\itm{lhs'}|
-\end{lstlisting}
-\fi}
 
 
 %% \paragraph{Type Predicates} We leave it to the reader to
 %% devise a sequence of instructions to implement the type predicates
 %% \key{boolean?}, \key{integer?}, \key{vector?}, and \key{procedure?}.
 
-\paragraph{\racket{\code{any-vector-length}}\python{\code{any\_len}}}
+\paragraph{\code{any-vector-length}}
 
-The \racket{\code{any-vector-length}}\python{\code{any\_len}}
+The \code{any-vector-length}
 operation combines the effect of \code{ValueOf} with accessing the
 length of a tuple from the tag stored at the zero index of the tuple.
 
-{\if\edition\racketEd
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'any-vector-length (list |$e_1$|)))
 |$\Longrightarrow$|
@@ -25152,21 +25099,8 @@ andq $126, %r11
 sarq $1, %r11
 movq %r11, |$\itm{lhs'}$|
 \end{lstlisting}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|$\itm{lhs}$|], Call(Name('any_len'), [|$e_1$|]))
-|$\Longrightarrow$|
-movq $|$-8$|, %r11
-andq |$e_1'$|,  %r11
-movq 0(%r11), %r11
-andq $126, %r11
-sarq $1, %r11
-movq %r11, |$\itm{lhs'}$|
-\end{lstlisting}
-\fi}
 
-\paragraph{\racket{\code{any-vector-ref}}\python{\code{\code{any\_load\_unsafe}}}}
+\paragraph{\code{any-vector-ref}}
 
 This operation combines the effect of \code{ValueOf} with reading an
 element of the tuple (see
@@ -25176,7 +25110,6 @@ we must generate instructions to compute the offset at runtime as
 follows. Note the use of the new instruction \code{imulq}.
 \begin{center}
 \begin{minipage}{0.96\textwidth}
-{\if\edition\racketEd    
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'any-vector-ref (list |$e_1$| |$e_2$|)))
 |$\Longrightarrow$|
@@ -25188,9 +25121,154 @@ imulq $8, %rax
 addq %rax, %r11
 movq 0(%r11) |$\itm{lhs'}$|
 \end{lstlisting}
+\end{minipage}
+\end{center}
 \fi}
-%
-{\if\edition\pythonEd\pythonColor    
+{\if\edition\pythonEd\pythonColor
+The \code{select\_instructions} pass translates the operations on the
+\CANYTY{} type into instructions that manipulate the three tag bits of
+a tagged value. Its input is the output of register allocation, so
+for an atom $e$ we write $e'$ for the operand that $e$ becomes, which
+is the home of a variable or the value of a constant. Likewise,
+$\itm{lhs}'$ is the home of the left-hand side $\itm{lhs}$. The
+operations compute the following.
+\begin{itemize}
+\item \code{make\_any(}$e$\code{,}~$\itm{tag}$\code{)} combines the
+  value $e$ with the tag by bitwise-or. If the tag is for \INTTY{} or
+  \BOOLTY{}, we first shift $e$ to the left by 3 bits, the length of
+  the tag, which preserves the sign of the integer. A tuple or a
+  function needs no shift, because it is the address of a tuple (for a
+  function, of its closure), which is a multiple of $8$, so its
+  rightmost 3 bits are already zeros.
+\item \code{TagOf(}$e$\code{)} takes the bitwise-and of $e$ with $111$
+  in binary ($7$ in decimal), which keeps just the tag.
+\item \code{ValueOf(}$e$\code{,}~$T$\code{)} removes the tag. If $T$
+  is \INTTY{} or \BOOLTY{}, an arithmetic shift of $e$ to the right by
+  3 bits gives back the integer, including its sign. If $T$ is a tuple
+  or function type, we instead set the rightmost 3 bits to zero by
+  taking the bitwise-and of $e$ with $\ldots 11111000$ in binary ($-8$
+  in decimal), the bitwise-not of $7$. Register allocation may give
+  $\itm{lhs}$ and $e$ the same home (section~\ref{sec:select-reg-alloc}),
+  so the instructions must read $e'$ before they write $\itm{lhs}'$.
+\item \code{any\_len(}$e$\code{)} combines the effect of \code{ValueOf}
+  with reading the length of the tuple from its tag, which is stored
+  at index zero of the tuple. We let the runtime function
+  \code{get\_vec\_length} extract the length from the tag. So
+  \code{any\_len} is a call. As for other calls, register allocation
+  treats it as writing the caller-saved registers, and
+  \code{lower\_calls} moves its result out of the return register. However,
+  \code{lower\_calls} does not move $e$ into the first
+  argument-passing register, because the argument of
+  \code{get\_vec\_length} is not $e$ but the tag, which is in memory.
+  So \code{select\_instructions} itself loads the tag into that
+  register, after it has read $e'$.
+\item \code{any\_load\_unsafe(}$e_1$\code{,}~$e_2$\code{)} combines the
+  effect of \code{ValueOf} with reading element $e_2$ of the tuple
+  (section~\ref{sec:select-instructions-gc}). However, the index $e_2$
+  may be a variable, so instead of computing the offset $8(e_2+1)$ of
+  the element at compile time, we generate instructions that compute
+  it at runtime.
+\end{itemize}
+The instructions for these operations depend on the architecture.
+
+\begin{arch}[subsection]{x86}
+For \code{make\_any} with the tag of \INTTY{} or \BOOLTY{}, the
+\key{salq} instruction shifts its destination to the left by the
+number of bits given by its source, and \key{orq} combines the result
+with the tag.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], Call(Name('make_any'), [|$e$|, Constant(|$\itm{tag}$|)]))
+|$\Rightarrow$|
+movq |$e'$|, |\itm{lhs'}|
+salq $3, |\itm{lhs'}|
+orq $|$\itm{tag}$|, |\itm{lhs'}|
+\end{lstlisting}
+For tuples and functions, there is no shift.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], Call(Name('make_any'), [|$e$|, Constant(|$\itm{tag}$|)]))
+|$\Rightarrow$|
+movq |$e'$|, |\itm{lhs'}|
+orq $|$\itm{tag}$|, |\itm{lhs'}|
+\end{lstlisting}
+The \code{TagOf} operation becomes an \key{andq} with $7$.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], TagOf(|$e$|))
+|$\Rightarrow$|
+movq |$e'$|, |\itm{lhs'}|
+andq $7, |\itm{lhs'}|
+\end{lstlisting}
+For \code{ValueOf} of an integer or Boolean, the \key{sarq}
+instruction shifts its destination to the right, preserving the sign.
+For a tuple or function, \key{andq} with $-8$ sets the rightmost 3
+bits to zero.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], ValueOf(|$e$|, |$T$|))
+|$\Rightarrow$|
+movq |$e'$|, |\itm{lhs'}|
+sarq $3, |\itm{lhs'}|
+
+Assign([|\itm{lhs}|], ValueOf(|$e$|, |$T$|))
+|$\Rightarrow$|
+movq |$e'$|, |\itm{lhs'}|
+andq $|$-8$|, |\itm{lhs'}|
+\end{lstlisting}
+In each of these translations, only the first instruction, the
+\key{movq}, reads $e'$, so they are correct when $\itm{lhs}'$ and $e'$
+are the same home.
+Figure~\ref{fig:valueof-shared-home} shows an example in which both
+are \code{rdi}. If we instead moved $-8$ into $\itm{lhs}'$ first, as in
+\code{movq \$-8, \%rdi} followed by \code{andq \%rdi, \%rdi}, the
+\key{movq} would overwrite the tagged value, and the result would be
+$-8$ instead of the address of the closure.
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+% tests/dynamic/id.py, compiled by python-compiler
+% dynamic_x86.DynamicX86 (PYTHONHASHSEED=0): a statement of main in the
+% output of explicate_control and of allocate_registers, and the
+% instructions that select_instructions produces for it.
+\begin{lstlisting}
+def id(x):
+    return x
+print(id(42))
+\end{lstlisting}
+\begin{lstlisting}
+fun.2 = valueof(tmp.1, tuple[Callable[[bottom,Any], Any]])
+\end{lstlisting}
+\begin{lstlisting}
+%rdi = valueof(%rdi, tuple[Callable[[bottom,Any], Any]])
+\end{lstlisting}
+\begin{lstlisting}
+movq %rdi, %rdi
+andq $-8, %rdi
+\end{lstlisting}
+\end{tcolorbox}
+\caption{A program (top), the \code{ValueOf} that removes the tag from
+  the closure of \code{id} (second), the same statement after register
+  allocation, which places \code{fun.2} and \code{tmp.1} in \code{rdi}
+  (third), and its translation by \code{select\_instructions}
+  (bottom).}
+\label{fig:valueof-shared-home}
+\end{figure}
+
+For \code{any\_len}, \code{lower\_calls} has put the call on the
+right-hand side of an assignment to \code{\%rax}. The first two
+instructions remove the tag of $e'$ in the scratch register
+\code{r11}, the third loads the tag of the tuple into \code{rdi}, the
+first argument-passing register, and \code{patch\_instructions}
+removes the trivial \key{movq} at the end.
+\begin{lstlisting}
+%rax = any_len(|$e$|)
+|$\Rightarrow$|
+movq $|$-8$|, %r11
+andq |$e'$|, %r11
+movq 0(%r11), %rdi
+callq get_vec_length
+movq %rax, %rax
+\end{lstlisting}
+For \code{any\_load\_unsafe}, the scratch register \code{rax} holds the
+offset $8(e_2+1)$, which is computed with the instruction \code{imulq}
+that multiplies its destination by its source.
 \begin{lstlisting}
 Assign([|$\itm{lhs}$|], Call(Name('any_load_unsafe'), [|$e_1$|,|$e_2$|]))
 |$\Longrightarrow$|
@@ -25200,12 +25278,121 @@ movq |$e_2'$|, %rax
 addq $1, %rax
 imulq $8, %rax
 addq %rax, %r11
-movq 0(%r11) |$\itm{lhs'}$|
+movq 0(%r11), |$\itm{lhs'}$|
 \end{lstlisting}
+\end{arch}
+
+\begin{arch}[subsection]{riscv}
+As in the previous chapters, we leave operands that are not registers,
+including immediates, for \code{patch\_instructions} to fix, so it is
+\code{patch\_instructions} that chooses the instructions with an
+immediate operand, such as \code{ori}, \code{andi}, \code{slli}, and
+\code{srai}. For \code{make\_any} with the tag of \INTTY{} or
+\BOOLTY{}, the \code{sll} instruction shifts $e'$ to the left into the
+scratch register \code{t0}, and \code{or} combines the result with the
+tag. Because the shifted value goes to \code{t0}, a left-hand side on
+the stack is stored only once.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], Call(Name('make_any'), [|$e$|, Constant(|$\itm{tag}$|)]))
+|$\Rightarrow$|
+sll t0, |$e'$|, 3
+or |$\itm{lhs}'$|, t0, |$\itm{tag}$|
+\end{lstlisting}
+For tuples and functions, there is no shift.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], Call(Name('make_any'), [|$e$|, Constant(|$\itm{tag}$|)]))
+|$\Rightarrow$|
+or |$\itm{lhs}'$|, |$e'$|, |$\itm{tag}$|
+\end{lstlisting}
+The \code{TagOf} operation becomes an \code{and} with $7$.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], TagOf(|$e$|))
+|$\Rightarrow$|
+and |$\itm{lhs}'$|, |$e'$|, 7
+\end{lstlisting}
+For \code{ValueOf} of an integer or Boolean, the \code{sra}
+instruction shifts to the right, preserving the sign. For a tuple or
+function, \code{and} with $-8$ sets the rightmost 3 bits to zero.
+\begin{lstlisting}
+Assign([|\itm{lhs}|], ValueOf(|$e$|, |$T$|))
+|$\Rightarrow$|
+sra |$\itm{lhs}'$|, |$e'$|, 3
+
+Assign([|\itm{lhs}|], ValueOf(|$e$|, |$T$|))
+|$\Rightarrow$|
+and |$\itm{lhs}'$|, |$e'$|, -8
+\end{lstlisting}
+Each of these translations of \code{TagOf} and \code{ValueOf} is a
+single three-address instruction, which reads $e'$ before it writes
+$\itm{lhs}'$, so it is correct when $\itm{lhs}'$ and $e'$ are the same
+home. Figure~\ref{riscv-fig:valueof-shared-home} shows an example in
+which both are \code{a1}.
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+% tests/dynamic/id.py, compiled by python-compiler
+% dynamic_riscv.DynamicRiscV (PYTHONHASHSEED=0): a statement of main in
+% the output of explicate_control and of allocate_registers, and the
+% instruction that select_instructions produces for it.
+\begin{lstlisting}
+def id(x):
+    return x
+print(id(42))
+\end{lstlisting}
+\begin{lstlisting}
+fun.2 = valueof(tmp.1, tuple[Callable[[bottom,Any], Any]])
+\end{lstlisting}
+\begin{lstlisting}
+%a1 = valueof(%a1, tuple[Callable[[bottom,Any], Any]])
+\end{lstlisting}
+\begin{lstlisting}
+and a1, a1, -8
+\end{lstlisting}
+\end{tcolorbox}
+\caption{A program (top), the \code{ValueOf} that removes the tag from
+  the closure of \code{id} (second), the same statement after register
+  allocation, which places \code{fun.2} and \code{tmp.1} in \code{a1}
+  (third), and its translation by \code{select\_instructions}
+  (bottom).}
+\label{riscv-fig:valueof-shared-home}
+\end{figure}
+
+For \code{any\_len}, \code{lower\_calls} has put the call on the
+right-hand side of an assignment to \code{\%a0}. The \code{and}
+removes the tag of $e'$ in the scratch register \code{t0}, the
+\code{ld} loads the tag of the tuple into \code{a0}, the first
+argument-passing register, and \code{patch\_instructions} removes the
+trivial \code{mv} at the end.
+\begin{lstlisting}
+%a0 = any_len(|$e$|)
+|$\Rightarrow$|
+and t0, |$e'$|, -8
+ld a0, 0(t0)
+call get_vec_length
+mv a0, a0
+\end{lstlisting}
+For \code{any\_load\_unsafe}, if the index is a constant $n$, then the
+offset is known, and we remove the tag and load the element.
+Otherwise, \code{sll} multiplies the index by $8$, and we add the
+result to the tagged value before we remove the tag. Adding a
+multiple of $8$ leaves the tag bits unchanged, so the \code{and} that
+removes the tag can come after the addition. That way the whole
+address is computed in the one scratch register \code{t0}.
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], Call(Name('any_load_unsafe'), [|$e_1$|,|$n$|]))
+|$\Longrightarrow$|
+and t0, |$e_1'$|, -8
+ld |$\itm{lhs}'$|, |$8(n+1)$|(t0)
+
+Assign([|$\itm{lhs}$|], Call(Name('any_load_unsafe'), [|$e_1$|,|$e_2$|]))
+|$\Longrightarrow$|
+sll t0, |$e_2'$|, 3
+add t0, t0, |$e_1'$|
+and t0, t0, -8
+ld |$\itm{lhs}'$|, 8(t0)
+\end{lstlisting}
+\end{arch}
 \fi}
-\end{minipage}
-\end{center}
-% $ pacify font lock
 
 %% \paragraph{\racket{\code{any-vector-set!}}\python{\code{any\_store}}}
 
@@ -27129,68 +27316,41 @@ AST nodes.
 \label{sec:select-instructions-gradual}
 \index{subject}{select instructions}
 
+{\if\edition\racketEd
+% In this text for Racket, each {} keeps the double space that it had
+% when it was shared with the Python edition.
 Recall that the \code{select\_instructions} pass is responsible for
 lowering the primitive operations into x86 instructions.  So, we need
-to translate the new operations on \PTUPLETYNAME{} \python{and \PARRAYTYNAME{}}
+to translate the new operations on \PTUPLETYNAME{} {}
 to x86.  To do so, the first question we need to answer is how to
-differentiate between tuple and tuple proxies\python{, and likewise for
-arrays and array proxies}.  We need just one bit to accomplish this;
+differentiate between tuple and tuple proxies.  We need just one bit to accomplish this;
 we use the bit in position $63$ of the 64-bit tag at the front of
-every tuple (see figure~\ref{fig:tuple-rep})\python{ or array
-(section~\ref{sec:array-rep})}. So far, this bit has been set to $0$,
-so for \racket{\code{inject-vector}}\python{\code{InjectTuple}} we leave
+every tuple (see figure~\ref{fig:tuple-rep}). So far, this bit has been set to $0$,
+so for \code{inject-vector} we leave
 it that way.
-{\if\edition\racketEd    
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'inject-vector (list |$e_1$|)))
-|$\Rightarrow$|  
+|$\Rightarrow$|
 movq |$e'_1$|, |$\itm{lhs'}$|
 \end{lstlisting}
-\fi}
-{\if\edition\pythonEd\pythonColor    
-\begin{lstlisting}
-Assign([|$\itm{lhs}$|], InjectTuple(|$e_1$|))
-|$\Rightarrow$|  
-movq |$e'_1$|, |$\itm{lhs'}$|
-\end{lstlisting}
-\fi}
-\python{The translation for \code{InjectList} is also a move instruction.}
 \noindent On the other hand,
-\racket{\code{inject-proxy}}\python{\code{InjectTupleProxy}} sets bit
+\code{inject-proxy} sets bit
 $63$ to $1$.
 %
-{\if\edition\racketEd
-\begin{lstlisting}  
+\begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'inject-proxy (list |$e_1$|)))
-|$\Rightarrow$|  
+|$\Rightarrow$|
 movq |$e'_1$|, %r11
 movq |$(1 << 63)$|, %rax
 orq 0(%r11), %rax
 movq %rax, 0(%r11)
 movq %r11, |$\itm{lhs'}$|
 \end{lstlisting}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}  
-Assign([|$\itm{lhs}$|], InjectTupleProxy(|$e_1$|))
-|$\Rightarrow$|  
-movq |$e'_1$|, %r11
-movq |$(1 << 63)$|, %rax
-orq 0(%r11), %rax
-movq %rax, 0(%r11)
-movq %r11, |$\itm{lhs'}$|
-\end{lstlisting}
-\fi}
-\python{\noindent The translation for \code{InjectListProxy} should set bit $63$
-  of the tag and also bit $62$, to differentiate between arrays and tuples.}
 
-The \racket{\code{proxy?} operation consumes}%
-\python{\code{is\_tuple\_proxy} and \code{is\_array\_proxy} operations
-  consume}
+The \code{proxy?} operation consumes
 the information so carefully stashed away by the injections.  It
 isolates bit $63$ to tell whether the value is a proxy.
 %
-{\if\edition\racketEd
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'proxy? (list |$e_1$|)))
 |$\Rightarrow$|
@@ -27200,32 +27360,18 @@ sarq $63, %rax
 andq $1, %rax
 movq %rax, |$\itm{lhs'}$|
 \end{lstlisting}
-\fi}%
-%
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|$\itm{lhs}$|], Call(Name('is_tuple_proxy'), [|$e_1$|]))
-|$\Rightarrow$|
-movq |$e_1'$|, %r11
-movq 0(%r11), %rax
-sarq $63, %rax
-andq $1, %rax
-movq %rax, |$\itm{lhs'}$|
-\end{lstlisting}
-\fi}%
-%
-The \racket{\code{project-vector} operation is}
-\python{\code{project\_tuple} and \code{project\_array} operations are}
+
+The \code{project-vector} operation is
+{}
 straightforward to translate, so we leave that to the reader.
 
-Regarding the element access operations for tuples\python{ and arrays}, the
+Regarding the element access operations for tuples, the
 runtime provides procedures that implement them (they are recursive
 functions!), so here we simply need to translate these tuple
 operations into the appropriate function call. For example, here is
 the translation for
-\racket{\code{proxy-vector-ref}}\python{\code{proxy\_tuple\_load}}.
+\code{proxy-vector-ref}.
 
-{\if\edition\racketEd
 \begin{minipage}{0.96\textwidth}
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'proxy-vector-ref (list |$e_1$| |$e_2$|)))
@@ -27236,60 +27382,32 @@ callq proxy_vector_ref
 movq %rax, |$\itm{lhs'}$|
 \end{lstlisting}
 \end{minipage}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|$\itm{lhs}$|], Call(Name('proxy_tuple_load'), [|$e_1$|, |$e_2$|]))
-|$\Rightarrow$|
-movq |$e_1'$|, %rdi
-movq |$e_2'$|, %rsi
-callq proxy_vector_ref
-movq %rax, |$\itm{lhs'}$|
-\end{lstlisting}
-\fi}
-
-{\if\edition\pythonEd\pythonColor
-% TODO: revisit the names vecof for python -Jeremy  
-We translate 
-\code{proxy\_array\_load} to \code{proxy\_vecof\_ref},
-\code{proxy\_array\_store} to \code{proxy\_vecof\_set}, and
-\code{proxy\_array\_len} to \code{proxy\_vecof\_length}.
-\fi}
 
 We have another batch of operations to deal with: those for the
 \CANYTY{} type. Recall that we generate an
-\racket{\code{any-vector-ref}}\python{\code{any\_load\_unsafe}} when
+\code{any-vector-ref} when
 there is a element access on something of type \CANYTY{}, and
 similarly for
-\racket{\code{any-vector-set!}}\python{\code{any\_store\_unsafe}} and
-\racket{\code{any-vector-length}}\python{\code{any\_len}}. In
+\code{any-vector-set!} and
+\code{any-vector-length}. In
 section~\ref{sec:select-Lany} we selected instructions for these
 operations on the basis of the idea that the underlying value was a tuple or
 array. But in the current setting, the underlying value is of type
-\PTUPLETYNAME{}\python{ or \PARRAYTYNAME{}}.
+\PTUPLETYNAME{}.
 %
-\racket{The runtime functions
+The runtime functions
 \code{proxy\_vector\_ref},
 \code{proxy\_vector\_set}, and
 \code{proxy\_vector\_length} deal with this: they inspect bit $63$ of
 the tag to determine whether the value is a proxy, and then dispatch
-to the appropriate code.}
-%
-\python{The runtime provides three functions to deal with this:
-\code{proxy\_vec\_ref}, \code{proxy\_vec\_set}, and
-\code{proxy\_vec\_length}. They inspect bit $62$ of the tag to
-determine whether the value is an array or a tuple, and then call the
-corresponding function for arrays (\code{proxy\_vecof\_ref}, etc.) or
-for tuples (\code{proxy\_vector\_ref}, etc.), which inspects bit $63$
-to determine whether the value is a proxy.}
-%
-So \racket{\code{any-vector-ref}}\python{\code{any\_load\_unsafe}}
+to the appropriate code.
+{}
+So \code{any-vector-ref}
 can be translated as follows.
 We begin by projecting the underlying value out of the tagged value and
 then call the
-\racket{\code{proxy\_vector\_ref}}\python{\code{proxy\_vec\_ref}}
+\code{proxy\_vector\_ref}
 procedure in the runtime.
-{\if\edition\racketEd
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'any-vector-ref (list |$e_1$| |$e_2$|)))
 |$\Rightarrow$|
@@ -27299,25 +27417,281 @@ movq |$e_2'$|, %rsi
 callq proxy_vector_ref
 movq %rax, |$\itm{lhs'}$|
 \end{lstlisting}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-Assign([|$\itm{lhs}$|], Call(Name('any_load_unsafe'), [|$e_1$|, |$e_2$|]))
-|$\Rightarrow$|
-movq |$\neg 111$|, %rdi
-andq |$e_1'$|, %rdi
-movq |$e_2'$|, %rsi
-callq proxy_vec_ref
-movq %rax, |$\itm{lhs'}$|
-\end{lstlisting}
-\fi}
-\noindent The \racket{\code{any-vector-set!}}\python{\code{any\_store\_unsafe}}
-and \racket{\code{any-vector-length}}\python{\code{any\_len}} operators 
+\noindent The \code{any-vector-set!}
+and \code{any-vector-length} operators
 are translated in a similar way. Alternatively, you could generate
 instructions to open-code
-the \racket{\code{proxy\_vector\_ref}, \code{proxy\_vector\_set},
-and \code{proxy\_vector\_length}}\python{\code{proxy\_vec\_ref},
-\code{proxy\_vec\_set}, and \code{proxy\_vec\_length}} functions.
+the \code{proxy\_vector\_ref}, \code{proxy\_vector\_set},
+and \code{proxy\_vector\_length} functions.
+\fi}
+{\if\edition\pythonEd\pythonColor
+Recall that the \code{select\_instructions} pass is responsible for
+lowering the primitive operations into instructions. So, we need to
+translate the new operations on \PTUPLETYNAME{} and \PARRAYTYNAME{}.
+To do so, the first question we need to answer is how to
+differentiate between tuples and tuple proxies, and likewise for
+arrays and array proxies. We need just one bit to accomplish this. We
+use the bit in position $63$ of the 64-bit tag at the front of every
+tuple (see figure~\ref{fig:tuple-rep}) or array
+(section~\ref{sec:array-rep}). So far, this bit has been set to $0$,
+so \code{InjectTuple} leaves it that way and is just a move, and so is
+\code{InjectList}. On the other hand, \code{InjectTupleProxy} sets
+bit $63$ to $1$, and \code{InjectListProxy} sets bit $63$ and also
+bit $62$, to differentiate between arrays and tuples. The
+\code{is\_tuple\_proxy} and \code{is\_array\_proxy} operations consume
+the information so carefully stashed away by the injections. They
+isolate bit $63$ of the tag, by shifting the tag to the right by $63$
+bits and taking the bitwise-and with $1$, to tell whether the value
+is a proxy. The \code{project\_tuple} and \code{project\_array}
+operations are applied only to a value that is not a proxy, whose
+representation does not change, so they are also just moves.
+
+Regarding the element access operations for tuples and arrays, the
+runtime provides functions that implement them (they are recursive
+functions!), so here we simply need to translate these operations
+into calls of the appropriate functions. These operations are not
+expanded inline, so \code{lower\_calls} has already lowered them like
+the calls of chapter~\ref{ch:Lfun} (section~\ref{sec:lower-calls-r4}).
+It moved the arguments into the argument-passing registers and moved
+the result out of the return register. Therefore the translation of
+such a call is just a call of the runtime function followed by a move
+of the result from the return register. The following table lists the
+runtime function that each operation calls.
+% TODO: revisit the names vecof for python -Jeremy
+\begin{center}
+\begin{tabular}{ll}
+\textbf{Operation} & \textbf{Runtime function} \\ \hline
+\code{proxy\_tuple\_load} & \code{proxy\_vector\_ref} \\
+\code{proxy\_tuple\_len} & \code{proxy\_vector\_length} \\
+\code{proxy\_array\_load} & \code{proxy\_vecof\_ref} \\
+\code{proxy\_array\_store} & \code{proxy\_vecof\_set} \\
+\code{proxy\_array\_len} & \code{proxy\_vecof\_length} \\
+\code{any\_load\_unsafe} & \code{proxy\_vec\_ref} \\
+\code{any\_store\_unsafe} & \code{proxy\_vecof\_set} \\
+\code{any\_len} & \code{proxy\_vec\_length}
+\end{tabular}
+\end{center}
+
+The last three rows are another batch of operations, those for the
+\CANYTY{} type. Recall that we generate an \code{any\_load\_unsafe}
+when there is an element access on something of type \CANYTY{}, and
+similarly for \code{any\_store\_unsafe} and \code{any\_len}. In
+section~\ref{sec:select-Lany} we selected instructions for these
+operations on the basis of the idea that the underlying value was a
+tuple or array. But in the current setting, the underlying value may
+also be of type \PTUPLETYNAME{} or \PARRAYTYNAME{}. The runtime
+functions \code{proxy\_vec\_ref} and \code{proxy\_vec\_length} deal
+with this. They inspect bit $62$ of the tag to determine whether the
+value is an array or a tuple, and then call the corresponding function
+for arrays (\code{proxy\_vecof\_ref} or \code{proxy\_vecof\_length})
+or for tuples (\code{proxy\_vector\_ref} or
+\code{proxy\_vector\_length}), which inspects bit $63$ to determine
+whether the value is a proxy. The \code{any\_store\_unsafe} operation
+calls the function for arrays, \code{proxy\_vecof\_set}, directly,
+because Python's tuples are immutable, so only an array can be the
+target of an assignment to an element. The first argument of these
+three operations is a value of type \CANYTY{}, so before the call we
+remove its tag, as \code{ValueOf} does, by the bitwise-and of the first
+argument-passing register with $-8$. Unlike in
+section~\ref{sec:select-Lany}, \code{lower\_calls} moves the argument
+of \code{any\_len} into the first argument-passing register, because
+the argument of \code{proxy\_vec\_length} is the value itself, not the
+tag of the tuple. Alternatively, you could generate instructions to
+open-code the \code{proxy\_vec\_ref}, \code{proxy\_vecof\_set}, and
+\code{proxy\_vec\_length} functions.
+
+\begin{arch}[subsection]{x86}
+Injecting a tuple, or an array, is a move.
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], InjectTuple(|$e_1$|))
+|$\Rightarrow$|
+movq |$e'_1$|, |$\itm{lhs'}$|
+\end{lstlisting}
+Injecting a tuple proxy sets bit $63$ of the tag. The scratch register
+\code{r11} holds the address of the tuple. The bit is put in
+\code{rax} first, because the immediate operand of \code{orq} has only
+32 bits.
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], InjectTupleProxy(|$e_1$|))
+|$\Rightarrow$|
+movq |$e'_1$|, %r11
+movq $|$(1 << 63)$|, %rax
+orq 0(%r11), %rax
+movq %rax, 0(%r11)
+movq %r11, |$\itm{lhs'}$|
+\end{lstlisting}
+The translation of \code{InjectListProxy} is the same, except that it
+moves $(1 \ll 63) \mid (1 \ll 62)$ into \code{rax}, to set both bits.
+The translation of \code{is\_array\_proxy} is the same as that of
+\code{is\_tuple\_proxy}:
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], Call(Name('is_tuple_proxy'), [|$e_1$|]))
+|$\Rightarrow$|
+movq |$e_1'$|, %r11
+movq 0(%r11), %rax
+sarq $63, %rax
+andq $1, %rax
+movq %rax, |$\itm{lhs'}$|
+\end{lstlisting}
+For a call of a runtime function, \code{lower\_calls} has put the
+arguments in \code{rdi}, \code{rsi}, and so on, and the call on the
+right-hand side of an assignment to \code{\%rax}, as in the following
+translation of \code{proxy\_tuple\_load}.
+\begin{lstlisting}
+%rax = proxy_tuple_load(%rdi, %rsi)
+|$\Rightarrow$|
+callq proxy_vector_ref
+movq %rax, %rax
+\end{lstlisting}
+(\code{patch\_instructions} removes the trivial \code{movq}.) A call
+that is not assigned to anything, such as a call of
+\code{proxy\_array\_store}, is just the \code{callq}. For the three
+operations on \CANYTY{}, an \code{andq} first removes the tag from
+\code{rdi}.
+\begin{lstlisting}
+%rax = any_load_unsafe(%rdi, %rsi)
+|$\Rightarrow$|
+andq $|$-8$|, %rdi
+callq proxy_vec_ref
+movq %rax, %rax
+\end{lstlisting}
+Figure~\ref{fig:any-len-gradual} shows an example.
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+% tests/gradual/any_len.py, compiled by python-compiler
+% gradual_x86.GradualX86 (PYTHONHASHSEED=0): four statements of main in
+% the output of allocate_registers, and the instructions that
+% select_instructions produces for them.
+\begin{lstlisting}
+a : Any = [1,2]
+print( len(a) + 40 )
+\end{lstlisting}
+\begin{transformation}
+\begin{lstlisting}
+%rcx = make_any(%rcx, 2)
+%rdi = %rcx
+%rax = any_len(%rdi)
+%rdi = %rax
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}
+movq %rcx, %rcx
+orq $2, %rcx
+movq %rcx, %rdi
+andq $-8, %rdi
+callq proxy_vec_length
+movq %rax, %rax
+movq %rax, %rdi
+\end{lstlisting}
+\end{transformation}
+\end{tcolorbox}
+\caption{A program (top) whose list, cast to \CANYTY{}, is an array
+  proxy, so that \code{len(a)} calls \code{proxy\_vec\_length}. Register
+  allocation places \code{a} in \code{rcx}, and \code{lower\_calls} has
+  moved it into \code{rdi} (left). The translation by
+  \code{select\_instructions} adds the tag $2$ to \code{a} and removes
+  it again before the call (right).}
+\label{fig:any-len-gradual}
+\end{figure}
+\end{arch}
+
+\begin{arch}[subsection]{riscv}
+As in section~\ref{sec:select-instructions-gc}, let $r$ be $e'_1$ if
+that is a register. If $e'_1$ is a stack location, we first move it
+into the scratch register \code{t0} and use \code{t0} as $r$.
+Injecting a tuple, or an array, is a move.
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], InjectTuple(|$e_1$|))
+|$\Rightarrow$|
+mv |$\itm{lhs}'$|, |$e'_1$|
+\end{lstlisting}
+Injecting a tuple proxy sets bit $63$ of the tag. The bit does not fit
+in the 12-bit immediate of \code{ori}, so it goes into the scratch
+register \code{t2}, and \code{patch\_instructions} turns the
+\code{mv} of the bit into \code{li}.
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], InjectTupleProxy(|$e_1$|))
+|$\Rightarrow$|
+ld t1, 0(|$r$|)
+mv t2, |$(1 << 63)$|
+or t1, t1, t2
+sd t1, 0(|$r$|)
+mv |$\itm{lhs}'$|, |$r$|
+\end{lstlisting}
+The translation of \code{InjectListProxy} is the same, except that it
+moves $(1 \ll 63) \mid (1 \ll 62)$ into \code{t2}, to set both bits.
+The translation of \code{is\_array\_proxy} is the same as that of
+\code{is\_tuple\_proxy}:
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], Call(Name('is_tuple_proxy'), [|$e_1$|]))
+|$\Rightarrow$|
+ld t0, 0(|$r$|)
+sra t0, t0, 63
+and |$\itm{lhs}'$|, t0, 1
+\end{lstlisting}
+For a call of a runtime function, \code{lower\_calls} has put the
+arguments in \code{a0}, \code{a1}, and so on, and the call on the
+right-hand side of an assignment to \code{\%a0}, as in the following
+translation of \code{proxy\_tuple\_load}.
+\begin{lstlisting}
+%a0 = proxy_tuple_load(%a0, %a1)
+|$\Rightarrow$|
+call proxy_vector_ref
+mv a0, a0
+\end{lstlisting}
+(\code{patch\_instructions} removes the trivial \code{mv}.) A call
+that is not assigned to anything, such as a call of
+\code{proxy\_array\_store}, is just the \code{call}. For the three
+operations on \CANYTY{}, an \code{and} first removes the tag from
+\code{a0}.
+\begin{lstlisting}
+%a0 = any_load_unsafe(%a0, %a1)
+|$\Rightarrow$|
+and a0, a0, -8
+call proxy_vec_ref
+mv a0, a0
+\end{lstlisting}
+Figure~\ref{riscv-fig:any-len-gradual} shows an example.
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+% tests/gradual/any_len.py, compiled by python-compiler
+% gradual_riscv.GradualRiscV (PYTHONHASHSEED=0): four statements of main
+% in the output of allocate_registers, and the instructions that
+% select_instructions produces for them.
+\begin{lstlisting}
+a : Any = [1,2]
+print( len(a) + 40 )
+\end{lstlisting}
+\begin{transformation}
+\begin{lstlisting}
+%a0 = make_any(%a0, 2)
+%a0 = %a0
+%a0 = any_len(%a0)
+%a0 = %a0
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}
+or a0, a0, 2
+mv a0, a0
+and a0, a0, -8
+call proxy_vec_length
+mv a0, a0
+mv a0, a0
+\end{lstlisting}
+\end{transformation}
+\end{tcolorbox}
+\caption{A program (top) whose list, cast to \CANYTY{}, is an array
+  proxy, so that \code{len(a)} calls \code{proxy\_vec\_length}. Register
+  allocation places \code{a} in \code{a0}, which is also the register
+  of the argument and of the result (left). The translation by
+  \code{select\_instructions} adds the tag $2$ to \code{a} and removes
+  it again before the call (right).}
+\label{riscv-fig:any-len-gradual}
+\end{figure}
+\end{arch}
+\fi}
 
 \begin{exercise}\normalfont\normalsize
   Implement a compiler for the gradually typed \LangGrad{} language by
@@ -28822,6 +29196,7 @@ triggered.  The alist may contain both immutable pairs (built with
 
 \fi} %\racketEd
 
+\begin{arch}{x86}
 \section{x86 Instruction Set Quick Reference}
 \label{sec:x86-quick-reference}
 \index{subject}{x86}
@@ -28885,6 +29260,73 @@ registers.
 \texttt{setge} $A$ &
 \end{tabular}
 \end{table}
+\end{arch}
+
+\begin{arch}{riscv}
+\section{RISC-V Instruction Set Quick Reference}
+\label{riscv-sec:x86-quick-reference}
+\index{subject}{RISC-V}
+
+Table~\ref{riscv-tab:x86-instr} lists the RISC-V instructions that the
+compilers in this book produce and what they do. We write $A \to B$ to
+mean that the value of $A$ is written into location $B$. The operands
+$d$, $s$, $s_1$, $s_2$, and $r$ are registers (such as \code{a0}), and
+the register \code{zero} always contains $0$. An immediate $n$ must fit
+in 12 bits, that is, $-2048 \leq n < 2048$, whereas $N$ may be any
+64-bit integer. $L$ is a label. Address offsets are given in bytes,
+and $*(r + n)$ is the memory location at address $r + n$. Only the
+load and store instructions access memory. Some of these instructions,
+such as \code{mv}, \code{li}, \code{la}, \code{j}, \code{call}, and
+\code{ret}, as well as \code{ld} and \code{sd} with a label, are
+pseudo-instructions, which the assembler expands into one or more
+other instructions.
+
+\begin{table}[tbp]
+  \captionabove{Quick reference for the RISC-V instructions used in this book.}
+  \label{riscv-tab:x86-instr}
+  \centering
+\begin{tabular}{l|l}
+\textbf{Instruction} & \textbf{Operation} \\ \hline
+\texttt{add} $d$, $s_1$, $s_2$ & $s_1 + s_2 \to d$ \\
+\texttt{addi} $d$, $s$, $n$ & $s + n \to d$ \\
+\texttt{sub} $d$, $s_1$, $s_2$ & $s_1 - s_2 \to d$ \\
+\texttt{mul} $d$, $s_1$, $s_2$ & $s_1 \times s_2 \to d$ \\
+\texttt{div} $d$, $s_1$, $s_2$ & $s_1 / s_2 \to d$, rounding toward zero \\
+\texttt{rem} $d$, $s_1$, $s_2$ & the remainder of $s_1 / s_2$, with the sign of $s_1$, $\to d$ \\
+\texttt{and} $d$, $s_1$, $s_2$ & $s_1 \,\&\, s_2 \to d$ (bitwise-and) \\
+\texttt{andi} $d$, $s$, $n$ & $s \,\&\, n \to d$ \\
+\texttt{or} $d$, $s_1$, $s_2$ & $s_1 \mid s_2 \to d$ (bitwise-or) \\
+\texttt{ori} $d$, $s$, $n$ & $s \mid n \to d$ \\
+\texttt{xor} $d$, $s_1$, $s_2$ & $s_1 \oplus s_2 \to d$ (bitwise exclusive-or) \\
+\texttt{xori} $d$, $s$, $n$ & $s \oplus n \to d$ \\
+\texttt{slli} $d$, $s$, $n$ & $s$ \texttt{<<} $n \to d$ (shift left) \\
+\texttt{srai} $d$, $s$, $n$ & $s$ \texttt{>>} $n \to d$ (arithmetic shift right) \\
+\texttt{slt} $d$, $s_1$, $s_2$ & If $s_1 < s_2$, then $1 \to d$; else $0 \to d$. \\
+\texttt{slti} $d$, $s$, $n$ & Like \texttt{slt}, with $n$ in place of $s_2$. \\
+\texttt{sltu} $d$, $s_1$, $s_2$ & Like \texttt{slt}, but comparing as unsigned integers. \\
+\texttt{sltiu} $d$, $s$, $n$ & Like \texttt{sltu}, with $n$ in place of $s_2$. \\
+\texttt{mv} $d$, $s$ & $s \to d$ \\
+\texttt{li} $d$, $N$ & $N \to d$ \\
+\texttt{la} $d$, $L$ & the address of label $L$ $\to d$ \\
+\texttt{ld} $d$, $n$\texttt{(}$r$\texttt{)} & $*(r + n) \to d$ \\
+\texttt{ld} $d$, $L$ & the value of the global variable $L$ $\to d$ \\
+\texttt{sd} $s$, $n$\texttt{(}$r$\texttt{)} & $s \to *(r + n)$ \\
+\texttt{sd} $s$, $L$, $r$ & $s \to$ the global variable $L$, using $r$ for its address \\
+\texttt{beq} $s_1$, $s_2$, $L$ & \multirow{4}{2.9in}{Jump to label $L$ if $s_1 = s_2$
+  (\texttt{beq}), $s_1 \neq s_2$ (\texttt{bne}), $s_1 < s_2$
+  (\texttt{blt}), or $s_1 \geq s_2$ (\texttt{bge}); otherwise go to
+  the next instruction.} \\
+\texttt{bne} $s_1$, $s_2$, $L$ & \\
+\texttt{blt} $s_1$, $s_2$, $L$ & \\
+\texttt{bge} $s_1$, $s_2$, $L$ & \\
+\texttt{j} $L$ & Jump to label $L$. \\
+\texttt{jr} $r$ & Jump to the address in $r$. \\
+\texttt{call} $L$ & Put the return address in \texttt{ra} and jump to label $L$. \\
+\texttt{jalr} $r$ & Put the return address in \texttt{ra} and jump to the address in $r$. \\
+\texttt{ret} & Jump to the return address in \texttt{ra}.
+\end{tabular}
+\end{table}
+\end{arch}
 
 \backmatter
 \addtocontents{toc}{\vspace{11pt}}
