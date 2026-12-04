@@ -14433,6 +14433,7 @@ in reverse topological order
 well defined only for acyclic graphs.
 
 \begin{arch}[paragraph]{x86}
+{\if\edition\racketEd
 Let us return to the example of computing the sum of the first five
 positive integers. Here is the program after instruction
 selection\index{subject}{instruction selection} but before register
@@ -14467,33 +14468,6 @@ block8:
     movq $27, %rax
     addq sum, %rax
     jmp mainconclusion)
-\end{lstlisting}
-  \end{minipage}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{minipage}{0.45\textwidth}
-\begin{lstlisting}
-mainstart:
-    movq $0, sum
-    movq $5, i
-    jmp block5
-block5:
-    cmpq $0, i
-    jg block7
-    jmp block8
-\end{lstlisting}
-\end{minipage}
-\begin{minipage}{0.45\textwidth}
-\begin{lstlisting}
-block7:
-    addq i, sum
-    subq $1, i
-    jmp block5
-block8:
-    movq sum, %rdi
-    callq print_int
-    movq $0, %rax
-    jmp mainconclusion
 \end{lstlisting}
   \end{minipage}
 \fi}
@@ -14573,6 +14547,112 @@ mainstart: {rsp}, block5: {i,rsp,sum}, block7: {i,rsp,sum}, block8: {rsp,sum}
 Because \code{block7} changed, we analyze \code{block5} once more, but
 its live-before set remains \code{\{i,rsp,sum\}}.  At this point
 our approximations have converged, so $m_3$ is the solution.
+\fi}
+{\if\edition\pythonEd\pythonColor
+Let us return to the example of computing the sum of the first five
+positive integers. Here is the program after \code{lower\_calls},
+which is the program that the register allocator analyzes
+(section~\ref{sec:reg-alloc-pass-order}).
+\begin{center}
+% sum5.py: the output of lower_calls of python-compiler
+% loop_x86.WhileLoopsX86
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}
+block.1:
+    sum = (sum + i)
+    i = (i - 1)
+    goto loop.0
+
+block.2:
+    %rdi = sum
+    print(%rdi)
+    return 0
+\end{lstlisting}
+\end{minipage}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}
+loop.0:
+    if i > 0:
+      goto block.1
+    else:
+      goto block.2
+
+start:
+    sum = 0
+    i = 5
+    goto loop.0
+\end{lstlisting}
+\end{minipage}
+\end{center}
+Recall that liveness analysis works backward, starting at the end
+of each function. For this example we could start with \code{block.2}
+because it does not jump to another block: nothing is live after its
+\code{return}, so its live-before set is \code{\{sum\}}.
+%
+Next we might try to analyze \code{loop.0} or \code{block.1}, but
+\code{loop.0} jumps to \code{block.1} and vice versa, so it seems that
+we are stuck.
+
+The way out of this impasse is to realize that we can compute an
+underapproximation of each live-before set by starting with empty
+live-after sets.  By \emph{underapproximation}, we mean that the set
+contains only variables that are live for some execution of the
+program, but the set may be missing some variables that are live.
+Next, the underapproximations for each block can be improved by (1)
+updating the live-after set for each block using the approximate
+live-before sets from the other blocks, and (2) performing liveness
+analysis again on each block.  In fact, by iterating this process, the
+underapproximations eventually become the correct solutions!
+%
+This approach of iteratively analyzing a control-flow graph is
+applicable to many static analysis problems and goes by the name
+\emph{dataflow analysis}\index{subject}{dataflow analysis}.  It was invented by
+\citet{Kildall:1973vn} in his PhD thesis at the University of
+Washington.
+
+Let us apply this approach to the previously presented example. We use
+the empty set for the initial live-before set for each block. Let
+$m_0$ be the following mapping from label names to sets of locations
+(variables and registers):
+\begin{center}
+\begin{lstlisting}
+start: {}, loop.0: {}, block.1: {}, block.2: {}
+\end{lstlisting}
+\end{center}
+Using the above live-before approximations, we determine the
+live-after for each block and then apply liveness analysis to each
+block.  This produces our next approximation $m_1$ of the live-before
+sets.
+\begin{center}
+  \begin{lstlisting}
+start: {}, loop.0: {i}, block.1: {i, sum}, block.2: {sum}
+\end{lstlisting}
+\end{center}
+
+For the second round, the live-after for \code{start} is the
+current live-before for \code{loop.0}, which is \code{\{i\}}.  Therefore
+the liveness analysis for \code{start} computes the empty set. The
+live-after for \code{loop.0} is the union of the live-before sets for
+\code{block.1} and \code{block.2}, which is \code{\{i, sum\}}.
+So the liveness analysis for \code{loop.0} computes \code{\{i, sum\}}.
+The live-after for \code{block.1} is the live-before for
+\code{loop.0} (from the previous iteration), which is \code{\{i\}}.
+So the liveness analysis for \code{block.1} remains \code{\{i, sum\}}.
+Together these yield the following approximation $m_2$ of
+the live-before sets:
+\begin{center}
+  \begin{lstlisting}
+start: {}, loop.0: {i, sum}, block.1: {i, sum}, block.2: {sum}
+\end{lstlisting}
+\end{center}
+In the preceding iteration, only \code{loop.0} changed, so we can
+limit our attention to \code{start} and \code{block.1}, the two
+blocks that jump to \code{loop.0}. Analyzing them again with the
+live-after set \code{\{i, sum\}} does not change their live-before
+sets: \code{start} assigns both variables, and \code{block.1} reads
+both. At this point our approximations have converged, so $m_2$ is the
+solution.
+\fi}
 \end{arch}
 \begin{arch}[paragraph]{riscv}
 Let us return to the example of computing the sum of the first five
