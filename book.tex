@@ -20555,6 +20555,7 @@ this section.  \index{subject}{x86}
 \label{fig:x86-3}
 \end{figure}
 
+{\if\edition\racketEd
 An assignment of a function reference to a variable becomes a
 load-effective-address instruction as follows, where $\itm{lhs}'$ is
 the translation of $\itm{lhs}$ from \Atm{} in \LangCFun{} to \Src{} in
@@ -20565,16 +20566,9 @@ addressing.
 \begin{center}
   \begin{tabular}{lcl}
 \begin{minipage}{0.35\textwidth}
-{\if\edition\racketEd
 \begin{lstlisting}
   |$\itm{lhs}$| = (fun-ref |$f$| |$n$|);
 \end{lstlisting}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-  |$\itm{lhs}$| = FunRef(|$f$| |$n$|);
-\end{lstlisting}
-\fi}
 \end{minipage}
 &
 $\Rightarrow$\qquad\qquad
@@ -20596,20 +20590,11 @@ and generating instructions at the beginning of the function to move
 from the argument-passing registers
 (section~\ref{sec:calling-conventions-fun}) to these local variables.
 
-{\if\edition\racketEd
 \begin{lstlisting}
   (Def |$f$| '([|$x_1$| : |$T_1$|] [|$x_2$| : |$T_2$|]  |$\ldots$| ) |$T_r$| |$\itm{info}$| |$B$|)
   |$\Rightarrow$|
   (Def |$f$| '() 'Integer |$\itm{info}'$| |$B'$|)
 \end{lstlisting}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{lstlisting}
-  FunctionDef(|$f$|, [|$(x_1,T_1),\ldots$|], |$B$|, _, |$T_r$|, _)
-  |$\Rightarrow$|
-  FunctionDef(|$f$|, [], |$B'$|, _, int, _)
-\end{lstlisting}
-\fi}
 The basic blocks $B'$ are the same as $B$ except that the
 \code{start} block is modified to add the instructions for moving from
 the argument registers to the parameter variables. So the \code{start}
@@ -20647,11 +20632,11 @@ but their labels need to be unique. We recommend prepending the
 function's name to \code{start} and \code{conclusion}, respectively,
 to obtain unique labels.
 
-\racket{The interpreter for \LangXIndCall{} needs to be given the
+The interpreter for \LangXIndCall{} needs to be given the
   number of parameters the function expects, but the parameters are no
   longer in the syntax of function definitions. Instead, add an entry
   to $\itm{info}$ that maps \code{num-params} to the number of
-  parameters to construct $\itm{info}'$.}
+  parameters to construct $\itm{info}'$.
 
 By changing the parameters to local variables, we are giving the
 register allocator control over which registers or stack locations to
@@ -20678,7 +20663,7 @@ $\itm{arg}_0$. So, we translate the call into an indirect function
 call. The return value from the function is stored in \code{rax}, so
 it needs to be moved into the \itm{lhs}.
 \begin{lstlisting}
-  |\itm{lhs}| = |$\CALL{\itm{arg}_0}{\python{\LS}\itm{arg}_1~\itm{arg}_2 \ldots\python{\RS}}$|
+  |\itm{lhs}| = |$\CALL{\itm{arg}_0}{\itm{arg}_1~\itm{arg}_2 \ldots}$|
   |$\Rightarrow$|
   movq |$\itm{arg}_1$|, %rdi
   movq |$\itm{arg}_2$|, %rsi
@@ -20690,6 +20675,99 @@ The \code{IndirectCallq} AST node includes an integer for the arity of
 the function, that is, the number of parameters. That information is
 useful in the \code{uncover\_live} pass for determining which
 argument-passing registers are potentially read during the call.
+\fi}
+{\if\edition\pythonEd\pythonColor
+An assignment of a function reference to a variable becomes a
+load-effective-address instruction as follows, where $\itm{lhs}'$ is
+the home of $\itm{lhs}$. The \code{FunRef} becomes a \code{Global} AST
+node, whose concrete syntax is instruction-pointer-relative
+addressing.
+\begin{center}
+  \begin{tabular}{lcl}
+\begin{minipage}{0.35\textwidth}
+\begin{lstlisting}
+  |$\itm{lhs}$| = FunRef(|$f$|, |$n$|)
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$\qquad\qquad
+&
+\begin{minipage}{0.3\textwidth}
+\begin{lstlisting}
+leaq |$f$|(%rip), |$\itm{lhs}'$|
+\end{lstlisting}
+\end{minipage}
+  \end{tabular}
+\end{center}
+For example, in figure~\ref{fig:add-fun}, \code{fun.0 = \{add\}}
+(the printed form of a \code{FunRef}) becomes
+\code{leaq add(\%rip), \%rcx}. The destination of \code{leaq} must be
+a register, so if $\itm{lhs}'$ is a stack location,
+\code{patch\_instructions} computes the address in \code{rax} and moves
+it from there.
+
+Regarding function definitions, the parameters are already handled:
+\code{lower\_calls} turned them into local variables and added
+assignments from the argument-passing registers
+(section~\ref{sec:calling-conventions-fun}) at the start of the
+function, such as \code{x = \%rdi} and \code{y = \%rsi} for a function
+with parameters \code{x} and \code{y}. So
+\code{select\_instructions} removes the parameters from the
+\code{FunctionDef} and translates its blocks as before:
+\begin{lstlisting}
+  FunctionDef(|$f$|, [|$(x_1,T_1),\ldots$|], |$B$|, _, |$T_r$|, _)
+  |$\Rightarrow$|
+  FunctionDef(|$f$|, [], |$B'$|, _, |$T_r$|, _)
+\end{lstlisting}
+Recall that we use the label \code{start} for the initial block of a
+program, and in section~\ref{sec:select-Lvar} we recommend labeling
+the conclusion of the program with \code{conclusion}, so that
+$\RETURN{\Atm}$ can be compiled to an assignment to \code{rax} followed
+by a jump to \code{conclusion}. With the addition of function
+definitions, there is a start block and conclusion for each function,
+but their labels need to be unique. We prepend the function's name to
+\code{start} and \code{conclusion}, as in \code{add\_start} and
+\code{add\_conclusion}.
+
+By changing the parameters to local variables, we are giving the
+register allocator control over which registers or stack locations to
+use for them. If you implement the move-biasing challenge
+(section~\ref{sec:move-biasing}), the register allocator will try to
+assign the parameter variables to the corresponding argument register,
+in which case the assignment from the argument register becomes a
+trivial move, which is deleted. This happens in the example
+translation given in figure~\ref{fig:add-fun}, in the \code{add}
+function: \code{x} and \code{y} are placed in \code{rdi} and
+\code{rsi}, so \code{x = \%rdi} becomes \code{\%rdi = \%rdi}.
+%
+Also, note that the register allocator performs liveness analysis
+on this sequence of assignments and builds the interference
+graph. So, for example, $x_1$ will be marked as interfering with
+\code{rsi}, and that will prevent the mapping of $x_1$ to \code{rsi},
+which is good because otherwise the first move would overwrite
+the argument in \code{rsi} that is needed for $x_2$.
+
+Next, consider the compilation of function calls. In the mirror image
+of the handling of parameters, \code{lower\_calls} has already moved
+the arguments to the argument-passing registers and assigns the result
+from \code{\%rax}, as in
+\code{\%rdi = 40; \%rsi = 2; \%rax = fun.0(\%rdi, \%rsi); tmp.1 = \%rax}.
+The function is not given as a label, but its address is produced by
+the argument $\itm{arg}_0$. So, we translate the call into an indirect
+function call, \code{callq *}, which pushes the return address and
+jumps to the address in its operand:
+\begin{lstlisting}
+  %rax = |$\itm{arg}_0$|(%rdi, |$\ldots$|)
+  |$\Rightarrow$|
+  callq *|$\itm{arg}_0'$|
+  movq %rax, %rax
+\end{lstlisting}
+(\code{patch\_instructions} removes the trivial \code{movq}.) A call
+that is not assigned to anything is just the \code{callq}.
+The \code{IndirectCallq} AST node includes an integer for the arity of
+the function, that is, the number of parameters, which the support
+code does not use.
+\fi}
 \end{arch}
 \newcommand{\RVGrammarXIndCall}{
 \begin{array}{lcl}
@@ -20961,8 +21039,11 @@ next section.
 
 \begin{arch}[subsection]{x86}
 Now that register allocation is complete, we can translate the
-\code{TailJmp} into a sequence of instructions. A naive translation of
-\code{TailJmp} would simply be \code{jmp *$\itm{arg}$}.  However,
+\racket{\code{TailJmp}}\python{\code{TailJump}} into a sequence of
+instructions. A naive translation of
+\racket{\code{TailJmp}}\python{\code{TailJump}} would simply be
+\code{jmp *$\itm{arg}$}\python{, where $\itm{arg}$ is \code{rax}, into
+  which \code{lower\_calls} moved the target}.  However,
 before the jump we need to pop the current frame to achieve efficient
 tail calls.  This sequence of instructions is the same as the code for
 the conclusion of a function, except that the \code{retq} is replaced with
@@ -21204,9 +21285,11 @@ function in \LangFun{} to \TargetArchs. The figure includes the results of
 
 \begin{arch}{x86}
 \begin{figure}[hbtp]
+% Python edition: add_fun.py (s3_2), compiled by python-compiler
+% functions_x86.FunctionsX86.
   \begin{tcolorbox}[colback=white]
     \begin{tabular}{ll}
-\begin{minipage}{0.4\textwidth}
+\begin{minipage}{\if\edition\racketEd 0.4\else 0.45\fi\textwidth}
 % s3_2.rkt
 {\if\edition\racketEd
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
@@ -21242,12 +21325,13 @@ $\Downarrow$
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add(x:int, y:int) -> int:
-  addstart:
-    return x + y
+def add(x : int, y : int) -> int:
+add_start:
+    return (x + y)
+
 def main() -> int:
-  mainstart:
-    fun.0 = add
+main_start:
+    fun.0 = {add}
     tmp.1 = fun.0(40, 2)
     print(tmp.1)
     return 0
@@ -21256,7 +21340,7 @@ def main() -> int:
 \end{minipage}
 &
 $\Rightarrow$
-\begin{minipage}{0.5\textwidth}
+\begin{minipage}{\if\edition\racketEd 0.5\else 0.45\fi\textwidth}
 {\if\edition\racketEd
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define (add86) : Integer
@@ -21279,23 +21363,23 @@ $\Rightarrow$
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def add() -> int:
-  addstart:
-    movq %rdi, x
-    movq %rsi, y
-    movq x, %rax
-    addq y, %rax
-    jmp addconclusion
+add_start:
+    movq %rdi, %rax
+    addq %rsi, %rax
+    jmp add_conclusion
+
 def main() -> int:
-  mainstart:
-    leaq add, fun.0
+main_start:
+    leaq add(%rip), %rcx
     movq $40, %rdi
     movq $2, %rsi
-    callq *fun.0
-    movq %rax, tmp.1
-    movq tmp.1, %rdi
+    callq *%rcx
+    movq %rax, %rax
+    movq %rax, %rdi
+    movq %rdi, %rdi
     callq print_int
     movq $0, %rax
-    jmp mainconclusion
+    jmp main_conclusion
 \end{lstlisting}
 \fi}
 $\Downarrow$
@@ -21322,23 +21406,25 @@ add86conclusion:
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-  .align 8
+.align 16
+add_start:
+    movq %rdi, %rax
+    addq %rsi, %rax
+    jmp add_conclusion
+
+.align 16
 add:
-  pushq %rbp
-  movq %rsp, %rbp
-  subq $0, %rsp
-  jmp addstart
-addstart:
-  movq %rdi, %rdx
-  movq %rsi, %rcx
-  movq %rdx, %rax
-  addq %rcx, %rax
-  jmp addconclusion
-addconclusion:
-  subq $0, %r15
-  addq $0, %rsp
-  popq %rbp
-  retq 
+    pushq %rbp
+    movq %rsp, %rbp
+    subq $0, %rsp
+    jmp add_start
+
+.align 16
+add_conclusion:
+    subq $0, %r15
+    addq $0, %rsp
+    popq %rbp
+    retq
 \end{lstlisting}
 \fi}
 \end{minipage}
@@ -21370,39 +21456,47 @@ mainconclusion:
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-  .globl main
-  .align 8
+.align 16
+main_start:
+    leaq add(%rip), %rcx
+    movq $40, %rdi
+    movq $2, %rsi
+    callq *%rcx
+    movq %rax, %rdi
+    callq print_int
+    movq $0, %rax
+    jmp main_conclusion
+
+.globl main
+.align 16
 main:
-  pushq %rbp
-  movq %rsp, %rbp
-  subq $0, %rsp
-  movq $65536, %rdi
-  movq $65536, %rsi
-  callq initialize
-  movq rootstack_begin(%rip), %r15
-  jmp mainstart
-mainstart:
-  leaq add(%rip), %rcx
-  movq $40, %rdi
-  movq $2, %rsi
-  callq *%rcx
-  movq %rax, %rcx
-  movq %rcx, %rdi
-  callq print_int
-  movq $0, %rax
-  jmp mainconclusion
-mainconclusion:
-  subq $0, %r15
-  addq $0, %rsp
-  popq %rbp
-  retq 
+    pushq %rbp
+    movq %rsp, %rbp
+    subq $0, %rsp
+    movq $65536, %rdi
+    movq $65536, %rsi
+    callq initialize
+    movq rootstack_begin(%rip), %r15
+    jmp main_start
+
+.align 16
+main_conclusion:
+    subq $0, %r15
+    addq $0, %rsp
+    popq %rbp
+    retq
 \end{lstlisting}
 \fi}
 \end{minipage}
 \end{tabular}
   \end{tcolorbox}
 
-  \caption{Example compilation of a simple function to x86.}
+  \caption{Example compilation of a simple function to
+    x86\python{: the outputs of \code{explicate\_control},
+      \code{select\_instructions} (after register allocation placed
+      \code{x} and \code{y} in \code{rdi} and \code{rsi} and
+      \code{fun.0} in \code{rcx}), and \code{prelude\_and\_conclusion}
+      (without the \code{.align 16} directives in the middle listing)}.}
 \label{fig:add-fun}
 \end{figure}
 \end{arch}
