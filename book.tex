@@ -2556,6 +2556,54 @@ compiling \LangVar{}.
 \index{subject}{x86}
 
 {\if\edition\pythonEd\pythonColor
+We begin with the concepts that all assembly languages share.
+An assembly program is a sequence of \emph{instructions}%
+\index{subject}{instruction} that is stored in the computer's memory.
+For our purposes, the computer's memory is a mapping of 64-bit
+addresses to 64-bit values. The computer has a \emph{program counter}
+(PC)\index{subject}{program counter}\index{subject}{PC} that holds the
+address of the next instruction to be executed. For most instructions,
+the program counter is incremented after the instruction is executed
+so that it points to the next instruction in memory. A program begins
+with a \code{main} label followed by its instructions, and a
+\code{.globl} directive makes the \code{main} procedure externally
+visible so that the operating system can call it.
+
+The computer also has a fixed number of
+\emph{registers}\index{subject}{register}. A register is a special
+kind of variable that holds a 64-bit value, and accessing a register
+is much faster than accessing memory. The arguments of an instruction
+are registers, integer constants that are written in the instruction
+itself (called \emph{immediate values}\index{subject}{immediate value}),
+and memory locations. A memory location is given by an address in a
+register plus a constant offset. An arithmetic instruction reads its
+source arguments, applies the arithmetic operation, and then writes the
+result to its destination argument. A move instruction copies the value
+of its source to its destination. A call instruction jumps to a
+procedure, and a return instruction returns from the procedure to the
+instruction that follows the call. When \code{main} returns, it gives
+an integer to the operating system, which interprets it as the
+program's exit code. By convention, an exit code of 0 indicates that a
+program has completed successfully, and all other exit codes indicate
+various errors.
+
+Values that do not fit in the registers are stored in a region of
+memory called the \emph{procedure call stack} (\emph{stack} for
+short). \index{subject}{stack}\index{subject}{procedure call stack}
+The stack consists of a separate \emph{frame}\index{subject}{frame}
+for each procedure call. A register called the \emph{stack
+  pointer}\index{subject}{stack pointer} contains the address of the
+item at the top of the stack. In general, we use the term
+\emph{pointer}\index{subject}{pointer} for something that contains an
+address. The stack grows downward in memory, so we increase the size
+of the stack by subtracting from the stack pointer. In the context of
+a procedure call, the \emph{return address}\index{subject}{return
+  address} is the location of the instruction that immediately follows
+the call instruction on the caller side. Another register, the
+\emph{frame pointer}\index{subject}{frame pointer}, holds an address in the frame of the current
+procedure call, and the procedure accesses its variables at fixed
+offsets from that address.
+
 \begin{arch}{x86}
 \ArchSubsectionRef{sec:x86-x86} introduces x86-64 assembly language:
 its concrete syntax, how a program uses registers and memory, two
@@ -2660,7 +2708,7 @@ Figure~\ref{fig:x86-int-concrete} defines the concrete syntax for
 \LangXInt{}.  We use the AT\&T syntax expected by the GNU
 assembler.
 %
-A program begins with a \code{main} label followed by a sequence of
+\racket{A program begins with a \code{main} label followed by a sequence of
 instructions. The \key{globl} directive makes the \key{main} procedure
 externally visible so that the operating system can call it.
 %
@@ -2674,7 +2722,9 @@ incremented after the instruction is executed so that it points to the
 next instruction in memory. Most x86 instructions take two operands,
 each of which is an integer constant (called an \emph{immediate
   value}\index{subject}{immediate value}), a
-\emph{register}\index{subject}{register}, or a memory location.
+\emph{register}\index{subject}{register}, or a memory location.}%
+\python{The x86 program counter is stored in the \code{rip}
+register. Most x86 instructions take two arguments.}
 
 
 
@@ -2709,8 +2759,8 @@ each of which is an integer constant (called an \emph{immediate
 \index{subject}{x86int@\LangXInt{} concrete syntax}
 \end{figure}
 
-A register is a special kind of variable that holds a 64-bit
-value. There are 16 general-purpose registers in the computer; their
+\racket{A register is a special kind of variable that holds a 64-bit
+value. }There are 16 general-purpose registers in the computer; their
 names are given in figure~\ref{fig:x86-int-concrete}.  A register is
 written with a percent sign, \key{\%}, followed by its name,
 for example, \key{\%rax}.
@@ -2757,11 +2807,12 @@ adds $32$ to the $10$ in \key{rax} and
 puts the result, $42$, into \key{rax}.
 %
 The last instruction \key{retq} finishes the \key{main} function by
-returning the integer in \key{rax} to the operating system. The
+returning the integer in \key{rax} to the operating system.
+\racket{The
 operating system interprets this integer as the program's exit
 code. By convention, an exit code of 0 indicates that a program has
 completed successfully, and all other exit codes indicate various
-errors.
+errors.}
 %
 \racket{However, in this book we return the result of the program
   as the exit code.}
@@ -2802,9 +2853,16 @@ print(52 + x)
 The compiler stores two variables in memory: \code{x}, and a temporary
 variable that holds the value of \code{52 + x}
 (section~\ref{sec:remove-complex-opera-Lvar} explains where it comes
-from). They are stored in a region of memory called the
-\emph{procedure call stack}
+from). They are stored in the frame of \code{main} on the stack.
+The memory layout for an individual frame is shown in
+figure~\ref{fig:frame}. The register \key{rsp} is the stack pointer.
+The function call instruction, \code{callq}, pushes the return address
+onto the stack prior to jumping to the procedure. The register
+\key{rbp} is the \emph{base pointer}\index{subject}{base pointer},
+which is the name of the frame pointer on x86. The base pointer of the
+caller is stored immediately after the return address.
 \fi}
+{\if\edition\racketEd
 (\emph{stack} for
 short). \index{subject}{stack}\index{subject}{procedure call stack}
 The stack consists of a separate \emph{frame}\index{subject}{frame}
@@ -2824,6 +2882,7 @@ register \key{rbp} is the \emph{base pointer}\index{subject}{base
   pointer} and is used to access variables that are stored in the
 frame of the current procedure call.  The base pointer of the caller
 is stored immediately after the return address.
+\fi}
 Figure~\ref{fig:frame} shows the memory layout of a frame with storage
 for $n$ variables, which are numbered from $1$ to $n$. Variable $1$ is
 stored at address $-8\key{(\%rbp)}$, variable $2$ at
@@ -3084,25 +3143,13 @@ Figure~\ref{riscv-fig:x86-int-concrete} defines the concrete syntax for
 \LangXInt{}.  We use the syntax expected by the GNU
 assembler.
 %
-A program begins with a \code{main} label followed by a sequence of
-instructions. The \key{.globl} directive makes the \key{main} procedure
-externally visible so that the operating system can call it.
 The \key{.align 2} directive places \code{main} at an address that is
 a multiple of $2^2=4$ bytes, because RISC-V requires every instruction
 to be at such an address.
 %
-A RISC-V program is stored in the computer's memory.  For our purposes,
-the computer's memory is a mapping of 64-bit addresses to 64-bit
-values.  The computer has a \emph{program counter}
-(PC)\index{subject}{program counter}\index{subject}{PC}
-that holds the address of the next instruction
-to be executed.  For most instructions, the program counter is
-incremented after the instruction is executed so that it points to the
-next instruction in memory. RISC-V is a \emph{load--store}
-architecture: arithmetic instructions compute only with
-\emph{registers}\index{subject}{register} and with integer constants
-(called \emph{immediate values}\index{subject}{immediate value}), and
-only the load and store instructions access memory.
+RISC-V is a \emph{load--store} architecture, which means that
+arithmetic instructions compute only with registers and immediate
+values, and only the load and store instructions access memory.
 
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
@@ -3122,8 +3169,7 @@ only the load and store instructions access memory.
 \index{subject}{x86int@\LangXInt{} concrete syntax}
 \end{figure}
 
-A register is a special kind of variable that holds a 64-bit
-value. There are 32 general-purpose registers in the computer, also
+There are 32 general-purpose registers in the computer, also
 named \code{x0} to \code{x31}; figure~\ref{riscv-fig:x86-int-concrete}
 lists the 30 that our compilers use. Our compilers do not use the
 other two, \code{gp} and \code{tp}, because they hold the global
@@ -3172,12 +3218,7 @@ adds $32$ to the $10$ in \key{a0} and
 puts the result, $42$, into \key{a0}.
 %
 The last instruction \key{ret} finishes the \key{main} function by
-returning the integer in \key{a0} to the operating system. The
-operating system interprets this integer as the program's exit
-code. By convention, an exit code of 0 indicates that a program has
-completed successfully, and all other exit codes indicate various
-errors.
-%
+returning the integer in \key{a0} to the operating system.
 
 \begin{figure}[tbp]
 \begin{minipage}{0.45\textwidth}
@@ -3209,29 +3250,14 @@ print(52 + x)
 The compiler stores two variables in memory: \code{x}, and a temporary
 variable that holds the value of \code{52 + x}
 (section~\ref{sec:remove-complex-opera-Lvar} explains where it comes
-from). They are stored in a region of memory called the
-\emph{procedure call stack} (\emph{stack} for
-short). \index{subject}{stack}\index{subject}{procedure call stack}
-The stack consists of a separate \emph{frame}\index{subject}{frame}
-for each procedure call. The memory layout for an individual frame is
-shown in figure~\ref{riscv-fig:frame}.  The register
-\key{sp} is called the
-\emph{stack pointer}\index{subject}{stack pointer} and contains the
-address of the item at the top of the stack.  In general, we use the
-term \emph{pointer}\index{subject}{pointer} for something that
-contains an address. The stack grows downward in memory, so we
-increase the size of the stack by subtracting from the stack pointer.
-In the context of a procedure call, the \emph{return
-  address}\index{subject}{return address} is the location of the
-instruction that immediately follows the call instruction on the
-caller side.  The function call instruction,
-\code{call}, puts the
-return address in the register \key{ra} and jumps to the procedure;
-if the procedure makes calls of its own, it must first save \key{ra}
-in its frame, because each of those calls overwrites \key{ra}.  The
-register \key{fp} is the \emph{frame pointer}\index{subject}{base
-  pointer} and is used to access variables that are stored in the
-frame of the current procedure call.
+from). They are stored in the frame of \code{main} on the stack.
+The memory layout for an individual frame is shown in
+figure~\ref{riscv-fig:frame}. The register \key{sp} is the stack
+pointer. The function call instruction, \code{call}, puts the return
+address in the register \key{ra} and jumps to the procedure. If the
+procedure makes calls of its own, then it must first save \key{ra} in
+its frame, because each of those calls overwrites \key{ra}. The
+register \key{fp} is the frame pointer.
 Figure~\ref{riscv-fig:frame} shows the memory layout of a frame with storage
 for $n$ variables, which are numbered from $1$ to $n$. The return
 address is at $8(\key{fp})$, the frame pointer of the caller is
