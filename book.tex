@@ -2607,7 +2607,7 @@ programs.
        \MID \BININSTR{\skey{movq}}{\Src}{\Dst}\\
        &\MID& \PUSHQ{\Dst}
        \MID \POPQ{\Dst} \\
-      &\MID& \CALLQ{\itm{label}}{\itm{int}}
+      &\MID& \CALLQ{\itm{label}}
        \MID \RETQ{}  \\
 \Block &::= & \Instr^{+} 
 \end{array}
@@ -2957,10 +2957,12 @@ useful in chapter~\ref{ch:register-allocation-Lvar}.  For now, the
 $\itm{info}$ field should contain an empty list.
 \fi}
 %
+{\if\edition\racketEd
 Regarding the abstract syntax for \code{callq}, the \code{Callq} AST
 node includes an integer for representing the arity of the function,
-that is, the number of arguments\racket{, which is helpful to know during
-register allocation (chapter~\ref{ch:register-allocation-Lvar})}.
+that is, the number of arguments, which is helpful to know during
+register allocation (chapter~\ref{ch:register-allocation-Lvar}).
+\fi}
 
 
 
@@ -3029,7 +3031,7 @@ register allocation (chapter~\ref{ch:register-allocation-Lvar})}.
        &\MID& \BININSTR{\skey{li}}{\Arg}{\Arg}
        \MID \BININSTR{\skey{ld}}{\Arg}{\Arg}\\
        &\MID& \BININSTR{\skey{sd}}{\Arg}{\Arg}
-       \MID \CALLQ{\itm{label}}{\itm{int}}
+       \MID \CALLQ{\itm{label}}
        \MID \RVRET{}  \\
 \Block &::= & \Instr^{+}
 \end{array}
@@ -3320,8 +3322,7 @@ instructions are turned into ones that RISC-V accepts.
 The support code represents the programs of every architecture with
 the same classes (in the file \code{asm\_ast.py}), whose names come
 from x86: a program is an \code{X86Program}, and a call is a
-\code{Callq} node, which also records the number of arguments of the
-called procedure.
+\code{Callq} node.
 
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
@@ -3859,7 +3860,7 @@ The \code{remove\_complex\_operands} pass compiles \LangVar{} programs
 into a restricted form in which the arguments of operations are atomic
 expressions.  Put another way, this pass removes complex
 operands\index{subject}{complex operand}, such as the expression
-\racket{\code{(- 10)}}\python{\code{-10}}
+\racket{\code{(- 10)}}\python{\code{-y}}
 in the following program. This is accomplished by introducing a new
 temporary variable, assigning the complex operand to the new
 variable, and then using the new variable in place of the complex
@@ -3883,12 +3884,14 @@ right.
 {\if\edition\pythonEd\pythonColor
 \begin{transformation}  
 \begin{lstlisting}
-x = 42 + -10
+y = 10
+x = 42 + -y
 print(x + 10)
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-tmp.0 = -10
+y = 10
+tmp.0 = -y
 x = 42 + tmp.0
 tmp.1 = x + 10
 print(tmp.1)
@@ -4010,6 +4013,14 @@ variable like a complex expression. For example,
 \code{tmp.0 = input\_int()}, \code{tmp.1 = 3000000000}, and
 \code{y = tmp.0 + tmp.1}.
 %
+A negated integer constant, such as \code{-10}, is also atomic:
+\code{rco\_exp} treats it as the integer $-10$. Python parses
+\code{-10} as the negation of \code{10}, and treating it as a single
+integer is what lets a program contain the smallest 64-bit integer,
+\code{-9223372036854775808}, whose negation does not fit in 64 bits.
+That is why the example program above negates a variable: in
+\code{42 + -10} there is no complex operand to remove.
+%
 \fi}
 
 {\if\edition\racketEd
@@ -4033,20 +4044,20 @@ tmp.1
 %
 {\if\edition\pythonEd\pythonColor
 %
-Returning to the example program with the expression \code{42 + -10},
-the subexpression \code{-10} should be processed using the
+Returning to the example program with the expression \code{42 + -y},
+the subexpression \code{-y} should be processed using the
 \code{rco\_exp} function with \code{True} as the second argument,
-because \code{-10} is an argument of the \code{+} operator and
+because \code{-y} is an argument of the \code{+} operator and
 therefore needs to become atomic.  The output of \code{rco\_exp}
-applied to \code{-10} is as follows.
+applied to \code{-y} is as follows.
 \begin{transformation}
 \begin{lstlisting}
-  -10
+  -y
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-tmp.1
-[(tmp.1, -10)]
+tmp.0
+[(tmp.0, -y)]
 \end{lstlisting}
 \end{transformation}
 %  
@@ -20127,8 +20138,8 @@ this section.  \index{subject}{x86}
      \MID \BYTEREG{\Reg} } \\
   \Src &::=&  \gray{  \INT{\Int} \MID \Dst } \\
      &\MID& \gray{ \GLOBAL{\itm{label}} } \MID \FUNREF{\itm{label}}{\Int} \\
-  \Instr &::=& \ldots \MID \INDCALLQ{\Src}{\itm{int}}
-    \MID \TAILJMP{\Src}{\itm{int}}\\
+  \Instr &::=& \ldots \MID \INDCALLQ{\Src}
+    \MID \TAILJMP{\Src}\\
     &\MID& \BININSTR{\scode{leaq}}{\Src}{\REG{\Reg}}\\
   \Block &::=&\itm{label}\key{:}\,\Instr^{*} \\
   \Def &::= & \DEF{\itm{label}}{\LS\RS}{\LC\Block\code{,}\ldots\RC}{\_}{\Type}{\_} \\
@@ -20351,9 +20362,6 @@ jumps to the address in its operand:
 \end{lstlisting}
 (\code{patch\_instructions} removes the trivial \code{movq}.) A call
 that is not assigned to anything is just the \code{callq}.
-The \code{IndirectCallq} AST node includes an integer for the arity of
-the function, that is, the number of parameters, which the support
-code does not use.
 \fi}
 \end{arch}
 \newcommand{\RVGrammarXIndCall}{
@@ -20393,8 +20401,8 @@ code does not use.
     \small
 \[
 \begin{array}{lcl}
-  \Instr &::=& \ldots \MID \INDCALLQ{\Arg}{\itm{int}}
-    \MID \TAILJMP{\Arg}{\itm{int}}\\
+  \Instr &::=& \ldots \MID \INDCALLQ{\Arg}
+    \MID \TAILJMP{\Arg}\\
     &\MID& \key{IndirectJump}\LP\Arg\RP
     \MID \BININSTR{\scode{la}}{\Arg}{\GLOBAL{\itm{label}}}\\
   \Block &::=& \Instr^{*} \\
@@ -20494,9 +20502,6 @@ function call with \code{jalr}, which saves the return address in
 (\code{select\_instructions} also emits \code{mv a0, a0} to move the
 result to its destination, which \code{patch\_instructions} removes.)
 A call that is not assigned to anything is just the \code{jalr}.
-The \code{IndirectCallq} AST node includes an integer for the arity of
-the function, that is, the number of parameters, which the support
-code does not use.
 
 \end{arch}
 
@@ -20526,8 +20531,7 @@ function, which the \code{prelude\_and\_conclusion} pass generates. So,
 instead of generating them here, we use a new instruction that means
 ``pop the frame and then do an indirect jump,'' which the support code
 names \code{TailJump}. The abstract syntax for this instruction
-includes an argument that specifies where to jump and an integer that
-represents the arity of the function being called.
+includes an argument that specifies where to jump.
 \fi}
 
 \section{Register Allocation}
