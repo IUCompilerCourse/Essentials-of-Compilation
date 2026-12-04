@@ -19783,14 +19783,16 @@ all caller-saved registers.
 One note remains regarding which instruction to use to make the tail
 call. When the callee is finished, it should not return to the current
 function but instead return to the function that called the current
-one. Thus, the return address that is already on the stack is the
-right one, and we should not use \key{jalr} to make the tail call
-because that would overwrite the return address. Instead we simply use
+one. The conclusion code before the tail call restores \key{ra} from
+the frame, so \key{ra} then holds the return address into that
+function, which is the right one. We should not use \key{jalr} to make
+the tail call because that would overwrite \key{ra}. Instead we simply use
 the \key{jr} instruction. As with the indirect function call, we write
 an \emph{indirect jump}\index{subject}{indirect jump} with a register
 source.  We recommend using \code{t0} to hold the
-jump target because the conclusion can overwrite just about everything
-else.
+jump target: the arguments occupy \code{a0} to \code{a7}, the
+conclusion restores the callee-saved registers, \key{ra}, and \key{fp},
+but it does not touch the scratch register \code{t0}.
 \begin{lstlisting}
     jr t0
 \end{lstlisting}
@@ -20253,10 +20255,14 @@ appropriate explicate functions for the various contexts.
 The output of select instructions is a program in the \LangXIndCall{}
 language; the definition of its concrete syntax is shown in
 figure~\archref{fig:x86-3-concrete}, and the definition of its abstract
-syntax is shown in figure~\archref{fig:x86-3}.  We use the \code{align}
+syntax is shown in figure~\archref{fig:x86-3}.
+\begin{arch}{x86}
+We use the \code{align}
 directive on the labels of function definitions to make sure the
 bottom three bits are zero, which we put to use in
-chapter~\ref{ch:Ldyn}. We discuss the new instructions as needed in
+chapter~\ref{ch:Ldyn}.
+\end{arch}
+We discuss the new instructions as needed in
 this section.  \index{subject}{x86}
 
 \newcommand{\GrammarXIndCall}{
@@ -20491,13 +20497,12 @@ argument-passing registers are potentially read during the call.
 \end{arch}
 \newcommand{\RVGrammarXIndCall}{
 \begin{array}{lcl}
-\Instr &::=&  \key{jalr}\;\Arg \MID \key{tailjmp}\;\Arg 
-     \MID \key{la}\;\key{\%}\Reg\key{,}\; \Arg \\
-\Block &::= & \Instr^{+} \\
-\Def &::= & \code{.globl}\,\code{.align 8}\,\itm{label}\; (\itm{label}\key{:}\, \Block)^{*}
+\Instr &::=&  \key{jalr}\;\Reg \MID \key{tailjmp}\;\Reg
+     \MID \key{jr}\;\Reg
+     \MID \key{la}\;\Reg\key{,}\; \itm{label} \\
+\Block &::= & \key{.align 2}\; \itm{label}\key{:}\, \Instr^{*}
 \end{array}
 }%
-\providecommand{\GrammarXIndCall}{\RVGrammarXIndCall}%
 
 \begin{arch}[subsection]{riscv}
 
@@ -20505,7 +20510,6 @@ argument-passing registers are potentially read during the call.
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
 \small
-{
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
@@ -20513,11 +20517,10 @@ argument-passing registers are potentially read during the call.
   \gray{\RVGrammarXGlobal} \\ \hline
   \RVGrammarXIndCall \\
 \begin{array}{lcl}
-\LangXIndCallM{} &::= & \Def^{*}
+\LangXIndCallM{} &::= & \key{.globl main}\; \Block^{*}
 \end{array}
 \end{array}
 \]
-}
   \end{tcolorbox}
 
 \caption{The concrete syntax of \LangXIndCall{} (extends \LangXGlobal{} of figure~\ref{riscv-fig:x86-2-concrete}).}
@@ -20527,42 +20530,35 @@ argument-passing registers are potentially read during the call.
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
     \small
-{
 \[
 \begin{array}{lcl}
-  \Arg &::=&  \gray{  \INT{\Int} \MID \REG{\Reg} \MID \DEREF{\Reg}{\Int}
-     \MID \BYTEREG{\Reg} } \\
-     &\MID& \gray{ \GLOBAL{\itm{label}} } \MID \FUNREF{\itm{label}}{\Int} \\
   \Instr &::=& \ldots \MID \INDCALLQ{\Arg}{\itm{int}}
     \MID \TAILJMP{\Arg}{\itm{int}}\\
-    &\MID& \BININSTR{\scode{la}}{\REG{\Reg}}{\Arg}\\
-  \Block &::=&\itm{label}\key{:}\,\Instr^{*} \\
-  \Def &::= & \DEF{\itm{label}}{\LS\RS}{\LC\Block\code{,}\ldots\RC}{\_}{\Type}{\_} \\
+    &\MID& \key{IndirectJump}\LP\Arg\RP
+    \MID \BININSTR{\scode{la}}{\Arg}{\GLOBAL{\itm{label}}}\\
+  \Block &::=& \Instr^{*} \\
+  \Def &::= & \DEF{\itm{label}}{\LS\RS}{\LC\itm{label}\key{:}\,\Block\code{,}\ldots\RC}{\_}{\Type}{\_} \\
 \LangXIndCallM{} &::= & \XPROGRAMDEFS{\LS\Def\code{,}\ldots\RS}
 \end{array}
 \]
-}
   \end{tcolorbox}
 \caption{The abstract syntax of \LangXIndCall{} (extends
   \LangXGlobal{} of figure~\ref{riscv-fig:x86-2}).}
 \label{riscv-fig:x86-3}
 \end{figure}
 
-An assignment of a function reference to a variable becomes a
-load-address instruction as follows, where $\itm{lhs}'$ is
-the translation of $\itm{lhs}$ from \Atm{} in \LangCFun{} to \Arg{} in
-\LangXIndCallVar{}. The \code{FunRef} becomes a \code{Global} AST
-node, whose concrete syntax is instruction-pointer-relative
-addressing.
-
+The instruction $\key{la}~d\key{,}~\itm{label}$ (load address) puts the
+address of \itm{label} in register $d$. Like \code{ld} with a label,
+it is a pseudo-instruction that the assembler expands into two
+instructions. An assignment of a function reference to a variable
+becomes an \code{la} instruction, where $\itm{lhs}'$ is the home of
+$\itm{lhs}$:
 \begin{center}
   \begin{tabular}{lcl}
 \begin{minipage}{0.35\textwidth}
-{
 \begin{lstlisting}
-  |$\itm{lhs}$| = FunRef(|$f$|, |$n$|);
+  |$\itm{lhs}$| = FunRef(|$f$|, |$n$|)
 \end{lstlisting}
-}
 \end{minipage}
 &
 $\Rightarrow$\qquad\qquad
@@ -20574,59 +20570,33 @@ la |$\itm{lhs}'$|, |$f$|
 \end{minipage}
   \end{tabular}
 \end{center}
+The destination of \code{la} must be a register, so if $\itm{lhs}'$ is
+a stack location, \code{patch\_instructions} computes the address in a
+scratch register and stores it.
 
-Regarding function definitions, we need to remove the parameters and
-instead perform parameter passing using the conventions discussed in
-section~\ref{sec:fun-x86}. That is, the arguments are passed in
-registers. We recommend turning the parameters into local variables
-and generating instructions at the beginning of the function to move
-from the argument-passing registers
-(section~\ref{riscv-sec:calling-conventions-fun}) to these local variables.
-
-{
+Regarding function definitions, the parameters are already handled:
+\code{lower\_calls} turned them into local variables and added
+assignments from the argument-passing registers
+(section~\ref{riscv-sec:calling-conventions-fun}) at the start of the
+function, such as \code{x = \%a0} and \code{y = \%a1} for a function
+with parameters \code{x} and \code{y}. So
+\code{select\_instructions} removes the parameters from the
+\code{FunctionDef} and translates its blocks as before:
 \begin{lstlisting}
   FunctionDef(|$f$|, [|$(x_1,T_1),\ldots$|], |$B$|, _, |$T_r$|, _)
   |$\Rightarrow$|
-  FunctionDef(|$f$|, [], |$B'$|, _, int, _)
+  FunctionDef(|$f$|, [], |$B'$|, _, |$T_r$|, _)
 \end{lstlisting}
-}
-The basic blocks $B'$ are the same as $B$ except that the
-\code{start} block is modified to add the instructions for moving from
-the argument registers to the parameter variables. So the \code{start}
-block of $B$ shown on the left of the following is changed to the code
-on the right:
-\begin{center}
-\begin{minipage}{0.3\textwidth}
-\begin{lstlisting}
-start:
-  |$\itm{instr}_1$|
-  |$\cdots$|
-  |$\itm{instr}_n$|
-\end{lstlisting}
-\end{minipage}
-$\Rightarrow$
-\begin{minipage}{0.3\textwidth}
-\begin{lstlisting}
-|$f$|_start:
-  mv |$x_1$|, a0
-  mv |$x_2$|, a1
-  |$\cdots$|
-  |$\itm{instr}_1$|
-  |$\cdots$|
-  |$\itm{instr}_n$|
-\end{lstlisting}
-\end{minipage}
-\end{center}
 Recall that we use the label \code{start} for the initial block of a
 program, and in section~\ref{sec:select-Lvar} we recommend labeling
 the conclusion of the program with \code{conclusion}, so that
-$\RETURN{Arg}$ can be compiled to an assignment to
-\code{a0} followed 
+$\RETURN{\Atm}$ can be compiled to an assignment to
+\code{a0} followed
 by a jump to \code{conclusion}. With the addition of function
 definitions, there is a start block and conclusion for each function,
-but their labels need to be unique. We recommend prepending the
-function's name to \code{start} and \code{conclusion}, respectively,
-to obtain unique labels.
+but their labels need to be unique. We prepend the
+function's name to \code{start} and \code{conclusion}, as in
+\code{add\_start} and \code{add\_conclusion}.
 
 By changing the parameters to local variables, we are giving the
 register allocator control over which registers or stack locations to
@@ -20634,40 +20604,42 @@ use for them. If you implement the move-biasing challenge
 (section~\ref{sec:move-biasing}), the register allocator will try to
 assign the parameter variables to the corresponding argument register,
 in which case the \code{patch\_instructions} pass will remove the
-{\code{mv}} instruction. This happens in the example translation given
+\code{mv} instruction. This happens in the example translation given
 in figure~\ref{riscv-fig:add-fun}, in
-the \code{add} function.
+the \code{add} function: \code{x} and \code{y} are placed in \code{a0}
+and \code{a1}, so \code{x = \%a0} becomes \code{mv a0, a0}.
 %
-Also, note that the register allocator will perform liveness analysis
-on this sequence of move instructions and build the interference
+Also, note that the register allocator performs liveness analysis
+on this sequence of assignments and builds the interference
 graph. So, for example, $x_1$ will be marked as interfering with
 \code{a1}, and that will prevent the mapping of $x_1$ to \code{a1},
-which is good because otherwise the first {\code{mv}} would overwrite
+which is good because otherwise the first \code{mv} would overwrite
 the argument in \code{a1} that is needed for $x_2$.
 
 Next, consider the compilation of function calls. In the mirror image
-of the handling of parameters in function definitions, the arguments
-are moved to the argument-passing registers.  The function
-is not given as a label, but its address is produced by the argument
-$\itm{arg}_0$. So, we translate the call into an indirect function
-call. The return value from the function is stored in {\code{a0}}, so
-it needs to be moved into the \itm{lhs}.
+of the handling of parameters, \code{lower\_calls} has already moved
+the arguments to the argument-passing registers and assigns the result
+from \code{\%a0}, as in
+\code{\%a0 = 40; \%a1 = 2; \%a0 = fun.0(\%a0, \%a1); tmp.1 = \%a0}.
+The function is not given as a label, but its address is produced by
+the argument $\itm{arg}_0$. So, we translate the call into an indirect
+function call with \code{jalr}, which saves the return address in
+\code{ra} and jumps to the address in its register operand:
 \begin{lstlisting}
-  |\itm{lhs}| = |$\CALL{\itm{arg}_0}{\python{\LS}\itm{arg}_1~\itm{arg}_2 \ldots\python{\RS}}$|
+  %a0 = |$\itm{arg}_0$|(%a0, |$\ldots$|)
   |$\Rightarrow$|
-  mv %a0, |$\itm{arg}_1$|
-  mv %a1, |$\itm{arg}_2$|
-  |$\vdots$|
-  jalr |$\itm{arg}_0$|
-  mv |$\itm{lhs}$|, %a0
+  jalr |$\itm{arg}_0'$|
 \end{lstlisting}
+(\code{select\_instructions} also emits \code{mv a0, a0} to move the
+result to its destination, which \code{patch\_instructions} removes.)
+A call that is not assigned to anything is just the \code{jalr}.
 The \code{IndirectCallq} AST node includes an integer for the arity of
-the function, that is, the number of parameters. That information is
-useful in the \code{uncover\_live} pass for determining which
-argument-passing registers are potentially read during the call.
+the function, that is, the number of parameters, which the support
+code does not use.
 
 \end{arch}
 
+{\if\edition\racketEd
 For tail calls, the parameter passing is the same as non-tail calls:
 generate instructions to move the arguments into the argument-passing
 registers.  After that we need to pop the frame from the procedure
@@ -20678,6 +20650,24 @@ the frame and then do an indirect jump,'' which we name
 \code{TailJmp}. The abstract syntax for this instruction includes an
 argument that specifies where to jump and an integer that represents
 the arity of the function being called.
+\fi}
+{\if\edition\pythonEd\pythonColor
+For tail calls, the parameter passing is the same as for non-tail
+calls: \code{lower\_calls} has already moved the arguments into the
+argument-passing registers, and it has also moved the function being
+called into \archalt{\code{\%rax}}{\code{\%t0}}, as in
+\archalt{\code{\%rax = fun.0}}{\code{\%t0 = fun.0}}, because the
+instructions that come before the jump overwrite many other registers
+(section~\ref{sec:print-x86-reg-alloc-fun}).
+After that we need to pop the frame from the procedure
+call stack. Those instructions are the same as the conclusion of the
+function, which the \code{prelude\_and\_conclusion} pass generates. So,
+instead of generating them here, we use a new instruction that means
+``pop the frame and then do an indirect jump,'' which the support code
+names \code{TailJump}. The abstract syntax for this instruction
+includes an argument that specifies where to jump and an integer that
+represents the arity of the function being called.
+\fi}
 
 \section{Register Allocation}
 \label{sec:register-allocation-r4}
@@ -20762,12 +20752,16 @@ instead of just once for the whole program.
 
 In \code{patch\_instructions}, you should deal with the \TargetArchs{}
 idiosyncrasy that the destination argument of \archalt{\code{leaq}}{\code{la}} must be a
-register. Additionally, you should ensure that the argument of
-\code{TailJmp} is \archalt{\itm{rax}}{\code{t0}}, our reserved register---because we
+register.
+{\if\edition\racketEd
+Additionally, you should ensure that the argument of
+\code{TailJmp} is \itm{rax}, our reserved register---because we
 trample many other registers before the tail call, as explained in the
 next section.
+\fi}
 
 \section{Generate Prelude and Conclusion}
+\label{sec:print-x86-reg-alloc-fun}
 
 \begin{arch}[subsection]{x86}
 Now that register allocation is complete, we can translate the
@@ -20818,54 +20812,64 @@ The conclusion of every function should do the following:
 \end{enumerate}
 \end{arch}
 \begin{arch}[subsection]{riscv}
-Now that register allocation is complete, we can translate the
-\code{TailJmp} into a sequence of instructions. A naive translation of
-\code{TailJmp} would simply be
-\code{jr $\itm{arg}$}.  However,
+Now we can translate the
+\code{TailJump} into a sequence of instructions. A naive translation of
+\code{TailJump} would simply be
+\code{jr t0}.  However,
 before the jump we need to pop the current frame to achieve efficient
 tail calls.  This sequence of instructions is the same as the code for
 the conclusion of a function, except that the \code{ret} is replaced with
-indirect jump instruction.
+\code{jr t0}. For example, the recursive call of \code{tail\_sum}
+(section~\ref{riscv-sec:tail-call}), whose frame is 16 bytes, ends as
+follows:
+\begin{lstlisting}
+    mv t0, a2
+    ld ra, 8(sp)
+    ld fp, 0(sp)
+    addi sp, sp, 16
+    jr t0
+\end{lstlisting}
+The arguments are already in \code{a0} and \code{a1}, and the
+conclusion does not touch them, because the argument-passing registers
+are all caller-saved.
 
 Regarding function definitions, we generate a prelude and conclusion
 for each one. This code is similar to the prelude and conclusion
 generated for the \code{main} function presented in
 chapter~\ref{ch:Lvec}. To review, the prelude of every function should
 carry out the following steps:
-% TODO: .align the functions!
 \begin{enumerate}
-%% \item Start with \code{.global} and \code{.align} directives followed
-%%   by the label for the function.  (See figure~\ref{riscv-fig:add-fun} for an
-%%   example.)
-\item Push the return address \code{ra} to the stack.
-\item Push \code{fp} to the stack and set {\code{fp}} to current stack
-  pointer$+16$.
-\item Push to the stack all the callee-saved registers that were
-  used for register allocation.
-\item Move the stack pointer {\code{sp}} down to make room for the
-  regular spills (aligned to 16 bytes).
-\item Move the root stack pointer {\code{s11}} up by the size of the
-  root-stack frame for this function, which depends on the number of
-  spilled tuple-typed variables. \label{riscv-root-stack-init}
-\item Initialize to zero all new entries in the root-stack frame.
+\item Move the stack pointer \code{sp} down by the size of the frame,
+  which holds the return address, the caller's frame pointer, the
+  callee-saved registers that were used for register allocation, and
+  the regular spills (a multiple of 16 bytes).
+\item Save the return address \code{ra} and the caller's \code{fp} at
+  the top of the frame, and set \code{fp} to the address of the saved
+  \code{fp}.
+\item Save the callee-saved registers that were used for register
+  allocation at \code{-8(fp)}, \code{-16(fp)}, and so on.
+\item Initialize to zero all entries of the root-stack frame for this
+  function, and move the root stack pointer \code{s11} up by its size,
+  which depends on the number of spilled tuple-typed variables.
+  \label{riscv-root-stack-init}
 \item Jump to the start block.
 \end{enumerate}
 The prelude of the \code{main} function has an additional task: call
 the \code{initialize} function to set up the garbage collector, and
-then move the value of the global \code{rootstack\_begin} in
+then load the value of the global \code{rootstack\_begin} into
 \code{s11}. This initialization should happen before step
 \ref{riscv-root-stack-init}, which depends on \code{s11}.
 
 The conclusion of every function should do the following:
 \begin{enumerate}
-\item Move the stack pointer back up past the regular spills.
-\item Restore the callee-saved registers by popping them from the
-  stack.
 \item Move the root stack pointer back down by the size of the
   root-stack frame for this function.
-\item Restore \code{fp} by popping it from the stack.
+\item Restore the callee-saved registers from the frame.
+\item Restore \code{ra} and \code{fp} from the frame.
+\item Move the stack pointer back up by the size of the frame.
 \item Return to the caller with the \code{ret} instruction.
 \end{enumerate}
+
 \end{arch}
 
 The output of this pass is \LangXIndCallFlat{}, which differs from
@@ -21209,128 +21213,115 @@ mainconclusion:
 \begin{arch}{riscv}
 \begin{figure}[hbtp]
   \begin{tcolorbox}[colback=white]
+% add_fun.py (s3_2), compiled by python-compiler
+% functions_riscv.FunctionsRiscV: the outputs of explicate_control,
+% select_instructions, and prelude_and_conclusion.
     \begin{tabular}{ll}
 \begin{minipage}{0.4\textwidth}
-% s3_2.rkt
-{
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def add(x:int, y:int) -> int:
     return x + y
 print(add(40, 2))
 \end{lstlisting}
-}
 $\Downarrow$
-{
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add(x:int, y:int) -> int:
-  add_start:
-    return x + y
+def add(x : int, y : int) -> int:
+add_start:
+    return (x + y)
+
 def main() -> int:
-  main_start:
-    fun.0 = add
+main_start:
+    fun.0 = {add}
     tmp.1 = fun.0(40, 2)
     print(tmp.1)
     return 0
 \end{lstlisting}
-}
 \end{minipage}
 &
 $\Rightarrow$
 \begin{minipage}{0.5\textwidth}
-  {
-  {
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def add() -> int:
-  add_start:
-    mv x, %a0
-    mv y, %a1
-    add %a0, x, y
+add_start:
+    mv a0, a0
+    mv a1, a1
+    add a0, a0, a1
     j add_conclusion
+
 def main() -> int:
-  main_start:
-    la fun.0, add
-    mv %a0, $40
-    mv %a1, $2
-    jalr fun.0
-    mv tmp.1, %a0
-    mv %a0, tmp.1
-    callq print_int
-    mv %a0, $0
+main_start:
+    la a2, add
+    mv a0, 40
+    mv a1, 2
+    jalr a2
+    mv a0, a0
+    mv a0, a0
+    mv a0, a0
+    mv a0, a0
+    call print_int
+    mv a0, 0
     j main_conclusion
 \end{lstlisting}
-}}
 $\Downarrow$
 \end{minipage}
 \end{tabular}
 \begin{tabular}{ll}
-\begin{minipage}{0.3\textwidth}
-{
-  {
+\begin{minipage}{0.4\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-  .align 8
-add:
-  addi sp, sp, -16
-  sd ra, 8(sp)
-  sd fp, 0(sp)
-  mv fp, sp
-  addi sp, sp, 0
-  j add_start
+  .align 2
 add_start:
-  mv %a0, %a0
-  mv %a1, %a1
-  add %a0, %a0, %a1
-  j add_conclusion
+    add a0, a0, a1
+    j add_conclusion
+
+  .align 2
+add:
+    addi sp, sp, -16
+    sd ra, 8(sp)
+    sd fp, 0(sp)
+    addi fp, sp, 0
+    j add_start
+
+  .align 2
 add_conclusion:
-  addi r15, r15, 0
-  ld fp, 0(sp)
-  addi sp, sp, 0
-  ld fp, 0(sp)
-  ld ra, 8(sp)
-  addi sp, sp, 8
-  ret
+    ld ra, 8(sp)
+    ld fp, 0(sp)
+    addi sp, sp, 16
+    ret
 \end{lstlisting}
-  }
-}
 \end{minipage}
 &
 \begin{minipage}{0.5\textwidth}
-{
-{
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-  .globl main
-  .align 8
-main:
-  addi sp, sp, -16
-  sd ra, 8(sp)
-  sd fp, 0(sp)
-  mv fp, sp
-  addi sp, sp, 0
-  mv %a0, $65536
-  mv %a1, $65536
-  call initialize
-  la %r15, rootstack_begin
-  j main_start
+  .align 2
 main_start:
-  la %t0, add
-  mv %a0, $40
-  mv %a1, $2
-  jalr %t0
-  mv %t0, %a0
-  mv %a0, %t0
-  call print_int
-  mv %a0, $0
-  j main_conclusion
+    la a2, add
+    li a0, 40
+    li a1, 2
+    jalr a2
+    call print_int
+    li a0, 0
+    j main_conclusion
+
+  .globl main
+  .align 2
+main:
+    addi sp, sp, -16
+    sd ra, 8(sp)
+    sd fp, 0(sp)
+    addi fp, sp, 0
+    li a0, 65536
+    li a1, 65536
+    call initialize
+    ld s11, rootstack_begin
+    j main_start
+
+  .align 2
 main_conclusion:
-  addi r15, r15, 0
-  ld fp, 0(sp)
-  addi sp, sp, 0
-  ld fp, 0(sp)
-  ld ra, 8(sp)
-  addi sp, sp, 8
-  ret
+    ld ra, 8(sp)
+    ld fp, 0(sp)
+    addi sp, sp, 16
+    ret
 \end{lstlisting}
-}
-}
 \end{minipage}
 \end{tabular}
   \end{tcolorbox}
@@ -21338,6 +21329,7 @@ main_conclusion:
   \caption{Example compilation of a simple function to RISC-V.}
 \label{riscv-fig:add-fun}
 \end{figure}
+
 \end{arch}
 
 
