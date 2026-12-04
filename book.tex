@@ -16737,9 +16737,14 @@ beginning of the tuple representation.)
 \fi}
 \end{minipage}
 \end{center}
-\racket{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$}
-\python{The $\itm{tup}'$ and $\itm{rhs}'$}
-are obtained by translating from \LangCVec{} to x86.
+\racket{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$
+are obtained by translating from \LangCVec{} to x86.}
+\python{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$ are the x86
+  operands for the homes that register allocation gave to the
+  variables. For example, in figure~\ref{fig:select-instr-output-gc},
+  \code{tmp.6 = v2[0]} becomes \code{movq \%rcx, \%r11} and
+  \code{movq 8(\%r11), \%rcx}, because \code{v2} and \code{tmp.6} are
+  both in \code{rcx}.}
 %
 The move of $\itm{tup}'$ to
 register \code{r11} ensures that the offset expression
@@ -16816,7 +16821,7 @@ moment and then changes the \code{free\_ptr(\%rip)} argument to
 \fi}
 {\if\edition\pythonEd\pythonColor    
 \begin{lstlisting}
-   |$\itm{lhs}$| = allocate(|$\itm{len}$|, TupleType([|$\itm{type}, \ldots$])|);
+   |$\itm{lhs}$| = allocate(|$\itm{len}$|,tuple[|$\itm{type}, \ldots$|])
    |$\Longrightarrow$|
    movq free_ptr(%rip), %r11
    addq |$8(\itm{len}+1)$|, free_ptr(%rip)
@@ -17058,30 +17063,14 @@ block6:
 \end{minipage}
 \end{tabular}
 \fi}
-{\if\edition\pythonEd    
-% tests/tuple/get_get.py
+{\if\edition\pythonEd
+% tests/tuple/get_get.py, compiled by python-compiler
+% tuples_x86.TuplesX86: the output of explicate_control and of
+% select_instructions, without the .align 16 directives and the blank
+% line that the printer puts after collect(16).
 \begin{tabular}{lll}
 \begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    init.1 = 42
-    tmp.4 = (free_ptr + 16)
-    if tmp.4 < fromspace_end:
-      goto block.10
-    else:
-      goto block.11
-
-block.10:
-    alloc.0 = allocate(1,tuple[int])
-    alloc.0:tuple[int][0] = init.1
-    v1 = alloc.0
-    init.3 = v1
-    tmp.5 = (free_ptr + 16)
-    if tmp.5 < fromspace_end:
-      goto block.8
-    else:
-      goto block.9
-
 block.8:
     alloc.2 = allocate(1,tuple[tuple[int]])
     alloc.2:tuple[tuple[int]][0] = init.3
@@ -17095,95 +17084,45 @@ block.9:
     collect(16)
     goto block.8
 
+block.10:
+    alloc.0 = allocate(1,tuple[int])
+    alloc.0:tuple[int][0] = init.1
+    v1 = alloc.0
+    init.3 = v1
+    tmp.5 = (free_ptr + 16)
+    if tmp.5 < fromspace_end:
+      goto block.8
+    else:
+      goto block.9
+
 block.11:
     collect(16)
     goto block.10
+
+start:
+    init.1 = 42
+    tmp.4 = (free_ptr + 16)
+    if tmp.4 < fromspace_end:
+      goto block.10
+    else:
+      goto block.11
 \end{lstlisting}
-%% start:
-%%     init.514 = 42
-%%     tmp.517 = free_ptr
-%%     tmp.518 = (tmp.517 + 16)
-%%     tmp.519 = fromspace_end
-%%     if tmp.518 < tmp.519:
-%%       goto block.529
-%%     else:
-%%       goto block.530
-
-%% block.529:
-%%     goto block.528
-
-%% block.530:
-%%     collect(16)
-%%     goto block.528
-
-%% block.528:
-%%     alloc.513 = allocate(1,tuple[int])
-%%     alloc.513:tuple[int][0] = init.514
-%%     v1 = alloc.513
-%%     init.516 = v1
-%%     tmp.520 = free_ptr
-%%     tmp.521 = (tmp.520 + 16)
-%%     tmp.522 = fromspace_end
-%%     if tmp.521 < tmp.522:
-%%       goto block.526
-%%     else:
-%%       goto block.527
-    
-%% block.526:
-%%     goto block.525
-
-%% block.527:
-%%     collect(16)
-%%     goto block.525
-    
-%% block.525:
-%%     alloc.515 = allocate(1,tuple[tuple[int]])
-%%     alloc.515:tuple[tuple[int]][0] = init.516
-%%     v2 = alloc.515
-%%     tmp.523 = v2[0]
-%%     tmp.524 = tmp.523[0]
-%%     print(tmp.524)
-%%     return 0
 \end{minipage}
 &$\Rightarrow$&
 \begin{minipage}{0.4\textwidth}
-  \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    movq $42, init.1
-    movq free_ptr(%rip), tmp.4
-    addq $16, tmp.4
-    cmpq fromspace_end(%rip), tmp.4
-    jl block.10
-    jmp block.11
-
-block.10:
-    movq free_ptr(%rip), %r11
-    addq $16, free_ptr(%rip)
-    movq $3, 0(%r11)
-    movq %r11, alloc.0
-    movq alloc.0, %r11
-    movq init.1, 8(%r11)
-    movq alloc.0, v1
-    movq v1, init.3
-    movq free_ptr(%rip), tmp.5
-    addq $16, tmp.5
-    cmpq fromspace_end(%rip), tmp.5
-    jl block.8
-    jmp block.9
-
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
 block.8:
     movq free_ptr(%rip), %r11
     addq $16, free_ptr(%rip)
     movq $131, 0(%r11)
-    movq %r11, alloc.2
-    movq alloc.2, %r11
-    movq init.3, 8(%r11)
-    movq alloc.2, v2
-    movq v2, %r11
-    movq 8(%r11), tmp.6
-    movq tmp.6, %r11
-    movq 8(%r11), tmp.7
-    movq tmp.7, %rdi
+    movq %r11, %rcx
+    movq %rcx, %r11
+    movq -8(%r15), 8(%r11)
+    movq %rcx, %r11
+    movq 8(%r11), %rcx
+    movq %rcx, %r11
+    movq 8(%r11), %rdi
+    movq %rdi, %rdi
     callq print_int
     movq $0, %rax
     jmp conclusion
@@ -17194,84 +17133,45 @@ block.9:
     callq collect
     jmp block.8
 
+block.10:
+    movq free_ptr(%rip), %r11
+    addq $16, free_ptr(%rip)
+    movq $3, 0(%r11)
+    movq %r11, %rcx
+    movq %rcx, %r11
+    movq %rbx, 8(%r11)
+    movq %rcx, -8(%r15)
+    movq free_ptr(%rip), %rcx
+    addq $16, %rcx
+    cmpq fromspace_end(%rip), %rcx
+    jl block.8
+    jmp block.9
+
 block.11:
     movq %r15, %rdi
     movq $16, %rsi
     callq collect
     jmp block.10
+
+start:
+    movq $42, %rbx
+    movq free_ptr(%rip), %rcx
+    addq $16, %rcx
+    cmpq fromspace_end(%rip), %rcx
+    jl block.10
+    jmp block.11
 \end{lstlisting}
-
-%% start:
-%%     movq $42, init.514
-%%     movq free_ptr(%rip), tmp.517
-%%     movq tmp.517, tmp.518
-%%     addq $16, tmp.518
-%%     movq fromspace_end(%rip), tmp.519
-%%     cmpq tmp.519, tmp.518
-%%     jl block.529
-%%     jmp block.530
-
-%% block.529:
-%%     jmp block.528
-
-%% block.530:
-%%     movq %r15, %rdi
-%%     movq $16, %rsi
-%%     callq collect
-%%     jmp block.528
-
-%% block.528:
-%%     movq free_ptr(%rip), %r11
-%%     addq $16, free_ptr(%rip)
-%%     movq $3, 0(%r11)
-%%     movq %r11, alloc.513
-%%     movq alloc.513, %r11
-%%     movq init.514, 8(%r11)
-%%     movq alloc.513, v1
-%%     movq v1, init.516
-%%     movq free_ptr(%rip), tmp.520
-%%     movq tmp.520, tmp.521
-%%     addq $16, tmp.521
-%%     movq fromspace_end(%rip), tmp.522
-%%     cmpq tmp.522, tmp.521
-%%     jl block.526
-%%     jmp block.527
-
-%% block.526:
-%%     jmp block.525
-
-%% block.527:
-%%     movq %r15, %rdi
-%%     movq $16, %rsi
-%%     callq collect
-%%     jmp block.525
-
-%% block.525:
-%%     movq free_ptr(%rip), %r11
-%%     addq $16, free_ptr(%rip)
-%%     movq $131, 0(%r11)
-%%     movq %r11, alloc.515
-%%     movq alloc.515, %r11
-%%     movq init.516, 8(%r11)
-%%     movq alloc.515, v2
-%%     movq v2, %r11
-%%     movq 8(%r11), %r11
-%%     movq %r11, tmp.523
-%%     movq tmp.523, %r11
-%%     movq 8(%r11), %r11
-%%     movq %r11, tmp.524
-%%     movq tmp.524, %rdi
-%%     callq print_int
-%%     movq $0, %rax
-%%     jmp conclusion
-  
 \end{minipage}
 \end{tabular}
 \fi}
 \end{tcolorbox}
 
 \caption{Output of \code{explicate\_control} (\emph{left}) and
-  \code{select\_instructions} (\emph{right}) on the running example.}
+  \code{select\_instructions} (\emph{right}) on the running
+  example.\python{ Register allocation placed \code{init.1} in
+    \code{rbx}, the spilled tuple \code{init.3} on the root stack at
+    \code{-8(\%r15)}, \code{tmp.7} in \code{rdi}, and the other
+    variables in \code{rcx}.}}
 \label{fig:select-instr-output-gc}
 \end{figure}
 \end{arch}
@@ -17692,83 +17592,80 @@ block6:
 \end{tabular}
 
 \fi}
-{\if\edition\pythonEd    
-% tests/tuple/get_get.py
+{\if\edition\pythonEd
+% tests/tuple/get_get.py: the output of allocate_registers of
+% python-compiler tuples_x86.TuplesX86 (without the blank line that the
+% printer puts after collect(16)).
 \begin{tabular}{lll}
 \begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    movq $42, %rbx
-    movq free_ptr(%rip), %rcx
-    addq $16, %rcx
-    cmpq fromspace_end(%rip), %rcx
-    jl block.10
-    jmp block.11
+block.8:
+    %rcx = allocate(1,tuple[tuple[int]])
+    %rcx[0] = -8(%r15)
+    %rcx = %rcx
+    %rcx = %rcx[0]
+    %rdi = %rcx[0]
+    %rdi = %rdi
+    print(%rdi)
+    return 0
 
-block.10:
-    movq free_ptr(%rip), %r11
-    addq $16, free_ptr(%rip)
-    movq $3, 0(%r11)
-    movq %r11, %rcx
-    movq %rcx, %r11
-    movq %rbx, 8(%r11)
-    movq %rcx, %rcx
-    movq %rcx, -8(%r15)
-    movq free_ptr(%rip), %rcx
-    addq $16, %rcx
-    cmpq fromspace_end(%rip), %rcx
-    jl block.8
-    jmp block.9
-
-block.11:
-    movq %r15, %rdi
-    movq $16, %rsi
-    callq collect
-    jmp block.10
+block.9:
+    collect(16)
+    goto block.8
 \end{lstlisting}
 \end{minipage}
 &
 \begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-block.8:
-    movq free_ptr(%rip), %r11
-    addq $16, free_ptr(%rip)
-    movq $131, 0(%r11)
-    movq %r11, %rcx
-    movq %rcx, %r11
-    movq -8(%r15), 8(%r11)
-    movq %rcx, %rcx
-    movq %rcx, %r11
-    movq 8(%r11), %rcx
-    movq %rcx, %r11
-    movq 8(%r11), %rcx
-    movq %rcx, %rdi
-    callq print_int
-    movq $0, %rax
-    jmp conclusion
+block.10:
+    %rcx = allocate(1,tuple[int])
+    %rcx[0] = %rbx
+    %rcx = %rcx
+    -8(%r15) = %rcx
+    %rcx = (free_ptr + 16)
+    if %rcx < fromspace_end:
+      goto block.8
+    else:
+      goto block.9
 
-block.9:
-    movq %r15, %rdi
-    movq $16, %rsi
-    callq collect
-    jmp block.8
+block.11:
+    collect(16)
+    goto block.10
+
+start:
+    %rbx = 42
+    %rcx = (free_ptr + 16)
+    if %rcx < fromspace_end:
+      goto block.10
+    else:
+      goto block.11
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
 \fi}
 \end{tcolorbox}
 
-\caption{Output of register allocation for the running example.}
+\caption{Output of register allocation for the running
+  example\racket{.}\python{: the \code{lower\_calls} output (the left
+    of figure~\ref{fig:select-instr-output-gc}, with
+    \code{\%rdi = tmp.7} before the \code{print}) with each variable
+    replaced by its home.}}
 \label{fig:reg-alloc-output}
 \end{figure}
 
-\python{
+{\if\edition\pythonEd\pythonColor
 Figure~\ref{fig:reg-alloc-output} shows the output of register
 allocation on the running example. The register allocator chose the
 below assignment of variables to locations. Most of the variables were
 assigned to register \key{\%rcx}. Variable \key{init.1} was instead
 assigned to \key{\%rbx} because \key{init.1} conflicts with variables
 \key{tmp.4} and \key{alloc.0} which were assigned to \key{\%rcx}.
+Variable \key{tmp.7} was assigned to \key{\%rdi} because of the move
+\code{\%rdi = tmp.7} that \code{lower\_calls} put before the call to
+\code{print\_int}: the allocator prefers the color of a move-related
+location when it is available (move biasing,
+section~\ref{sec:move-biasing}), so the move becomes
+\code{\%rdi = \%rdi}, which \code{patch\_instructions} deletes.
 Variable \key{init.3} was spilled to the root stack because its type
 is \key{tuple[int]} and it is live during a call to \key{collect}.
 
@@ -17780,7 +17677,7 @@ is \key{tuple[int]} and it is live during a call to \key{collect}.
   \key{alloc.0} \mapsto \key{\%rcx} \\
   \key{alloc.2} \mapsto \key{\%rcx} \\
   \key{init.1} \mapsto \key{\%rbx} \\
-  \key{init.3} \mapsto \key{-8(\%r15)} 
+  \key{init.3} \mapsto \key{-8(\%r15)}
 \end{array}
 \]
   \end{minipage}
@@ -17791,7 +17688,7 @@ is \key{tuple[int]} and it is live during a call to \key{collect}.
   \key{tmp.4} \mapsto \key{\%rcx} \\
   \key{tmp.5} \mapsto \key{\%rcx} \\
   \key{tmp.6} \mapsto \key{\%rcx} \\
-  \key{tmp.7} \mapsto \key{\%rcx} \\
+  \key{tmp.7} \mapsto \key{\%rdi} \\
   \key{v1} \mapsto \key{\%rcx} \\
   \key{v2} \mapsto \key{\%rcx}
 \end{array}
@@ -17799,7 +17696,7 @@ is \key{tuple[int]} and it is live during a call to \key{collect}.
 \end{minipage}
 \end{tabular}
 \end{center}
-}
+\fi}
 
 %% home:
 %% {Variable(id='tmp.6'): Reg(id='rcx'), Variable(id='tmp.4'): Reg(id='rcx'), Variable(id='init.1'): Reg(id='rbx'), Variable(id='tmp.7'): Reg(id='rcx'), Variable(id='tmp.5'): Reg(id='rcx'), Variable(id='alloc.2'): Reg(id='rcx'), Variable(id='v2'): Reg(id='rcx'), Variable(id='v1'): Reg(id='rcx'), Variable(id='init.3'): Deref(reg='r15', offset=-8), Variable(id='alloc.0'): Reg(id='rcx')}
@@ -17948,7 +17845,8 @@ conclusion:
 {\if\edition\pythonEd    
 \begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-    .globl main
+.globl main
+.align 16
 main:
     pushq %rbp
     movq %rsp, %rbp
@@ -17962,12 +17860,13 @@ main:
     addq $8, %r15
     jmp start
 
+.align 16
 conclusion:
     subq $8, %r15
     addq $8, %rsp
     popq %rbx
     popq %rbp
-    retq 
+    retq
 \end{lstlisting}
 \end{minipage}
 \fi}
@@ -18000,6 +17899,21 @@ is sufficient to accomplish this task because there is only one spill.
 In general, we have to clear as many words as there are spills of
 tuple-typed variables. The garbage collector tests each root to see
 if it is null prior to dereferencing it.
+
+{\if\edition\pythonEd\pythonColor
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{rdi} and the size
+of the heap in \code{rsi}. Our compiler uses a heap of only 16 bytes in
+this chapter, so that even small test programs call the garbage
+collector. Then \code{movq rootstack\_begin(\%rip), \%r15} loads the
+address of the root stack, which \code{initialize} stored in the
+global variable \code{rootstack\_begin}. The prelude also pushes
+\code{rbx}, which the register allocator assigned to \code{init.1},
+and subtracts $8$ from \code{rsp} so that \code{rsp} stays 16-byte
+aligned for the calls: no variable is spilled to the regular stack
+($S = 0$) and one callee-saved register is saved ($C = 1$), so
+$A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:print-x86-reg-alloc}).
+\fi}
 
 Before that, the prelude calls \code{initialize} in the runtime with
 the size of the root stack ($65536$ bytes) in \code{a0} and the size
