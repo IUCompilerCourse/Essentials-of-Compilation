@@ -11235,53 +11235,61 @@ a \key{cmpq} instruction to set the EFLAGS register.
 \begin{array}{lcl}
 \itm{cc} & ::= & \key{eq} \MID \key{ne} \MID \key{lt} \MID \key{ge} \\
   \Instr &::=&
-               % \key{xor}~\Arg\key{,}~\Arg\key{,}~\Arg \MID
-               \key{s}cc\key{z} ~\Arg\key{,}~\Arg \MID
-               \key{b}cc ~\Arg\key{,}~\Arg\key{,}~\itm{label} \\
+               \key{xor}~\Reg\key{,}~\Reg\key{,}~\Reg \MID
+               \key{xori}~\Reg\key{,}~\Reg\key{,}~\Int \MID
+               \key{slt}~\Reg\key{,}~\Reg\key{,}~\Reg \\
+         &\MID& \key{slti}~\Reg\key{,}~\Reg\key{,}~\Int \MID
+               \key{sltu}~\Reg\key{,}~\Reg\key{,}~\Reg \MID
+               \key{sltiu}~\Reg\key{,}~\Reg\key{,}~\Int \\
+         &\MID& \key{b}cc~\Reg\key{,}~\Reg\key{,}~\itm{label} \MID
+               \key{j}~\itm{label}
 \end{array}
 }%
 \newcommand{\RVASTXIfPython}{
 \begin{array}{lcl}
-% \Arg &::=&  \gray{\IMM{\Int} \MID \REG{\Reg} \MID \DEREF{\Reg}{\Int}} \\
 \itm{cc} & ::= & \skey{eq} \MID \skey{ne} \MID \skey{lt} \MID \skey{ge} \\
-  \Instr &::=&
-               % \TERINSTR{\scode{xor}}{\Arg}{\Arg}{\Arg} \MID
-             \SETIF{\itm{cc}}{\Arg}{\Arg} \\
-       &\MID& \JMP{\itm{label}} \MID  \RVJMPIF{\itm{cc}}{\Arg}{\Arg}{\itm{label}} 
+  \Instr &::=& \TERINSTR{\itm{op}}{\Arg}{\Arg}{\Arg}
+  \quad\text{where } \itm{op} \text{ is } \scode{xor}, \scode{xori},
+  \scode{slt}, \scode{slti}, \scode{sltu}, \text{ or } \scode{sltiu}\\
+       &\MID& \JMP{\itm{label}} \MID  \BRANCH{\itm{cc}}{\Arg}{\Arg}{\itm{label}}
 \end{array}
 }%
-\providecommand{\GrammarXIfPython}{\RVGrammarXIfPython}%
-\providecommand{\ASTXIfPython}{\RVASTXIfPython}%
 
 \begin{arch}[subsection]{riscv}
-Fortunately, RISC-V provides an instruction that directly
-implements logical negation (\code{not} in \LangIf{} and \LangCIf{}).
-The instruction $\key{seqz}~d\key{,}~s$ (set if $=$ zero) sets $d$ to $1$ if $s=0$ and
-sets $d$ to $0$ if $s\ne0$.
-In the following schema, $\Arg$ is the translation of
-$\Atm$ to RISC-V:
+Figures~\ref{riscv-fig:x86-1-concrete} and \ref{riscv-fig:x86-1}
+present the new instructions.
+RISC-V has no instructions for Booleans as such; it computes them with
+bitwise and comparison instructions on integers.
+The instruction $\key{xor}~d\key{,}~s_1\key{,}~s_2$ puts the bitwise
+exclusive-or of $s_1$ and $s_2$ in $d$, and $\key{xori}~d\key{,}~s\key{,}~n$
+does the same with an immediate $n$. Because \code{True} is $1$ and
+\code{False} is $0$, \code{xori} with $1$ implements logical negation:
 \[
 \CASSIGN{\Var}{\CUNIOP{\key{not}}{\Atm}}
 \qquad\Rightarrow\qquad
-\begin{array}{l}
-\key{seqz}~ \Var\key{,} \Arg
-\end{array}
+\key{xori}~\Var\key{,}~\Arg\key{,}~1
 \]
+where $\Arg$ is the translation of $\Atm$.
+The instruction $\key{slt}~d\key{,}~s_1\key{,}~s_2$ (set if less than) puts
+$1$ in $d$ if $s_1 < s_2$ and $0$ otherwise, and \key{slti} compares
+with an immediate. The instructions \key{sltu} and \key{sltiu} do the
+same, but compare their operands as unsigned integers. That makes them
+useful for testing whether a value is zero: \code{sltiu d, s, 1} puts
+$1$ in $d$ exactly if $s$ is $0$ (the only unsigned integer below $1$),
+and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
-{    
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
-  \RVGrammarXIfPython \\ 
+  \RVGrammarXIfPython \\
 \begin{array}{lcl}
 \LangXIfM{} &::= &  \key{.globl main} \\
-      &    & \key{main:} \; \Instr\ldots 
+      &    & (\key{.align 2} \; \itm{label}\key{:} \; \Instr^{*})^{*}
 \end{array}
 \end{array}
 \]
-}
 \end{tcolorbox}
 \caption{The concrete syntax of \LangXIf{}  (extends \LangXInt{} of figure~\ref{riscv-fig:x86-int-concrete}).}
 \label{riscv-fig:x86-1-concrete}
@@ -11290,9 +11298,7 @@ $\Atm$ to RISC-V:
 
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
-\small    
-%
-{
+\small
 \[
 \begin{array}{l}
   \gray{\RVASTXIntPython} \\ \hline
@@ -11302,34 +11308,28 @@ $\Atm$ to RISC-V:
 \end{array}
 \end{array}
 \]
-}
 \end{tcolorbox}
 \caption{The abstract syntax of \LangXIf{} (extends \LangXInt{} shown in figure~\ref{riscv-fig:x86-int-ast}).}
 \label{riscv-fig:x86-1}
 \index{subject}{x86if@\LangXIf{} abstract syntax}
 \end{figure}
 
-Next we consider the RISC-V instructions that are relevant for compiling
-the comparison operations.
-Comparisons are either reified as boolean values in a register or they
-are hard-wired into conditional branch instructions. A
-branch instruction like $\key{beq}~r_1, r_2, \mathit{label}$ compares
-the two registers $r_1$ and $r_2$ and jumps to \textit{label} if the
-condition (i.e., $r_1 = r_2$) is true. Not all comparison operators
-are directly available. For example, the comparison for less-than-or-equal
-(\code{<=}) has to be implemented by 
-using \key{ge} with the arguments swapped. There is also an unconditional
-jump instruction $\key{j}~\mathit{label}$, which is needed for jumping
-over the code for the else-branch of a conditional.
-The abstract syntax for a conditional jump separates the instruction name from the
-condition code. For example, \RVJMPIF{\QUOTE{\code{lt}}}{$a_1$}{$a_2$}{\QUOTE{\code{foo}}}
-corresponds to \code{jlt $a_1$, $a_2$, foo}. The same holds for the
-conditional set instruction that reifies a condition as a value in a
-register: \SETIF{\QUOTE{\code{lt}}}{$d$}{$s$} corresponds to
-\code{sltz $d$, $s$}.
-
+The branch instruction $\key{b}cc~s_1\key{,}~s_2\key{,}~\itm{label}$
+compares the registers $s_1$ and $s_2$ and jumps to \itm{label} if the
+condition holds; otherwise execution continues with the next
+instruction. For example, \code{blt a0, a1, foo} jumps to \code{foo} if
+\code{a0} is less than \code{a1}. In its abstract syntax the condition
+code is separate from the instruction name:
+\BRANCH{\QUOTE{\code{lt}}}{\REG{\QUOTE{\code{a0}}}}{\REG{\QUOTE{\code{a1}}}}{\QUOTE{\code{foo}}}
+(the support code's class \code{Branch}). Unlike x86, RISC-V has no
+condition flags: each branch does its own comparison, so no separate
+compare instruction is needed. RISC-V has branches only for the
+conditions \key{eq}, \key{ne}, \key{lt}, and \key{ge}; a comparison
+$s_1 > s_2$ is done as $s_2 < s_1$, and $s_1 \leq s_2$ as
+$s_2 \geq s_1$, by swapping the operands. The instruction
+$\key{j}~\itm{label}$ jumps unconditionally; its abstract syntax is
+$\JMP{\itm{label}}$.
 \end{arch}
-
 
 \section{Shrink the \LangIf{} Language}
 \label{sec:shrink-Lif}
@@ -11601,25 +11601,22 @@ As a motivating example, consider the following \LangIfANF{} program that has an
 %
 The naive way to compile \key{if} and the comparison operations would
 be to handle each of them in isolation, regardless of their context.
-Each comparison would first be translated into a boolean by
-subtracting the arguments and testing the result.
-In this case, the instruction \key{sltz} sets the destination register
-if the source register is less than zero. Instruction \key{bnez}
-branches if its argument is not equal to zero.
+Each comparison would be translated into an \key{slt} (or similar)
+instruction that puts the Boolean result in a register, and each
+\key{if} would branch on whether that Boolean is $0$.
 The generated code for the inner \key{if} in this
 example would be as follows:
 \begin{center}
 \begin{minipage}{0.96\textwidth}
 \begin{lstlisting}
-  sub tmp_1, x, $1
-  sltz tmp_2, tmp_1  # set tmp_2 if tmp_1<0
-  bnez tmp_2, then_branch_1
+  slt tmp, x, 1
+  bne tmp, zero, then_branch_1
   j else_branch_1
 \end{lstlisting}
 \end{minipage}
 \end{center}
-Notice that the first two instructions starting with \code{sub} are
-redundant; instead we could generate the conditional jump right away.
+Notice that the \key{slt} instruction is
+redundant: the branch instruction can compare \code{x} with $1$ itself.
 \end{arch}
 
 \begin{arch}[paragraph]{x86}
@@ -11678,11 +11675,14 @@ For example, we want to generate the following code for the inner
 \begin{center}
 \begin{minipage}{0.96\textwidth}
 \begin{lstlisting}
-  blt x, $1, then_branch_1
+  blt x, 1, then_branch_1
   j else_branch_1
 \end{lstlisting}
 \end{minipage}
 \end{center}
+(Branches compare registers only, so \code{patch\_instructions} later
+puts the $1$ in a scratch register, as we see in
+section~\ref{sec:patch-Lif}.)
 One way to achieve this goal is to reorganize the code at the level of
 \LangIfANF{}, pushing the outer \key{if} inside the inner one, yielding
 the following code:
@@ -12517,31 +12517,60 @@ but use different condition codes for the conditional jump instruction.
   conclusion of the \code{main} function. (See section~\ref{sec:prelude-conclusion-cond} for more about the conclusion of \code{main}.)}
 \end{arch}
 \begin{arch}[subsection]{riscv}
-The \code{not} operation can be implemented in terms of \code{xor}, as we
-discussed at the beginning of this section.
-For translating statements, we discuss some of the cases.
-
-We consider the cases for equality comparisons.  Translating this
-operation to RISC-V is slightly involved.
-We recommend translating an assignment with an equality on the
-right-hand side into a sequence of three instructions. Let $\Arg_1$
-be the translation of $\Atm_1$ to RISC-V and likewise for $\Arg_2$.\\
+For translating statements, we discuss some of the cases. As in
+chapter~\ref{ch:Lvar}, we let $\Arg$, $\Arg_1$, and $\Arg_2$ be the
+translations of the atoms $\Atm$, $\Atm_1$, and $\Atm_2$, and we leave
+operands that are not registers for \code{patch\_instructions} to fix,
+including immediates: the instructions with an immediate operand,
+such as \code{xori}, are chosen there. The \code{not} operation
+becomes an exclusive-or with $1$, as we discussed in
+section~\ref{sec:x86-if}.
+\[
+\CASSIGN{\Var}{\CUNIOP{\key{not}}{\Atm}}
+\qquad\Rightarrow\qquad
+\key{xor}~\Var\key{,}~\Arg\key{,}~1
+\]
+An assignment of a less-than comparison is a single \key{slt}
+instruction, and a greater-than comparison is a less-than with the
+operands swapped. A greater-or-equal comparison is the negation of a
+less-than, and an equality is a test that the exclusive-or of the two
+operands is $0$:\\
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
-$\CASSIGN{\Var}{ \CEQ{\Atm_1}{\Atm_2} }$ 
+\begin{lstlisting}
+|$\Var$| = |$\Atm_1$| < |$\Atm_2$|
+|$\Var$| = |$\Atm_1$| > |$\Atm_2$|
+|$\Var$| = |$\Atm_1$| >= |$\Atm_2$|
+
+|$\Var$| = |$\Atm_1$| == |$\Atm_2$|
+
+|$\Var$| = |$\Atm_1$| != |$\Atm_2$|
+\end{lstlisting}
 \end{minipage}
 &
 $\Rightarrow$
 &
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
-sub tmp, |$\Arg_1$|, |$\Arg_2$|
-seqz |$\Var$|, tmp
+slt |$\Var$|, |$\Arg_1$|, |$\Arg_2$|
+slt |$\Var$|, |$\Arg_2$|, |$\Arg_1$|
+slt t0, |$\Arg_1$|, |$\Arg_2$|
+xor |$\Var$|, t0, 1
+xor t0, |$\Arg_1$|, |$\Arg_2$|
+sltu |$\Var$|, t0, 1
+xor t0, |$\Arg_1$|, |$\Arg_2$|
+sltu |$\Var$|, zero, t0
 \end{lstlisting}
 \end{minipage}
 \end{tabular}  \\
-The translations for the other comparison operators are similar to
-this one but use different condition codes for the \code{set} instruction.
+A less-or-equal comparison is a greater-or-equal one with the operands
+swapped. The intermediate result goes in the scratch register
+\code{t0}: register allocation has already happened, so there is no
+variable to hold it, and the allocator never places a variable in
+\code{t0} (section~\ref{sec:graph-coloring}).
+For example, if \code{x} is in \code{s1} and \code{y} in \code{a0},
+then \code{a = x <= y} with \code{a} in \code{a1} becomes
+\code{slt t0, a0, s1} followed by \code{xor a1, t0, 1}.
 
 %
 A \key{goto} statement becomes a jump instruction.
@@ -12550,10 +12579,9 @@ A \key{goto} statement becomes a jump instruction.
   \key{j}\;\ell
 \]
 %
-An \key{if} statement becomes  a
-conditional jump (for the \emph{then} branch), and the fall-through is to
-a regular jump (for the \emph{else} branch). Again, $\Arg_1$ and $\Arg_2$
-are the translations of $\Atm_1$ and $\Atm_2$, respectively.\\
+An \key{if} statement becomes a
+conditional branch (for the \emph{then} branch), and the fall-through is to
+a jump (for the \emph{else} branch).\\
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
@@ -12573,14 +12601,16 @@ j |$\ell_2$|
 \end{lstlisting}
 \end{minipage}
 \end{tabular}  \\
-Again, the translations for the other comparison operators are similar to this
-but use different condition codes for the conditional jump instruction.
+The comparisons \code{!=}, \code{<}, and \code{>=} use \key{bne},
+\key{blt}, and \key{bge}; \code{>} and \code{<=} use \key{blt} and
+\key{bge} with the operands swapped.
 
 Regarding the \key{return} statement, we recommend treating it
 as an assignment to the \key{a0} register followed by a jump to the
 conclusion of the \code{main} function. (See
 section~\ref{sec:prelude-conclusion-cond} for more about the
 conclusion of \code{main}.)
+
 \end{arch}
 
 \begin{exercise}\normalfont\normalsize
@@ -12696,7 +12726,7 @@ comparison.
 \fi}
 {\if\edition\racketEd
 In \LangXIfVar{} we also have the conditional jump
-\archalt{$\JMPIF{\itm{cc}}{\itm{label}}$}{$\RVJMPIF{\itm{cc}}{\Arg_1}{\Arg_2}{\itm{label}}$} to deal with.  Liveness analysis for
+\archalt{$\JMPIF{\itm{cc}}{\itm{label}}$}{$\BRANCH{\itm{cc}}{\Arg_1}{\Arg_2}{\itm{label}}$} to deal with.  Liveness analysis for
 this instruction is particularly interesting because during
 compilation, we do not know which way a conditional jump will go. Thus
 we do not know whether to use the live-before set for the block
@@ -12777,6 +12807,7 @@ Add the following entries to the list of \code{passes} in the
 
 
 \section{Patch Instructions}
+\label{sec:patch-Lif}
 
 \begin{arch}[subsection]{x86}
 The new instructions \key{cmpq} and \key{movzbq} have some special
@@ -12795,9 +12826,24 @@ As usual, \key{cmpq} may have at most one memory reference.
 The second argument of the \key{movzbq} must be a register.
 \end{arch}
 \begin{arch}[subsection]{riscv}
-No particular issues arise with the new instructions. As usual,
-immediate operands and memory operands have to be resolved to register
-when translating from  \LangXIf{} to actual assembly code.
+The new instructions are patched like \code{add} in
+section~\ref{sec:patch-s0}: operands in memory are loaded into scratch
+registers, and a destination in memory is computed in a scratch
+register and then stored. An immediate second operand of \key{xor},
+\key{slt}, or \key{sltu} selects the immediate form of the instruction,
+so \code{xor a1, t0, 1} becomes \code{xori a1, t0, 1} and
+\code{sltu a0, t0, 1} becomes \code{sltiu a0, t0, 1}.
+The operands of a branch must both be registers, so an immediate
+operand is put in a scratch register, except that $0$ becomes the
+register \code{zero}. For example,
+\code{beq a0, 1, block.3} becomes \code{li t0, 1} followed by
+\code{beq a0, t0, block.3}, and \code{beq a0, 0, block.4}
+becomes \code{beq a0, zero, block.4}. A patched instruction uses only
+scratch registers that it does not mention, so that it never
+overwrites a value that selection placed in one. For example, if
+\code{a} is on the stack at \code{-16(fp)}, the second instruction for
+\code{a = x >= y}, \code{xor -16(fp), t0, 1}, becomes
+\code{xori t1, t0, 1} and \code{sd t1, -16(fp)}.
 \end{arch}
 
 \begin{exercise}\normalfont\normalsize
@@ -13010,100 +13056,109 @@ conclusion:
 \begin{arch}{riscv}
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
-
-{
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 % cond_test_20.rkt, eq_input.py
+% Generated by python-compiler cond_riscv.ConditionalsRiscV; the
+% .align 2 directives of select_instructions are omitted.
 \begin{lstlisting}
 print(42 if input_int() == 1 else 0)
-  
 \end{lstlisting}
 $\Downarrow$
 \begin{lstlisting}
-  
+block.2:
+    print(tmp.1)
+    return 0
+block.3:
+    tmp.1 = 42
+    goto block.2
+block.4:
+    tmp.1 = 0
+    goto block.2
 start:
-	tmp_0 = input_int()
-	if tmp_0 == 1:
-	  goto block_3
-	else:
-	  goto block_4
-block_3:
-	tmp_1 = 42
-	goto block_2
-block_4:
-	tmp_1 = 0
-	goto block_2
-block_2:
-	print(tmp_1)
-	return 0
-
+    tmp.0 = input_int()
+    if tmp.0 == 1:
+      goto block.3
+    else:
+      goto block.4
 \end{lstlisting}
 $\Downarrow$
 \begin{lstlisting}
-
+block.2:
+    mv a0, a0
+    mv a0, a0
+    call print_int
+    mv a0, 0
+    j conclusion
+block.3:
+    mv a0, 42
+    j block.2
+block.4:
+    mv a0, 0
+    j block.2
 start:
-	call read_int
-	mv tmp_0, a0
-        mv tmp_1, $1
-	beq tmp_0, tmp_1, block_3
-	j block_4
-block_3:
-	mv tmp_1, $42
-	j block_2
-block_4:
-	mv tmp_1, $0
-	j block_2
-block_2:
-	mv a0, tmp_1
-	call print_int
-	mv a0, $0
-	jmp conclusion        
+    call read_int
+    mv a0, a0
+    mv a0, a0
+    beq a0, 1, block.3
+    j block.4
 \end{lstlisting}
 \end{minipage}
 &
 $\Rightarrow\qquad$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
-	.globl main
-main:
-        addi sp, sp, -16
-        sd ra, 8(sp)
-        sd fp, 0(sp)
-        addi fp, sp, 16
-	j start
+  .align 2
+block.2:
+    call print_int
+    li a0, 0
+    j conclusion
+
+  .align 2
+block.3:
+    li a0, 42
+    j block.2
+
+  .align 2
+block.4:
+    li a0, 0
+    j block.2
+
+  .align 2
 start:
-	call read_int
-        li t1, 1
-	beq a0, t1, block_3
-	j block_4
-block_3:
-	li t1, 42
-	j block_2
-block_4:
-	li t1, 0
-	j block_2
-block_2:
-	mv a0, tmp_1
-	call print_int
-	li a0, 0
-	jmp conclusion        
+    call read_int
+    li t0, 1
+    beq a0, t0, block.3
+    j block.4
+
+  .globl main
+  .align 2
+main:
+    addi sp, sp, -16
+    sd ra, 8(sp)
+    sd fp, 0(sp)
+    addi fp, sp, 0
+    j start
+
+  .align 2
 conclusion:
-        ld fp, 0(sp)
-        ld ra, 8(sp)
-        addi sp, sp, 16
-	ret
+    ld ra, 8(sp)
+    ld fp, 0(sp)
+    addi sp, sp, 16
+    ret
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
-}
 \end{tcolorbox}
 
   \caption{Example compilation of an \key{if} expression to RISC-V, showing
   the results of \code{explicate\_control},
-  \code{select\_instructions}, and the final RISC-V assembly code.  }
+  \code{select\_instructions} (after register allocation has placed
+  \code{tmp.0} and \code{tmp.1} in \code{a0}), and the final RISC-V
+  assembly code.}
 \label{riscv-fig:if-example-x86}
 \end{figure}
+
 \end{arch}
 
 Figure~\ref{fig:Lif-passes} lists all the passes needed for the
@@ -13675,58 +13730,65 @@ block_2:
 \begin{arch}{riscv}
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
-{
-{
 \begin{tabular}{lll}
 \begin{minipage}{0.5\textwidth}
-% cond_test_20.rkt
+% eq_input.py: the output of select_instructions of python-compiler
+% cond_riscv.ConditionalsRiscV, without the .align 2 directives. The
+% right side merges block.4 into start by hand (the compiler has no
+% remove_jumps pass).
 \begin{lstlisting}
+block.2:
+    mv a0, a0
+    mv a0, a0
+    call print_int
+    mv a0, 0
+    j conclusion
+block.3:
+    mv a0, 42
+    j block.2
+block.4:
+    mv a0, 0
+    j block.2
 start:
-	call read_int
-        li t1, 1
-	beq a0, t1, block_3
-	j block_4
-block_3:
-	li t1, 42
-	j block_2
-block_4:
-	li t1, 0
-	j block_2
-block_2:
-	mv a0, tmp_1
-	call print_int
-	li a0, 0
-	jmp conclusion        
+    call read_int
+    mv a0, a0
+    mv a0, a0
+    beq a0, 1, block.3
+    j block.4
 \end{lstlisting}
 \end{minipage}
 &
 $\Rightarrow\qquad$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
+block.2:
+    mv a0, a0
+    mv a0, a0
+    call print_int
+    mv a0, 0
+    j conclusion
+block.3:
+    mv a0, 42
+    j block.2
 start:
-	call read_int
-        li t1, 1
-	beq a0, t1, block_3
-	li t1, 0
-	j block_2
-block_3:
-	li t1, 42
-	j block_2
-block_2:
-	mv a0, tmp_1
-	call print_int
-	li a0, 0
-	jmp conclusion        
+    call read_int
+    mv a0, a0
+    mv a0, a0
+    beq a0, 1, block.3
+    mv a0, 0
+    j block.2
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
-}
-}
 \end{tcolorbox}
 
-\caption{Merging basic blocks by removing unnecessary jumps.}
+\caption{Merging basic blocks by removing unnecessary jumps: the
+  output of \code{select\_instructions} for the program of
+  figure~\ref{riscv-fig:if-example-x86} on the left, and the result of
+  merging \code{block.4} into \code{start} on the right.}
 \label{riscv-fig:remove-jumps}
 \end{figure}
+
 \end{arch}
 
 \begin{exercise}\normalfont\normalsize
@@ -20619,7 +20681,7 @@ argument-passing registers are potentially read during the call.
   \Arg &::=&  \gray{  \INT{\Int} \MID \REG{\Reg} \MID \DEREF{\Reg}{\Int}
      \MID \BYTEREG{\Reg} } \\
      &\MID& \gray{ \GLOBAL{\itm{label}} } \MID \FUNREF{\itm{label}}{\Int} \\
-  \Instr &::=& \ldots \MID \RVINDCALL{\Arg}{\itm{int}}
+  \Instr &::=& \ldots \MID \INDCALLQ{\Arg}{\itm{int}}
     \MID \TAILJMP{\Arg}{\itm{int}}\\
     &\MID& \BININSTR{\scode{la}}{\REG{\Reg}}{\Arg}\\
   \Block &::=&\itm{label}\key{:}\,\Instr^{*} \\
