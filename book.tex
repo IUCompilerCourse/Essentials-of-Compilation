@@ -588,8 +588,7 @@ offering of the incremental compiler course at IU.
 {\if\edition\pythonEd
 I thank Hannes Saffrich, Leonardo Mieschendahl, and Marius Weidner at
 the University of Freiburg for their work on the RISC-V edition of this
-book and its compiler. Leonardo Mieschendahl contributed an example
-to the chapter on register allocation.
+book and its compiler.
 
 \fi}
 
@@ -9730,68 +9729,89 @@ first argument register, and it is color $0$, so \code{x} and
 code is \code{call read\_int}, \code{addi a0, a0, 10},
 \code{call print\_int}.
 
+Move biasing pays off on both architectures when a variable that lives
+across a call is copied after the call, as in the following program.
+\begin{lstlisting}
+x = input_int()
+y = input_int()
+z = x
+print(z + y)
+\end{lstlisting}
+The variable \code{x} is live across the second call to
+\code{input\_int}, so it interferes with all the caller-saved
+registers and gets a callee-saved register: \code{rbx} on x86 and
+\code{s1} on RISC-V. The variable \code{y} gets color $0$. The variable
+\code{z} interferes only with \code{y}, so without move biasing it
+gets color $1$, which is \code{rdx} on x86 and \code{a1} on RISC-V, and
+the move \code{z = x} remains. With move biasing, \code{z} is move
+related to \code{x} and does not interfere with it, so \code{z} gets
+the register of \code{x} and the move disappears. The following
+listings show the code without move biasing on the left and with move
+biasing on the right, without the prelude and conclusion, which are
+the same in both.
+\begin{arch}[paragraph]{x86}
+\begin{center}
+\begin{tabular}{ll}
+\begin{minipage}[t]{0.4\textwidth}
+\begin{lstlisting}
+callq read_int
+movq %rax, %rbx
+callq read_int
+movq %rax, %rcx
+movq %rbx, %rdx
+addq %rdx, %rcx
+movq %rcx, %rdi
+callq print_int
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.4\textwidth}
+\begin{lstlisting}
+callq read_int
+movq %rax, %rbx
+callq read_int
+movq %rax, %rcx
+addq %rbx, %rcx
+movq %rcx, %rdi
+callq print_int
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\end{center}
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+\begin{center}
+\begin{tabular}{ll}
+\begin{minipage}[t]{0.4\textwidth}
+\begin{lstlisting}
+call read_int
+mv s1, a0
+call read_int
+mv a1, s1
+add a0, a1, a0
+call print_int
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.4\textwidth}
+\begin{lstlisting}
+call read_int
+mv s1, a0
+call read_int
+add a0, s1, a0
+call print_int
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\end{center}
+\end{arch}
+
 \begin{exercise}\normalfont\normalsize
 Change your implementation of \code{allocate\_registers} to take move
 biasing into account. Create two new tests that include at least one
 opportunity for move biasing, and visually inspect the output \TargetArchs{}
 programs to make sure that your move biasing is working properly. Make
 sure that your compiler still passes all the tests.
-\end{exercise}
-
-The allocator described so far uses move relationships only when it
-chooses a color. A further refinement uses them when it chooses which
-variable to color next: among the most saturated variables, prefer
-one that has a move-related location whose color it can take.
-The following example, designed by Leonardo Mieschendahl, shows the
-benefit of this refinement. Its \LangVarReg{} form is the same as the
-source program, except for the call to \code{print}.
-\begin{lstlisting}
-v = 0
-w = v
-x = v + w
-y = v - w
-v = w + x
-print(v)
-\end{lstlisting}
-The interference graph has the edges \code{v}--\code{x},
-\code{w}--\code{x}, \code{w}--\code{y}, and \code{x}--\code{y}. In the
-move graph, \code{v} is move related to \code{w}, \code{x}, \code{y}
-and to the argument register of \code{print}, and \code{w} is also
-move related to \code{x}. With ties broken arbitrarily, our allocator
-colors \code{y}, \code{w}, and \code{x} before \code{v}, and
-\code{v} and \code{w} end up in different registers, so the move
-\code{w = v} remains:
-\begin{arch}[paragraph]{x86}
-\begin{lstlisting}
-movq $0, %rcx
-movq %rcx, %rdx
-movq %rcx, %rsi
-addq %rdx, %rsi
-subq %rdx, %rcx
-movq %rdx, %rcx
-addq %rsi, %rcx
-movq %rcx, %rdi
-callq print_int
-\end{lstlisting}
-\end{arch}
-\begin{arch}[paragraph]{riscv}
-\begin{lstlisting}
-li a0, 0
-mv a1, a0
-add a2, a0, a1
-sub a0, a0, a1
-add a0, a1, a2
-call print_int
-\end{lstlisting}
-\end{arch}
-
-\begin{exercise}\normalfont\normalsize
-Color the interference graph of Leonardo Mieschendahl's example by
-hand, breaking ties in saturation in favor of a variable that has a
-move-related location whose color it can take. Check that \code{v}
-and \code{w} then share a register, and count the instructions that
-remain after \code{patch\_instructions}. Then implement this
-refinement in your register allocator.
 \end{exercise}
 \fi}
 
