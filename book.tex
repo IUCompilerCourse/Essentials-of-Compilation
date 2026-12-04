@@ -3047,7 +3047,8 @@ A program begins with a \code{main} label followed by a sequence of
 instructions. The \key{.globl} directive makes the \key{main} procedure
 externally visible so that the operating system can call it.
 The \key{.align 2} directive places \code{main} at an address that is
-a multiple of $2^2=4$ bytes, as RISC-V requires of every instruction.
+a multiple of $2^2=4$ bytes, because RISC-V requires every instruction
+to be at such an address.
 %
 A RISC-V program is stored in the computer's memory.  For our purposes,
 the computer's memory is a mapping of 64-bit addresses to 64-bit
@@ -3083,9 +3084,9 @@ only the load and store instructions access memory.
 A register is a special kind of variable that holds a 64-bit
 value. There are 32 general-purpose registers in the computer, also
 named \code{x0} to \code{x31}; figure~\ref{riscv-fig:x86-int-concrete}
-lists the 30 that our compilers use (the other two, \code{gp} and
-\code{tp}, hold the global pointer and thread pointer of the C
-library). A register is referenced by
+lists the 30 that our compilers use. Our compilers do not use the
+other two, \code{gp} and \code{tp}, because they hold the global
+pointer and thread pointer of the C library. A register is referenced by
 its name. The register \code{zero} always contains $0$, and writing to
 it has no effect. The register \code{fp} is also known as \code{s0}.
 
@@ -3522,10 +3523,12 @@ are intertwined. The instructions that \key{select\_instructions}
 should choose depend on where the variables live, and the homes that
 \key{allocate\_registers} should choose depend on which variables are
 in use at the same time, which is easiest to see in \LangVarANF{}
-programs. We place
-\key{allocate\_registers} first: it replaces each variable by its
-home, and then \key{select\_instructions} translates each statement
-into instructions that use those homes. In this chapter every home is
+programs. Therefore we place
+\key{allocate\_registers} first, so that it works on \LangVarANF{}
+programs and so that \key{select\_instructions} knows the homes:
+\key{allocate\_registers} replaces each variable by its home, and then
+\key{select\_instructions} translates each statement into instructions
+that use those homes. In this chapter every home is
 a location on the stack. Chapter~\ref{ch:register-allocation-Lvar}
 puts variables in registers and explains in more detail why this
 order works well (section~\ref{sec:why-allocate-first}).
@@ -4006,20 +4009,22 @@ variables with their initializing expressions.
 %
 An integer constant is atomic, except one that does not fit in an
 immediate operand of the target's arithmetic instructions
-(\archalt{32 bits on x86}{12 bits on RISC-V}): where an atomic
-expression is required, such a constant is assigned to a temporary
-variable like a complex expression. For example,
+(\archalt{32 bits on x86}{12 bits on RISC-V}). Because such a constant
+cannot be an operand of an arithmetic instruction, it is assigned to a
+temporary variable, like a complex expression, where an atomic
+expression is required. For example,
 \code{y = input\_int() + 3000000000} becomes
 \code{tmp.0 = input\_int()}, \code{tmp.1 = 3000000000}, and
 \code{y = tmp.0 + tmp.1}.
 %
-A negated integer constant, such as \code{-10}, is also atomic:
-\code{rco\_exp} treats it as the integer $-10$. Python parses
-\code{-10} as the negation of \code{10}, and treating it as a single
-integer is what lets a program contain the smallest 64-bit integer,
+A negated integer constant, such as \code{-10}, is also atomic,
+because \code{rco\_exp} treats it as the integer $-10$. Python parses
+\code{-10} as the negation of \code{10}, and we treat it as a single
+integer so that a program can contain the smallest 64-bit integer,
 \code{-9223372036854775808}, whose negation does not fit in 64 bits.
-That is why the example program above negates a variable: in
-\code{42 + -10} there is no complex operand to remove.
+Because \code{-10} is atomic, \code{42 + -10} has no complex operand
+to remove, and that is why the example program above negates a
+variable instead.
 %
 \fi}
 
@@ -4607,9 +4612,9 @@ In this chapter every home is a stack location, so these operands are
 not ones that RISC-V's \key{add} accepts: the instruction
 \code{add -24(fp), -8(fp), -16(fp)} is not legal. We leave it like that
 for now and let \code{patch\_instructions} (section~\ref{sec:patch-s0})
-load the operands into registers. Selecting the instruction and fixing
-its operands in separate passes keeps each pass simple, and the same
-\code{select\_instructions} then works unchanged in
+load the operands into registers, because selecting the instruction
+and fixing its operands in separate passes keeps each pass simple, and
+because the same \code{select\_instructions} then works unchanged in
 chapter~\ref{ch:register-allocation-Lvar}, when most homes are
 registers.
 %
@@ -4922,7 +4927,7 @@ The result is the following legal RISC-V program.
     call print_int
 \end{lstlisting}
 The load \code{ld t0, -8(fp)} is redundant, because \code{t0} already
-holds $42$. We do not remove it here: register allocation
+holds $42$. We do not remove it here, because register allocation
 (chapter~\ref{ch:register-allocation-Lvar}) avoids most of these loads
 and stores by keeping variables in registers in the first place.
 
@@ -6417,8 +6422,8 @@ We refer to these eight registers as the \emph{argument-passing registers}
 If there are more than eight arguments, the convention is to use space
 on the frame of the caller for the rest of the arguments. In
 chapter~\ref{ch:Lfun}, we instead pass a tuple containing the eighth
-argument and the rest of the arguments, which simplifies the treatment
-of efficient tail calls.
+argument and the rest of the arguments, because that simplifies the
+treatment of efficient tail calls.
 %
 For now, the only functions we care about are \code{read\_int}
   and \code{print\_int}, which take zero and one argument, respectively.
@@ -6490,8 +6495,8 @@ to save \code{fp}: it is a callee-saved register. The prelude then
 saves \code{s1} at \code{-8(fp)} because (1) \code{s1} is a
 callee-saved register and (2) \code{s1} is assigned to a variable
 (\code{x}). The other callee-saved registers are not saved in the
-prelude because they are not used. The remaining 8 bytes of the frame
-keep \code{sp} 16-byte aligned. Shifting attention to the conclusion,
+prelude because they are not used. The frame has 8 more bytes only so
+that \code{sp} stays 16-byte aligned. Shifting attention to the conclusion,
 we see that \code{s1} is restored from the frame with an \code{ld}
 instruction before \code{ra} and \code{fp} are.
 \index{subject}{prelude}\index{subject}{conclusion}
@@ -7707,8 +7712,10 @@ The integers $k$ and larger correspond to stack locations. The
 registers that are not used for register allocation, such as
 \code{t0}, are assigned to negative integers. In particular, we
 recommend the following correspondence. The registers \code{t0},
-\code{t1}, and \code{t2} are reserved for instruction selection and
-\code{patch\_instructions}, and \code{s11} for chapter~\ref{ch:Lvec}.
+\code{t1}, and \code{t2} are not used for register allocation because
+they are reserved for instruction selection and
+\code{patch\_instructions}, and \code{s11} because it is reserved for
+chapter~\ref{ch:Lvec}.
 \begin{lstlisting}
   -1: t0, -2: sp, -3: fp, -4: t1, -5: s11, -6: t2
 \end{lstlisting}
@@ -9191,8 +9198,9 @@ register allocator. Then we subtract $A$ from the \code{rsp} to
 reserve space for the one stack location of the spilled variables,
 where $S = 1$ and $C = 1$, so
 $A = \itm{align}(8 + 8) - 8 = 8$. After that subtraction, the
-\code{rsp} is aligned to 16 bytes: the return address, the saved
-\code{rbp} and \code{rbx}, and the stack location take $32$ bytes.
+\code{rsp} is aligned to 16 bytes, because the return address, the
+saved \code{rbp} and \code{rbx}, and the stack location take $32$
+bytes.
 
 In the conclusion\index{subject}{conclusion}, we undo the work that was
 done in the prelude. We move the stack pointer up by \code{8} bytes
@@ -12207,11 +12215,12 @@ start:
 \end{lstlisting}
 \end{transformation}
 The variable \code{tmp.1} is placed in \code{rdi} because it is moved
-to \code{rdi}, the argument register of \code{print}
-(move biasing, section~\ref{sec:move-biasing}). The variable
-\code{tmp.0} is moved from \code{rax}, but \code{rax} is not available
-for variables (section~\ref{sec:graph-coloring}), so \code{tmp.0} gets
-\code{rcx}, the register with the lowest color.
+to \code{rdi}, the argument register of \code{print}, and move biasing
+(section~\ref{sec:move-biasing}) gives a variable the register of a
+location it is moved to or from. The variable \code{tmp.0} is moved
+from \code{rax}, but \code{rax} is not available for variables
+(section~\ref{sec:graph-coloring}), so \code{tmp.0} gets \code{rcx},
+the register with the lowest color.
 \end{arch}
 \begin{arch}[paragraph]{riscv}
 \begin{transformation}
@@ -12255,10 +12264,11 @@ start:
       goto block.4
 \end{lstlisting}
 \end{transformation}
-Both \code{tmp.0} and \code{tmp.1} are placed in \code{a0}, the
-register with the lowest color, which is also the register that each
-of them is moved to or from. They can share it because they do not
-interfere: \code{tmp.0} is dead by the time \code{tmp.1} is assigned.
+Both \code{tmp.0} and \code{tmp.1} are placed in \code{a0}, because
+\code{a0} is the register with the lowest color and also the register
+that each of them is moved to or from. They can share it because they
+do not interfere, since \code{tmp.0} is dead by the time \code{tmp.1}
+is assigned.
 \end{arch}
 \fi}
 
@@ -12447,9 +12457,9 @@ sltu |$\Var$|, zero, t0
 \end{tabular}  \\
 A less-or-equal comparison is a greater-or-equal one with the operands
 swapped. The intermediate result goes in the scratch register
-\code{t0}: register allocation has already happened, so there is no
-variable to hold it, and the allocator never places a variable in
-\code{t0} (section~\ref{sec:graph-coloring}).
+\code{t0}, because register allocation has already happened, so there
+is no variable to hold it, and because the allocator never places a
+variable in \code{t0} (section~\ref{sec:graph-coloring}).
 For example, if \code{x} is in \code{s1} and \code{y} in \code{a0},
 then \code{a = x <= y} with \code{a} in \code{a1} becomes
 \code{slt t0, a0, s1} followed by \code{xor a1, t0, 1}.
@@ -14296,8 +14306,8 @@ In the preceding iteration, only \code{loop.0} changed, so we can
 limit our attention to \code{start} and \code{block.1}, the two
 blocks that jump to \code{loop.0}. Analyzing them again with the
 live-after set \code{\{i, sum\}} does not change their live-before
-sets: \code{start} assigns both variables, and \code{block.1} reads
-both. At this point our approximations have converged, so $m_2$ is the
+sets, because \code{start} assigns both variables and \code{block.1}
+reads both. At this point our approximations have converged, so $m_2$ is the
 solution.
 \fi}
 \end{arch}
@@ -14402,8 +14412,8 @@ In the preceding iteration, only \code{loop.0} changed, so we can
 limit our attention to \code{start} and \code{block.1}, the two
 blocks that jump to \code{loop.0}. Analyzing them again with the
 live-after set \code{\{i, sum\}} does not change their live-before
-sets: \code{start} assigns both variables, and \code{block.1} reads
-both. At this point our approximations have converged, so $m_2$ is the
+sets, because \code{start} assigns both variables and \code{block.1}
+reads both. At this point our approximations have converged, so $m_2$ is the
 solution.
 
 \end{arch}
@@ -16479,14 +16489,15 @@ allocation on the running example. The register allocator chose the
 below assignment of variables to locations. Most of the variables were
 assigned to register \key{\%rcx}, which is color 0. Variable
 \key{init.1} was instead assigned to \key{\%rbx}, the callee-saved
-register with the lowest color, because \key{init.1} is live during
-the call to \key{collect} in \key{block.11} (\key{block.10} reads it),
-so it interferes with all the caller-saved registers.
-Variable \key{tmp.7} was assigned to \key{\%rdi} because of the move
-\code{\%rdi = tmp.7} that \code{lower\_calls} put before the call to
-\code{print\_int}: the allocator prefers the color of a move-related
-location when it is available (move biasing,
-section~\ref{sec:move-biasing}), so the move becomes
+register with the lowest color. The reason is that \key{init.1} is
+live during the call to \key{collect} in \key{block.11}, since
+\key{block.10} reads it, so it interferes with all the caller-saved
+registers.
+Variable \key{tmp.7} was assigned to \key{\%rdi} because
+\code{lower\_calls} put the move \code{\%rdi = tmp.7} before the call
+to \code{print\_int} and the allocator prefers the color of a
+move-related location when it is available (move biasing,
+section~\ref{sec:move-biasing}). Therefore the move becomes
 \code{\%rdi = \%rdi}, which \code{patch\_instructions} deletes.
 Variable \key{init.3} was spilled to the root stack because its type
 is \key{tuple[int]} and it is live during a call to \key{collect}.
@@ -16587,12 +16598,14 @@ Figure~\ref{riscv-fig:reg-alloc-output} shows the output of register
 allocation on the running example. Most of the variables were
 assigned to register \key{a0}, which is color 0. Variable
 \key{init.1} was instead assigned to \key{s1}, the callee-saved
-register with the lowest color, because \key{init.1} is live during
-the call to \key{collect} in \key{block.11} (\key{block.10} reads it),
-so it interferes with all the caller-saved registers.
-Variable \key{tmp.7} was also assigned to \key{a0}, the color of the
-move \code{\%a0 = tmp.7} that \code{lower\_calls} put before the call
-to \code{print\_int} (move biasing, section~\ref{sec:move-biasing}).
+register with the lowest color. The reason is that \key{init.1} is
+live during the call to \key{collect} in \key{block.11}, since
+\key{block.10} reads it, so it interferes with all the caller-saved
+registers.
+Variable \key{tmp.7} was also assigned to \key{a0}, because
+\code{lower\_calls} put the move \code{\%a0 = tmp.7} before the call
+to \code{print\_int} and move biasing (section~\ref{sec:move-biasing})
+prefers the color of a move-related location.
 Variable \key{init.3} was spilled to the root stack, at
 \code{-8(\%s11)}, because its type is \key{tuple[int]} and it is live
 during a call to \key{collect}.
@@ -17124,9 +17137,9 @@ selection translates that into \code{ld a0, 8(a0)}
 (figure~\ref{riscv-fig:select-instr-output-gc}).
 The base of a memory operand must be a register. If $\itm{tup}'$ is a
 stack location, we first move it into the scratch register \code{t0}
-and use \code{t0} as $r$; register allocation has already happened, so
-no variable is available to hold the address, and the allocator never
-places a variable in \code{t0}. The store then reads two values that
+and use \code{t0} as $r$. We use \code{t0} because register allocation
+has already happened, so no variable is available to hold the address,
+and because the allocator never places a variable in \code{t0}. The store then reads two values that
 may need a scratch register, the address and $\itm{rhs}'$. If
 $\itm{rhs}'$ is also on the stack, selection produces
 \begin{lstlisting}
@@ -19740,9 +19753,9 @@ the tail call because that would overwrite \key{ra}. Instead we simply use
 the \key{jr} instruction. As with the indirect function call, we write
 an \emph{indirect jump}\index{subject}{indirect jump} with a register
 source.  We recommend using \code{t0} to hold the
-jump target: the arguments occupy \code{a0} to \code{a7}, the
-conclusion restores the callee-saved registers, \key{ra}, and \key{fp},
-but it does not touch the scratch register \code{t0}.
+jump target, because the arguments occupy \code{a0} to \code{a7}, and
+the conclusion restores the callee-saved registers, \key{ra}, and
+\key{fp}, but does not touch the scratch register \code{t0}.
 \begin{lstlisting}
     jr t0
 \end{lstlisting}
@@ -20229,13 +20242,17 @@ result is moved out of the return register.
 
 Third, a tail call also moves its arguments into the argument-passing
 registers, and it moves the function being called into a register of
-its own, the \emph{tail-call register}. The target must be in a
-register that still holds it at the jump. The conclusion that comes
-before the jump restores the callee-saved registers
-(section~\ref{sec:print-x86-reg-alloc-fun}), and the argument-passing
-registers hold the arguments, so neither kind will do. Any other
-caller-saved register would work. We choose one that is already
-reserved as a scratch register: no variable is ever assigned to it, so
+its own, the \emph{tail-call register}. The tail call later becomes
+the conclusion of the function followed by an indirect jump to the
+target (section~\ref{sec:print-x86-reg-alloc-fun}), so the target
+must be in a register that the conclusion does not write. Because the
+conclusion restores the callee-saved registers, including the frame
+pointer, and moves the stack pointer and the root stack pointer back,
+a target in one of those registers would be overwritten before the
+jump. Because the argument-passing registers hold the arguments, the
+target cannot be in one of them either. Among the remaining
+registers, we choose one that is already reserved as a scratch
+register, because no variable is ever assigned to such a register, so
 moving the target into it cannot overwrite a variable's value.
 
 Which registers play these roles depends on the architecture, so we
@@ -20253,10 +20270,16 @@ take the parameters from the first two argument-passing registers. In
 \code{main}, the call becomes \code{\%rdi = 40}, \code{\%rsi = 2}, and
 \code{\%rax = fun.0(\%rdi, \%rsi)}, followed by \code{tmp.1 = \%rax}.
 
-The tail-call register is \code{rax}, which is reserved as a scratch
-register for instruction selection and is not an argument-passing
-register. Another caller-saved register, such as \code{r10}, would
-also work, but it is not reserved. For example, the tail call
+The conclusion pops the callee-saved registers that the
+function uses and \code{rbp}, adds to \code{rsp}, and subtracts from
+the root stack pointer \code{r15}. We use \code{rax} as the tail-call
+register because the conclusion does not write it and it is not an
+argument-passing register, so it still holds the target at the jump,
+and because it is already reserved as a scratch register for
+instruction selection, so moving the target into it cannot overwrite a
+variable. Another register with the first two properties, such as
+\code{r10}, would also work, so we prefer \code{rax} only because it
+is already reserved. For example, the tail call
 \code{tail fun.0(tmp.1, tmp.2)}, from a function that ends with
 \code{return tail\_sum(n - 1, n + r)}, becomes \code{\%rdi = tmp.1},
 \code{\%rsi = tmp.2}, \code{\%rax = fun.0}, and
@@ -20324,12 +20347,20 @@ the parameters from the first two argument-passing registers. In
 register \code{a0} carries the first argument into the call and the
 result out of it.
 
-Because the return register is also the first argument-passing
-register, it cannot hold the target of a tail call. The tail-call
-register is \code{t0}, which is reserved as a scratch register for
-instruction selection and patching. Another caller-saved register,
-such as \code{t3}, would also work, but it is not reserved. For
-example, the tail call \code{tail fun.0(tmp.1, tmp.2)}, from a
+The conclusion loads the callee-saved registers that the
+function uses, \code{ra}, and \code{fp} from the frame, adds to
+\code{sp}, and subtracts from the root stack pointer \code{s11}. The
+return register \code{a0} cannot be the tail-call register, because it
+is also the first argument-passing register, so the first argument
+would overwrite the target. We use \code{t0} as the tail-call register
+because the conclusion does not write it and it is not an
+argument-passing register, so it still holds the target at the jump,
+and because it is already reserved as a scratch register for
+instruction selection and patching, so moving the target into it
+cannot overwrite a variable. Another register with the first two
+properties, such as \code{t3}, would also work, so we prefer
+\code{t0} only because it is already reserved. For example, the tail
+call \code{tail fun.0(tmp.1, tmp.2)}, from a
 function that ends with \code{return tail\_sum(n - 1, n + r)}, becomes
 \code{\%a0 = tmp.1}, \code{\%a1 = tmp.2}, \code{\%t0 = fun.0}, and
 \code{tail \%t0(\%a0, \%a1)}.
