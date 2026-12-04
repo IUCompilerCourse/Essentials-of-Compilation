@@ -44,11 +44,9 @@
 % \TargetArchs names the architectures of the text: "x86 or RISC-V"
 % in shared text when both are typeset, "RISC-V" inside an arch
 % environment for RISC-V.
-% \archalt{x86 text}{RISC-V text} is for text that differs only in a
-% register or instruction name; it works like \TargetArchs, as in
-% "\code{rax} or \code{a0}".
 % \archref{label} refers to the current architecture's version of an
-% object: \ref{label} for x86 and \ref{riscv-label} for RISC-V.
+% object: \ref{label} for x86 and \ref{riscv-label} for RISC-V, and
+% both, as in "2.8 or 2.14", in shared text when both are typeset.
 % \archcitep{x86 key}{RISC-V key} cites the references of the current
 % architectures, such as their instruction set manuals, in one \citep.
 % \MultiArch{text} typesets the text only when more than one
@@ -66,21 +64,24 @@
 \def\arch@first#1,#2\@nil{#1}
 \edef\curarch{\expandafter\arch@first\architectures,\@nil}
 \newcommand{\ArchName}{\csname arch@name@\curarch\endcsname}
-% the architecture's part of the language names, as in RISC_Int
+% the architecture's part of the language names, as in RISC_Int; in
+% shared text when more than one architecture is typeset, the neutral
+% Asm, as in Asm_Int
 \@namedef{arch@lang@x86}{x86}
 \@namedef{arch@lang@riscv}{RISC}
-\newcommand{\ArchLang}{\csname arch@lang@\curarch\endcsname}
+\@namedef{arch@lang@any}{Asm}
+\def\arch@any{any}
+\edef\arch@tmp{\noexpand\in@{,}{\architectures}}\arch@tmp
+\ifin@\let\curlangarch\arch@any\else\let\curlangarch\curarch\fi
+\newcommand{\ArchLang}{\csname arch@lang@\curlangarch\endcsname}
 \def\arch@names#1,#2\@nil{\csname arch@name@#1\endcsname
   \ifx\relax#2\relax\else\space or \arch@names#2\@nil\fi}
 \newcommand{\TargetArchs}{\expandafter\arch@names\arch@list,\@nil}
 \newcommand{\arch@in}[2]{%
   \edef\arch@tmp{\noexpand\in@{,#1,}{,#2,}}\arch@tmp}
-\newcommand{\archalt}[2]{%
-  \arch@in{x86}{\arch@list}%
-  \ifin@ #1\arch@in{riscv}{\arch@list}\ifin@{} or #2\fi
-  \else #2\fi}
 \newcommand{\archref}[1]{%
-  \ifx\curarch\arch@xeightysix\ref{#1}\else\ref{\curarch-#1}\fi}
+  \ifx\curlangarch\arch@any\ref{#1} or \ref{riscv-#1}%
+  \else\ifx\curarch\arch@xeightysix\ref{#1}\else\ref{\curarch-#1}\fi\fi}
 \newcommand{\MultiArch}[1]{%
   \edef\arch@tmp{\noexpand\in@{,}{\architectures}}\arch@tmp
   \ifin@#1\fi}
@@ -112,6 +113,7 @@
   \let\arch@end\ignorespacesafterend
   \ifin@
     \def\curarch{#2}%
+    \def\curlangarch{#2}%
     \def\arch@list{#2}%
     \arch@heading{#1}{#2}%
     \expandafter\ignorespaces
@@ -555,7 +557,7 @@ the following location:
 
 The compiler targets \TargetArchs{} assembly language~\archcitep{Intel:2015aa}{Waterman:2019aa}, so it
 is helpful but not necessary for the reader to have taken a computer
-systems course~\citep{Bryant:2010aa}. We introduce the parts of \archalt{x86-64}{RISC-V}
+systems course~\citep{Bryant:2010aa}. We introduce the parts of \racket{x86-64}\python{\TargetArchs{}}
 assembly language that are needed in the compiler.%
 \MultiArch{ The reader need not learn both assembly languages. Where the
 two differ, the book has a separate subsection for each, headed by the
@@ -563,6 +565,7 @@ name of its architecture. So the reader may pick one of the two
 assembly languages, read the subsections for it, and skip the
 subsections for the other.}
 %
+\begin{arch}[paragraph]{x86}
 We follow the System V calling
 conventions~\citep{Bryant:2005aa,Matz:2013aa}, so the assembly code
 that we generate works with the runtime system (written in C) when it
@@ -574,6 +577,15 @@ calling convention~\citep{Microsoft:2018aa,Microsoft:2020aa}. So the
 assembly code that we generate does \emph{not} work with the runtime
 system on Windows. One workaround is to use a virtual machine with
 Linux as the guest operating system.
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+We follow the standard RISC-V calling conventions, so the assembly
+code that we generate works with the runtime system (written in C)
+when both are compiled using the Clang C compiler (\code{clang}) with
+the option \code{--target=riscv64-linux-gnu}. The resulting
+executable runs under the RISC-V emulator \code{qemu-riscv64}, so the
+reader does not need RISC-V hardware.
+\end{arch}
 
 \section*{Acknowledgments}
 
@@ -1901,12 +1913,13 @@ appendix~\ref{appendix:utilities}.\\
 \setcounter{footnote}{0}
 
 This chapter covers compiling a subset of
-\racket{Racket}\python{Python} to \archalt{x86-64}{RISC-V} assembly
+\racket{Racket}\python{Python} to \racket{x86-64}\python{\TargetArchs{}} assembly
 code~\archcitep{Intel:2015aa}{Waterman:2019aa}. The subset, named \LangVar{}, includes
 integer arithmetic and local variables.
 \begin{arch}{x86}
-We often refer to x86-64
-simply as x86.
+\racket{We often refer to x86-64
+simply as x86.}\python{By x86 we mean x86-64, the 64-bit version of the x86
+architecture.}
 \end{arch}
 The chapter first describes the \LangVar{} language
 (section~\ref{sec:s0}) and then introduces
@@ -2528,10 +2541,10 @@ criteria in the following diagram:
 
  \path[->] (p1) edge [above] node {\footnotesize compile} (p2);
  \path[->] (p1) edge [left]  node {\footnotesize\code{interp\_Lvar}} (o);
- \path[->] (p2) edge [right] node {\footnotesize\code{interp\_x86int}} (o);
+ \path[->] (p2) edge [right] node {\footnotesize\racket{\code{interp\_x86int}}\python{run}} (o);
 \end{tikzpicture}
 \]
-Next we introduce the \LangXInt{} subset of \TargetArchs{} that suffices for
+Next we introduce the \racket{\LangXInt{} }subset of \TargetArchs{} that suffices for
 compiling \LangVar{}.
 
 \if\edition\racketEd
@@ -2561,7 +2574,12 @@ programs.
 \MultiArch{You need not learn both assembly languages. Pick one of the
 two, read its subsection, and skip the other one. The rest of the book
 is organized the same way, so you can also skip every later subsection
-that is headed by the name of the other architecture.}
+that is headed by the name of the other architecture. Text that applies
+to both architectures writes Asm in place of x86 or RISC in the names
+of the languages, so \LangXInt{} stands for
+{\def\curlangarch{x86}\LangXInt{}} or {\def\curlangarch{riscv}\LangXInt{}},
+and likewise for the languages of later
+chapters.}
 \fi}
 
 \newcommand{\allregisters}{\key{rsp} \MID \key{rbp} \MID \key{rax} \MID \key{rbx} \MID \key{rcx}
@@ -3557,21 +3575,12 @@ puts variables in registers and explains in more detail why this
 order works well (section~\ref{sec:why-allocate-first}).
 %
 The instructions selected for the homes may still break the rules of
-\TargetArchs.
-\begin{arch}{x86}
-Only one argument of an x86 instruction may be a memory access, but
-an assignment \code{b = a} with both variables on the stack becomes a
-\code{movq} between two memory locations.
-\end{arch}
-\begin{arch}{riscv}
-No argument of a RISC-V arithmetic instruction may be a memory
-access, but with the variables on the stack, an assignment
-\code{c = a + b} becomes an \code{add} of two memory locations into a
-third.
-\end{arch}
+\TargetArchs, because each home is a stack location but the
+architecture limits which arguments of an instruction may be memory
+accesses.
 %
 So a third pass, named \key{patch\_instructions}, uses a reserved
-register to fix these problems.
+register to fix these problems (section~\ref{sec:patch-s0}).
 \fi}
 
 \begin{figure}[tbp]
@@ -4032,7 +4041,7 @@ variables with their initializing expressions.
 %
 An integer constant is atomic, except one that does not fit in an
 immediate operand of the target's arithmetic instructions
-(\archalt{32 bits on x86}{12 bits on RISC-V}). Because such a constant
+(section~\ref{sec:patch-s0} gives the size of an immediate). Because such a constant
 cannot be an operand of an arithmetic instruction, it is assigned to a
 temporary variable, like a complex expression, where an atomic
 expression is required. For example,
@@ -4341,12 +4350,20 @@ The \code{allocate\_registers} pass compiles \LangVarANF{} programs to
 places each variable in a register or on the stack, which we call the
 variable's \emph{home}, and replaces each variable by its home. For
 runtime efficiency, it is better to place variables in registers, but
-because there are only \archalt{sixteen registers on x86}{thirty-two
-on RISC-V}, some programs must necessarily resort to placing some variables on the
+because there are only a fixed number of registers, some programs must
+necessarily resort to placing some variables on the
 stack. In this chapter we focus on the mechanics of placing variables
 on the stack, so for now \code{allocate\_registers} gives every
 variable a home on the stack. We study an algorithm for placing
 variables in registers in chapter~\ref{ch:register-allocation-Lvar}.
+
+We write each home as a name that looks like the corresponding
+\TargetArchs{} operand, with a \code{\%} in front of each register
+name, so that a home is never mistaken for a variable. We recommend
+replacing each variable by a \code{Name} whose identifier is the home
+and keeping a dictionary that maps each of these names to the
+operand of the abstract syntax of \TargetArchs{}, for use in
+\code{select\_instructions}.
 
 Consider again the following \LangVar{} program from
 section~\ref{sec:remove-complex-opera-Lvar}, which is also the output
@@ -4369,6 +4386,8 @@ print(b)
 print(-16(%rbp))
 \end{lstlisting}
 \end{transformation}
+The home of \code{a} is \code{Name('-8(\%rbp)')}, and the dictionary
+maps it to \code{Deref('rbp', -8)}.
 \end{arch}
 \begin{arch}[paragraph]{riscv}
 \begin{transformation}
@@ -4384,16 +4403,9 @@ print(b)
 print(-16(%fp))
 \end{lstlisting}
 \end{transformation}
+The home of \code{a} is \code{Name('-8(\%fp)')}, and the dictionary
+maps it to \code{Deref('fp', -8)}.
 \end{arch}
-We write each home as a name that looks like the corresponding
-\TargetArchs{} operand, with a \code{\%} in front of each register
-name, so that a home is never mistaken for a variable. We recommend
-replacing each variable by a \code{Name} whose identifier is the home,
-such as \archalt{\code{Name('-8(\%rbp)')}}{\code{Name('-8(\%fp)')}},
-and keeping a dictionary that maps each of these names to the
-operand of the abstract syntax of \TargetArchs{}, such as
-\archalt{\code{Deref('rbp', -8)}}{\code{Deref('fp', -8)}}, for use in
-\code{select\_instructions}.
 
 In the process of assigning variables to stack locations, it is
 convenient for you to compute the space (in bytes) that the variables
@@ -4401,7 +4413,7 @@ need on the stack and to
 store it in a field named \code{stack\_space} of the output program,
 which later passes copy to the program of instructions. It is needed
 later to generate the prelude and conclusion of the \code{main}
-procedure. The calling convention of \archalt{x86-64}{RISC-V} requires
+procedure. The calling convention of \TargetArchs{} requires
 the stack pointer to be a multiple of 16 bytes whenever a procedure is
 called, so round this space up to a multiple of 16: two variables need
 16 bytes, and three need 32.\index{subject}{frame}
@@ -4726,7 +4738,7 @@ The \code{assign\_homes} pass compiles \LangXVar{} programs to
 \code{assign\_homes} pass is responsible for placing all the program
 variables in registers or on the stack. For runtime efficiency, it is
 better to place variables in registers, but because there are only
-\archalt{sixteen}{thirty-two} registers, some programs must necessarily resort to placing
+sixteen registers, some programs must necessarily resort to placing
 some variables on the stack. In this chapter we focus on the mechanics
 of placing variables on the stack. We study an algorithm for placing
 variables in registers in chapter~\ref{ch:register-allocation-Lvar}.
@@ -5038,11 +5050,8 @@ Run the \code{run-tests.py} script to check whether the output
 programs produce the same result as the input programs. That script
 translates the \TargetArchs{} AST that you produce into a string with
 \code{str}, which prints the assembly of the architecture named by the
-variable \code{arch} in \code{compiler.py} (\code{'x86'} if
-\code{compiler.py} does not define it).
-\begin{arch}{riscv}
-So for RISC-V, put \code{arch = 'riscv'} in \code{compiler.py}.
-\end{arch}
+variable \code{arch} in \code{compiler.py}, either \code{'x86'} or
+\code{'riscv'} (\code{'x86'} if \code{compiler.py} does not define it).
 %
 \fi}
 
@@ -6086,8 +6095,8 @@ convention requires. In this chapter
 we allocate registers on this program, before instruction selection,
 so liveness analysis, the interference graph, and graph coloring
 are the same for every architecture. Only the name of the register
-for the argument of \code{print} differs:
-\archalt{\code{\%rdi}}{\code{\%a0}}.
+for the argument of \code{print} differs from one architecture to
+another.
 
 Consider variables \code{x} and \code{z}. The statement
 \code{z = x + w} reads \code{x} for the last time, and \code{z} is
@@ -6616,16 +6625,16 @@ section~\ref{sec:calling-conventions}. Nothing else changes. For
 \LangVar{} there are two calls to lower:
 \begin{itemize}
 \item \code{x = input\_int()} becomes an assignment of the call to
-  the return register, \archalt{\code{\%rax}}{\code{\%a0}}, followed
-  by a move from that register to \code{x};
+  the return register, followed by a move from that register to
+  \code{x};
 \item \code{print(a)} becomes a move from \code{a} to the first
-  argument register, \archalt{\code{\%rdi}}{\code{\%a0}}, followed by
-  a call of \code{print} on that register.
+  argument register, followed by a call of \code{print} on that
+  register.
 \end{itemize}
 In these programs a register is written as a name: \code{\%} followed
 by the name of the register. The \code{\%} keeps register names
-apart from the names of variables, because a variable may be named
-\code{a1}, like a RISC-V register. Here is the output of
+apart from the names of variables, because a variable may have the
+same name as a register. Here is the output of
 \code{lower\_calls} for the program of
 figure~\archref{fig:example-calling-conventions}, on the left after
 \code{remove\_complex\_operands}.
@@ -6682,15 +6691,14 @@ their results in the return register. The output of
 \code{allocate\_registers} is \LangVarHome{}, for \LangVarANF{} with
 homes: the same language, except that each variable has been
 replaced by its home, which is a register or a stack location. A home
-is also written as a name, such as \archalt{\code{\%rcx}}{\code{\%a1}}
-or \archalt{\code{-8(\%rbp)}}{\code{-8(\%fp)}}.
+is also written as a name, either a register name or a stack location
+as in section~\ref{sec:assign-Lvar}.
 
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
 \[
 \begin{array}{lcl}
-\itm{reg} &::=& \text{\code{\%} followed by a register of \TargetArchs,}\\
-  && \text{such as \archalt{\code{\%rdi}}{\code{\%a0}}}\\
+\itm{reg} &::=& \text{\code{\%} followed by a register of \TargetArchs}\\
 \Atm &::=& \Int \MID \Var \MID \itm{reg} \\
 \Exp &::=& \Atm \MID \key{input\_int}\LP\RP \MID \key{-}\Atm \MID \Atm\;\key{+}\;\Atm \MID \Atm\;\key{-}\;\Atm\\
 \Stmt &::=& \key{print}\LP\itm{reg}\RP \MID \key{input\_int}\LP\RP \MID \Var\;\key{=}\;\Exp \MID \itm{reg}\;\key{=}\;\Exp \\
@@ -6725,33 +6733,20 @@ produce the same result as the input programs.
 Earlier editions of this book, like many compilers, selected
 instructions first and then allocated registers on the resulting
 instructions, which still contained variables. Allocating registers
-first gives better code on x86. Consider the statement
+first can give better code. Consider the statement
 \code{z = x + w} of the running example, which reads \code{x} and
-\code{w} for the last time. The \code{addq} instruction of x86 adds
-its first operand into its second, so an instruction selector that
-does not yet know the homes of the variables must produce
-\begin{lstlisting}
-movq x, z
-addq w, z
-\end{lstlisting}
-After \code{movq} writes \code{z}, \code{addq} still reads \code{w},
-so \code{w} is live when \code{z} is written. Thus \code{z} and
-\code{w} interfere, and they must be put in different registers.
-In \LangVarReg{}, on the other hand, the statement \code{z = x + w}
+\code{w} for the last time. In \LangVarReg{}, the statement
 reads \code{x} and \code{w} and writes \code{z} all at once. Neither
 \code{x} nor \code{w} is live after it, so \code{z} may share a
 register with either of them
 (section~\ref{sec:build-interference}). In the running example, the
-allocator gives \code{z} the register of \code{w}, and instruction
-selection, which now knows the homes, translates the statement into a
-single \code{addq} (section~\ref{sec:select-reg-alloc}). The
-interference edge between \code{z} and \code{w} cannot be removed
-later, so allocating on the instructions loses this opportunity for
-good. A three-address architecture such as RISC-V does not have this
-problem, because its \code{add} instruction reads its operands before
-it writes its destination, like the statement \code{z = x + w}.
-Allocating on \LangVarReg{} gives the same result for both kinds of
-architecture, with one allocator shared by all of them.
+allocator gives \code{z} the register of \code{w}. Whether allocating
+on the instructions would lose this opportunity depends on the
+architecture, as we explain at the end of this section.
+
+Allocating on \LangVarReg{} gives the same result for architectures
+with two-address instructions and for those with three-address
+instructions, with one allocator shared by all of them.
 
 Calls are the exception: we lower them before allocation, because a
 call needs its arguments and its result in particular registers. If
@@ -6759,8 +6754,7 @@ call needs its arguments and its result in particular registers. If
 \code{y} must end up in the first argument register, and instruction
 selection would have to add a move afterward. With several
 arguments (chapter~\ref{ch:Lfun}), such moves can even overwrite each
-other. Let $r_1$ and $r_2$ be the first two argument registers
-(\archalt{\code{\%rdi} and \code{\%rsi}}{\code{\%a0} and \code{\%a1}}),
+other. Let $r_1$ and $r_2$ be the first two argument registers,
 and consider a call \code{f(b, a)} in which the allocator has put
 \code{a} in $r_1$. Moving the arguments one at a time, first
 \code{b} into $r_1$ and then \code{a} into $r_2$, overwrites
@@ -6778,6 +6772,32 @@ any other statement, and move biasing (section~\ref{sec:move-biasing})
 tends to put \code{b} in $r_1$ and \code{a} in $r_2$ in the first
 place, so that the moves disappear.
 
+\begin{arch}[subsubsection]{x86}
+The \code{addq} instruction of x86 adds
+its first operand into its second, so an instruction selector that
+does not yet know the homes of the variables must produce
+\begin{lstlisting}
+movq x, z
+addq w, z
+\end{lstlisting}
+After \code{movq} writes \code{z}, \code{addq} still reads \code{w},
+so \code{w} is live when \code{z} is written. Thus \code{z} and
+\code{w} interfere, and they must be put in different registers. The
+interference edge between \code{z} and \code{w} cannot be removed
+later, so allocating on the instructions loses this opportunity for
+good. When we allocate first, instruction selection, which then knows
+the homes, translates the statement into a single \code{addq}
+(section~\ref{sec:select-reg-alloc}).
+\end{arch}
+\begin{arch}[subsubsection]{riscv}
+RISC-V, a three-address architecture, would not lose this
+opportunity, because its \code{add} instruction reads its operands before
+it writes its destination, like the statement \code{z = x + w}. So
+the statement becomes the single instruction \code{add z, x, w}
+whether we select instructions before or after register allocation
+(section~\ref{sec:select-reg-alloc}).
+\end{arch}
+
 \subsection{What May Stay High Level}
 \label{sec:what-stays-high-level}
 
@@ -6789,16 +6809,11 @@ into
 \item read its operands before they write its destination, because
   the destination may share a home with an operand;
 \item need extra temporary locations only from the registers that
-  are reserved for this purpose and never allocated
-  (\archalt{\code{rax} and \code{r11}}{\code{t0}, \code{t1}, and
-  \code{t2}}); and
+  are reserved for this purpose and never allocated; and
 \item overwrite no register that the allocator uses.
 \end{enumerate}
-The arithmetic of \LangVar{} meets these conditions. For example,
-when \code{x = y - x} is translated to x86 with \code{x} and
-\code{y} in registers, it must not start with \code{movq y, x},
-which would overwrite \code{x} before \code{subq} reads it. It
-becomes \code{negq x} followed by \code{addq y, x} instead.
+The arithmetic of \LangVar{} meets these conditions
+(section~\ref{sec:select-reg-alloc}).
 Calls do not meet condition 3, because a call overwrites the
 caller-saved registers, and their arguments and results must be in
 particular registers. The statements of later chapters, such as
@@ -7137,14 +7152,14 @@ $R(k)$ are the locations read by statement $S_k$.
 %
 An assignment $\itm{lhs}\;\key{=}\;\Exp$ writes its left-hand side,
 a variable or a register, and reads the variables and registers that
-occur in $\Exp$. Any other statement, such as
-\archalt{\code{print(\%rdi)}}{\code{print(\%a0)}}, writes nothing and
+occur in $\Exp$. Any other statement, such as a call of \code{print}
+on the first argument register, writes nothing and
 reads the locations that occur in it. In addition, a call writes all
 the caller-saved registers that the register allocator uses, because
 the calling convention allows the callee to overwrite them. For
-example, the statement \archalt{\code{\%rax = input\_int()}}{\code{\%a0
-= input\_int()}} reads nothing and writes the return register and the
-caller-saved registers.
+example, the statement that assigns the result of
+\code{input\_int()} to the return register reads nothing and writes
+the return register and the caller-saved registers.
 
 Let us walk through the previous example, applying these formulas
 starting with the statement on line 5 of the code fragment. We
@@ -7507,10 +7522,10 @@ Hence we have the following two rules:
   every $v \in L_{\mathsf{after}}(k)$, if $v \notin W(k)$, add the edge
   $(d,v)$.
 \end{enumerate}
-The condition $v \notin W(k)$ in rule 2 matters for calls: the result
-of \archalt{\code{\%rax = input\_int()}}{\code{\%a0 = input\_int()}}
-is live after the call, but it does not interfere with the
-caller-saved registers that the call destroys.
+The condition $v \notin W(k)$ in rule 2 matters for calls: the return
+register, which holds the result of a call such as
+\code{input\_int()}, is live after the call, but it does not interfere
+with the caller-saved registers that the call destroys.
 
 Working from the top to bottom of figure~\ref{fig:live-eg}, we apply
 these rules to each statement. We highlight a few of the
@@ -7539,12 +7554,20 @@ were no interference edges involving registers and we did not wish to
 clutter the graph, but in general one needs to include all the
 registers in the interference graph.
 
+\begin{arch}[paragraph]{x86}
 Compare this graph with the one we would get if we selected
 instructions first (section~\ref{sec:why-allocate-first}). There
 \code{z = x + w} would become \code{movq x, z} followed by
 \code{addq w, z}, and \code{z} would interfere with \code{w}.
 Likewise, \code{tmp.1} would interfere with \code{tmp.0}. Neither
 edge is present in figure~\ref{fig:interfere}.
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+Selecting instructions first would give the same graph, because each
+three-address instruction reads its operands before it writes its
+destination, like the statement it comes from
+(section~\ref{sec:why-allocate-first}).
+\end{arch}
 
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
@@ -8016,9 +8039,8 @@ example and consider how to color the interference graph shown in
 figure~\ref{fig:interfere}. We annotate each variable node with a dash
 to indicate that it has not yet been assigned a color.  Each register
 node (not shown) should be assigned the number that the register
-corresponds to, for example, color \archalt{\code{rcx}}{\code{a0}}
-with the number \code{0} and \archalt{\code{rdx}}{\code{a1}} with
-\code{1}. The saturation sets are also shown for each node; all of
+corresponds to, for example, the register that corresponds to
+\code{0} is colored \code{0}. The saturation sets are also shown for each node; all of
 them start as the empty set, because no register node has an edge in
 this example.
 %
@@ -9396,61 +9418,20 @@ This section describes an enhancement to the register allocator,
 called move biasing, for students who are looking for an extra
 challenge.
 
-To motivate the need for move biasing, consider the following
-program, in which the value read by \code{input\_int} becomes the
-argument of \code{print} after one addition.
-\begin{lstlisting}
-x = input_int()
-y = x + 10
-print(y)
-\end{lstlisting}
-Its \LangVarReg{} form for x86 is shown next, on the left, and the
-code that the register allocator described so far, without move
-biasing, produces for it is on the right (without the prelude and
-conclusion).
-\begin{transformation}
-\begin{lstlisting}
-%rax = input_int()
-x = %rax
-y = x + 10
-%rdi = y
-print(%rdi)
-\end{lstlisting}
-\compilesto
-\begin{lstlisting}
-callq read_int
-movq %rax, %rcx
-addq $10, %rcx
-movq %rcx, %rdi
-callq print_int
-\end{lstlisting}
-\end{transformation}
-No two of \code{x}, \code{y}, and \code{\%rdi} interfere, so the
-allocator gives \code{x} and \code{y} the lowest color, $0$, which is
-\code{rcx}. Had it chosen \code{rdi} instead, the move
-\code{\%rdi = y} would disappear.
-
 We say that two locations $p$ and $q$ are \emph{move
 related}\index{subject}{move related} if they occur together in a move
 statement, \code{$p$ = $q$} or \code{$q$ = $p$}. In addition, we
 consider the left-hand side of an assignment \code{$p$ = $e$} to be
 move related to the operands of $e$, provided that $e$ is not a call,
 except for the right operand of a subtraction. The reason is that on
-an architecture with two-address instructions, such as x86, the
-translation of \code{$p$ = $e$} starts with a move from an operand to
-$p$ unless they share a home. For example, \code{x = v + 7} in the
-running example becomes \code{movq v, x} followed by
-\code{addq \$7, x}, but if \code{v} and \code{x} share a register,
-it becomes just \code{addq \$7, x}. If we had selected instructions
-before register allocation, the \code{movq} would be visible to the
-allocator as a move; in \LangVarReg{} it is not, so we treat the
-operands as move related. For \code{p = q - r}, sharing a home with
-\code{q} gives the single instruction \code{subq r, p}, but sharing a
-home with \code{r} gives \code{negq p} followed by \code{addq q, p},
-which is no better than \code{movq q, p} followed by \code{subq r, p}.
-So \code{p} is move related to \code{q} but not to \code{r}.
-In the example above, \code{x} is move related to \code{\%rax} and to
-\code{y}, and \code{y} is move related to \code{\%rdi}.
+an architecture with two-address instructions, the translation of
+\code{$p$ = $e$} starts with a move from an operand to $p$ unless
+they share a home. If we had selected instructions before register
+allocation, that move would be visible to the allocator; in
+\LangVarReg{} it is not, so we treat the operands as move related.
+For \code{p = q - r}, sharing a home with \code{r} does not remove
+the move, so \code{p} is move related to \code{q} but not to
+\code{r}.
 %
 We recommend representing the move relationships in a graph, the
 \emph{move graph}, similarly to how we represented interference.
@@ -9461,25 +9442,9 @@ if one exists and the two do not interfere. If there are several, we
 recommend choosing the smallest. This preference should not override
 the preference for registers over stack locations: if the preferred
 color is a stack location but a register is available, choose the
-register. In the example, the allocator first colors \code{y}, which
-is move related to \code{\%rdi}, whose color is $3$. So \code{y} gets
-color $3$. Then \code{x} is move related to \code{y} (color $3$) and
-to \code{\%rax}, which is not an allocatable register and has a
-negative color, so \code{x} also gets color $3$. With \code{x} and
-\code{y} in \code{rdi}, the code becomes
-\begin{lstlisting}
-callq read_int
-movq %rax, %rdi
-addq $10, %rdi
-callq print_int
-\end{lstlisting}
-On RISC-V, the register \code{a0} is both the return register and the
-first argument register, and it is color $0$, so \code{x} and
-\code{y} are put in \code{a0} even without move biasing, and the
-code is \code{call read\_int}, \code{addi a0, a0, 10},
-\code{call print\_int}.
+register.
 
-Move biasing pays off on both architectures when a variable that lives
+Move biasing pays off when a variable that lives
 across a call is copied after the call, as in the following program.
 \begin{lstlisting}
 x = input_int()
@@ -9489,17 +9454,19 @@ print(z + y)
 \end{lstlisting}
 The variable \code{x} is live across the second call to
 \code{input\_int}, so it interferes with all the caller-saved
-registers and gets a callee-saved register: \code{rbx} on x86 and
-\code{s1} on RISC-V. The variable \code{y} gets color $0$. The variable
-\code{z} interferes only with \code{y}, so without move biasing it
-gets color $1$, which is \code{rdx} on x86 and \code{a1} on RISC-V, and
-the move \code{z = x} remains. With move biasing, \code{z} is move
-related to \code{x} and does not interfere with it, so \code{z} gets
-the register of \code{x} and the move disappears. The following
-listings show the code without move biasing on the left and with move
-biasing on the right, without the prelude and conclusion, which are
-the same in both.
-\begin{arch}[paragraph]{x86}
+registers and gets a callee-saved register. The variable \code{y}
+gets color $0$. The variable \code{z} interferes only with \code{y},
+so without move biasing it gets color $1$, and the move \code{z = x}
+remains. With move biasing, \code{z} is move related to \code{x} and
+does not interfere with it, so \code{z} gets the register of \code{x}
+and the move disappears.
+
+\begin{arch}[subsection]{x86}
+In this program, \code{x} gets the callee-saved register \code{rbx},
+and without move biasing \code{z} gets color $1$, which is
+\code{rdx}. The following listings show the code without move biasing
+on the left and with move biasing on the right, without the prelude
+and conclusion, which are the same in both.
 \begin{center}
 \begin{tabular}{ll}
 \begin{minipage}[t]{0.4\textwidth}
@@ -9528,8 +9495,72 @@ callq print_int
 \end{minipage}
 \end{tabular}
 \end{center}
+
+The two-address instructions of x86 are the reason that the
+left-hand side of \code{$p$ = $e$} is move related to the operands of
+$e$. For example, \code{x = v + 7} in the
+running example becomes \code{movq v, x} followed by
+\code{addq \$7, x}, but if \code{v} and \code{x} share a register,
+it becomes just \code{addq \$7, x}. For \code{p = q - r}, sharing a
+home with \code{q} gives the single instruction \code{subq r, p}, but
+sharing a home with \code{r} gives \code{negq p} followed by
+\code{addq q, p}, which is no better than \code{movq q, p} followed by
+\code{subq r, p}.
+
+Move biasing also helps on x86 in the following program, in which
+the value read by \code{input\_int} becomes the argument of
+\code{print} after one addition.
+\begin{lstlisting}
+x = input_int()
+y = x + 10
+print(y)
+\end{lstlisting}
+Its \LangVarReg{} form is shown next, on the left, and the
+code that the register allocator described so far, without move
+biasing, produces for it is on the right (without the prelude and
+conclusion).
+\begin{transformation}
+\begin{lstlisting}
+%rax = input_int()
+x = %rax
+y = x + 10
+%rdi = y
+print(%rdi)
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}
+callq read_int
+movq %rax, %rcx
+addq $10, %rcx
+movq %rcx, %rdi
+callq print_int
+\end{lstlisting}
+\end{transformation}
+No two of \code{x}, \code{y}, and \code{\%rdi} interfere, so the
+allocator gives \code{x} and \code{y} the lowest color, $0$, which is
+\code{rcx}. Had it chosen \code{rdi} instead, the move
+\code{\%rdi = y} would disappear.
+Here \code{x} is move related to \code{\%rax} and to
+\code{y}, and \code{y} is move related to \code{\%rdi}.
+With move biasing, the allocator first colors \code{y}, which
+is move related to \code{\%rdi}, whose color is $3$. So \code{y} gets
+color $3$. Then \code{x} is move related to \code{y} (color $3$) and
+to \code{\%rax}, which is not an allocatable register and has a
+negative color, so \code{x} also gets color $3$. With \code{x} and
+\code{y} in \code{rdi}, the code becomes
+\begin{lstlisting}
+callq read_int
+movq %rax, %rdi
+addq $10, %rdi
+callq print_int
+\end{lstlisting}
 \end{arch}
-\begin{arch}[paragraph]{riscv}
+\begin{arch}[subsection]{riscv}
+In this program, \code{x} gets the callee-saved register \code{s1},
+and without move biasing \code{z} gets color $1$, which is
+\code{a1}. The following listings show the code without move biasing
+on the left and with move biasing on the right, without the prelude
+and conclusion, which are the same in both.
 \begin{center}
 \begin{tabular}{ll}
 \begin{minipage}[t]{0.4\textwidth}
@@ -9554,6 +9585,15 @@ call print_int
 \end{minipage}
 \end{tabular}
 \end{center}
+
+A program in which the value read by \code{input\_int} becomes the
+argument of \code{print} after one addition, such as
+\code{x = input\_int()}, \code{y = x + 10}, \code{print(y)}, needs
+no move biasing on RISC-V, because the register \code{a0} is both the
+return register and the first argument register, and it is color $0$.
+So \code{x} and \code{y} are put in \code{a0} even without move
+biasing, and the code is \code{call read\_int},
+\code{addi a0, a0, 10}, \code{call print\_int}.
 \end{arch}
 
 \begin{exercise}\normalfont\normalsize
@@ -10689,10 +10729,12 @@ abstract syntax.
 To implement Booleans, the new logical operations, the
 comparison operations, and the \key{if} expression\python{ and
   statement}, we delve further into the \TargetArchs{}
-language. Figures~\archref{fig:x86-1-concrete} and \archref{fig:x86-1} present
+language. \racket{Figures~\archref{fig:x86-1-concrete} and \archref{fig:x86-1} present
 the definitions of the concrete and abstract syntax for the \LangXIf{}
 subset of \TargetArchs, which includes instructions for logical operations,
-comparisons, and \racket{conditional} jumps.
+comparisons, and conditional jumps.}\python{The \LangXIf{} subset of
+\TargetArchs{} includes instructions for logical operations,
+comparisons, and jumps.}
 %
 \python{The abstract syntax for an \LangXIf{} program contains a
   dictionary mapping labels to sequences of instructions, each of
@@ -10760,6 +10802,8 @@ approach of encoding Booleans as integers, with \code{True} as $1$ and
 }%
 
 \begin{arch}[subsection]{x86}
+\python{Figures~\ref{fig:x86-1-concrete} and \ref{fig:x86-1} present
+the definitions of the concrete and abstract syntax for \LangXIf{}.}
 Furthermore, x86 does not provide an instruction that directly
 implements logical negation (\code{not} in \LangIf{} and \LangCIf{}).
 However, the \code{xorq} instruction can be used to encode \code{not}.
@@ -11025,9 +11069,9 @@ expressing subtraction in terms of addition and negation
   \CBINOP{\key{+}}{e_1}{ \CUNIOP{\key{-}}{e_2} }
 \]
 produces code with two \TargetArchs{} instructions
-(\archalt{\code{negq} and \code{addq}}{a \code{sub} from \code{zero}
-  and an \code{add}})
-instead of just one (\archalt{\code{subq}}{\code{sub}}). Thus, we do not recommend
+\racket{(\code{negq} and \code{addq})
+instead of just one (\code{subq})}\python{(a negation and an addition)
+instead of just one (a subtraction)}. Thus, we do not recommend
 translating subtraction into addition and negation.
 
 \begin{exercise}\normalfont\normalsize
@@ -12611,7 +12655,7 @@ instruction and associate that with the block's label in the
 \code{label->live} alist.
 
 In \LangXIfVar{} we also have the conditional jump
-\archalt{$\JMPIF{\itm{cc}}{\itm{label}}$}{$\BRANCH{\itm{cc}}{\Arg_1}{\Arg_2}{\itm{label}}$} to deal with.  Liveness analysis for
+$\JMPIF{\itm{cc}}{\itm{label}}$ to deal with.  Liveness analysis for
 this instruction is particularly interesting because during
 compilation, we do not know which way a conditional jump will go. Thus
 we do not know whether to use the live-before set for the block
@@ -12742,12 +12786,46 @@ with \code{conclusion}.
 \fi}
 
 
+{\if\edition\pythonEd\pythonColor
+Figure~\ref{fig:Lif-passes} lists all the passes needed for the
+compilation of \LangIf{}.
+
+\begin{figure}[htbp]
+\begin{tcolorbox}[colback=white]  
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
+\node (Lif-1) at (0,2)  {\large \LangIf{}};
+\node (Lif-2) at (4,2)  {\large \LangIf{}};
+\node (Lif-3) at (8,2)  {\large \LangIfANF{}};
+\node (C-1) at (0,0)  {\large \LangCIf{}};
+\node (C-2) at (4,0)  {\large \LangCIf{}};
+\node (C-3) at (8,0)  {\large \LangCIf{}};
+
+\node (x86-1) at (8,-2)  {\large \LangXIf{}};
+\node (x86-2) at (4,-2)  {\large \LangXIf{}};
+\node (x86-3) at (0,-2) {\large \LangXIf{}};
+
+\path[->,bend left=15] (Lif-1) edge [above] node {\ttfamily\footnotesize shrink} (Lif-2);
+\path[->,bend left=15] (Lif-2) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lif-3);
+\path[->,bend left=15] (Lif-3) edge [right] node {\ttfamily\footnotesize \ \ explicate\_control} (C-1);
+\path[->,bend left=15] (C-1) edge [above] node {\ttfamily\footnotesize lower\_calls} (C-2);
+\path[->,bend left=15] (C-2) edge [above] node {\ttfamily\footnotesize allocate\_registers} (C-3);
+\path[->,bend left=15] (C-3) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-1);
+\path[->,bend left=15] (x86-1) edge [below] node {\ttfamily\footnotesize patch\_instructions} (x86-2);
+\path[->,bend left=15] (x86-2) edge [below] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-3);
+\end{tikzpicture}
+\end{tcolorbox}
+
+\caption{Diagram of the passes for \LangIf{}, a language with conditionals.}
+ \label{fig:Lif-passes}
+\end{figure}
+
+\fi}
+
+\begin{arch}[subsection]{x86}
 Figure~\archref{fig:if-example-x86} shows a simple example program in
 \LangIf{} translated to \TargetArchs, showing the results of
 \code{explicate\_control}, \code{select\_instructions}, and the final
 \TargetArchs{} assembly.
-
-\begin{arch}{x86}
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
     {\if\edition\racketEd
@@ -12930,7 +13008,11 @@ conclusion:
 \label{fig:if-example-x86}
 \end{figure}
 \end{arch}
-\begin{arch}{riscv}
+\begin{arch}[subsection]{riscv}
+Figure~\archref{fig:if-example-x86} shows a simple example program in
+\LangIf{} translated to \TargetArchs, showing the results of
+\code{explicate\_control}, \code{select\_instructions}, and the final
+\TargetArchs{} assembly.
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
 \begin{tabular}{lll}
@@ -13038,12 +13120,12 @@ conclusion:
 
 \end{arch}
 
+{\if\edition\racketEd
 Figure~\ref{fig:Lif-passes} lists all the passes needed for the
 compilation of \LangIf{}.
 
 \begin{figure}[htbp]
 \begin{tcolorbox}[colback=white]  
-{\if\edition\racketEd
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
 \node (Lif-2) at (0,2)  {\large \LangIf{}};
 \node (Lif-3) at (3,2)  {\large \LangIf{}};
@@ -13069,35 +13151,12 @@ compilation of \LangIf{}.
 \path[->,bend left=15] (x86-3) edge [above] node {\ttfamily\footnotesize patch\_instructions} (x86-4);
 \path[->,bend left=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion } (x86-5);
 \end{tikzpicture}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
-\node (Lif-1) at (0,2)  {\large \LangIf{}};
-\node (Lif-2) at (4,2)  {\large \LangIf{}};
-\node (Lif-3) at (8,2)  {\large \LangIfANF{}};
-\node (C-1) at (0,0)  {\large \LangCIf{}};
-\node (C-2) at (4,0)  {\large \LangCIf{}};
-\node (C-3) at (8,0)  {\large \LangCIf{}};
-
-\node (x86-1) at (8,-2)  {\large \LangXIf{}};
-\node (x86-2) at (4,-2)  {\large \LangXIf{}};
-\node (x86-3) at (0,-2) {\large \LangXIf{}};
-
-\path[->,bend left=15] (Lif-1) edge [above] node {\ttfamily\footnotesize shrink} (Lif-2);
-\path[->,bend left=15] (Lif-2) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lif-3);
-\path[->,bend left=15] (Lif-3) edge [right] node {\ttfamily\footnotesize \ \ explicate\_control} (C-1);
-\path[->,bend left=15] (C-1) edge [above] node {\ttfamily\footnotesize lower\_calls} (C-2);
-\path[->,bend left=15] (C-2) edge [above] node {\ttfamily\footnotesize allocate\_registers} (C-3);
-\path[->,bend left=15] (C-3) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-1);
-\path[->,bend left=15] (x86-1) edge [below] node {\ttfamily\footnotesize patch\_instructions} (x86-2);
-\path[->,bend left=15] (x86-2) edge [below] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-3);
-\end{tikzpicture}
-\fi}
 \end{tcolorbox}
 
 \caption{Diagram of the passes for \LangIf{}, a language with conditionals.}
  \label{fig:Lif-passes}
 \end{figure}
+\fi}
 
 
 
@@ -13514,12 +13573,11 @@ the rest of the program.  In this situation we can avoid the runtime
 overhead of this jump by merging
 \racket{\code{block\_5}}\python{\code{block.4}} into the preceding
 block, which in this case is the \code{start} block.
+\begin{arch}[subsubsection]{x86}
 Figure~\archref{fig:remove-jumps} shows the output of
 \racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
 on the left and the result of this
 optimization on the right.
-
-\begin{arch}{x86}
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
 {\if\edition\racketEd        
@@ -13613,7 +13671,11 @@ start:
 \label{fig:remove-jumps}
 \end{figure}
 \end{arch}
-\begin{arch}{riscv}
+\begin{arch}[subsubsection]{riscv}
+Figure~\archref{fig:remove-jumps} shows the output of
+\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
+on the left and the result of this
+optimization on the right.
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
 \begin{tabular}{lll}
@@ -15074,8 +15136,8 @@ The \code{analyze\_dataflow} function has the following four parameters.
 \node (C-reg) at (0,-2)  {\large \racket{\LangCLoop{}}\python{\LangCIf{}}};
 \node (C-home) at (4,-2)  {\large \racket{\LangCLoop{}}\python{\LangCIf{}}};
 \node (x86-2) at (8,-2)  {\large \LangXIf{}};
-\node (x86-3) at (11.5,-2) {\large \LangXIf{}};
-\node (x86-4) at (11.5,-4.5) {\large \LangXIf{}};
+\node (x86-3) at (11.4,-2) {\large \LangXIf{}};
+\node (x86-4) at (11.4,-4.5) {\large \LangXIf{}};
 
 \path[->,bend left=15] (Lfun) edge [above] node
      {\ttfamily\footnotesize shrink} (Lfun-2);
@@ -15833,7 +15895,7 @@ two of the tuples in the example given in figure~\ref{fig:copying-collector}.
 Note that we have drawn the bits in a big-endian way, from right to left,
 with bit location 0 (the least significant bit) on the far right,
 which corresponds to the direction of the \TargetArchs{} shifting instructions
-\archalt{\key{salq}}{\key{sll}} (shift left) and \archalt{\key{sarq}}{\key{sra}} (shift right). Part of each tag
+\racket{\key{salq} (shift left) and \key{sarq} (shift right)}\python{(shift left and shift right)}. Part of each tag
 is dedicated to specifying which elements of the tuple are pointers,
 the part labeled \emph{pointer mask}. Within the pointer mask, a 1 bit
 indicates that there is a pointer, and a 0 bit indicates some other kind of
@@ -16436,14 +16498,16 @@ after graph coloring, in choosing how to assign the colors
 \code{CProgram} output of this pass
 changes to also record the number of spills to the root stack.
 The address of the top of the root stack is kept in a dedicated
-register, \archalt{\code{r15}}{\code{s11}}, so the allocator never
+register, the \emph{root stack pointer}, so the allocator never
 places a variable in that register. The home of a tuple-typed variable
-spilled to the root stack is an offset from that register, such as
-\archalt{\code{-8(\%r15)}}{\code{-8(\%s11)}} for the first spill. The
+spilled to the root stack is an offset from that register, $-8$ for
+the first spill. The
 offsets are negative because the prelude of \code{main} moves the
 register past the spills (section~\ref{sec:prelude-conclusion-x86-gc}).
 
 \begin{arch}[paragraph]{x86}
+The root stack pointer is \code{r15}, so the home of the first spill
+is \code{-8(\%r15)}.
 \begin{figure}[tbp]
 \centering
 \begin{tcolorbox}[colback=white]
@@ -16554,6 +16618,8 @@ is \key{tuple[int]} and it is live during a call to \key{collect}.
 \end{center}
 \end{arch}
 \begin{arch}[paragraph]{riscv}
+The root stack pointer is \code{s11}, so the home of the first spill
+is \code{-8(\%s11)}.
 \begin{figure}[tbp]
 \centering
 \begin{tcolorbox}[colback=white]
@@ -16654,8 +16720,9 @@ are needed to compile tuples, including \code{Allocate},
 comparison.
 %
 We compile \code{GlobalValue} to \code{Global} because the latter has a
-different concrete syntax (see figures~\archref{fig:x86-2-concrete} and
-\archref{fig:x86-2}).  \index{subject}{x86}
+different concrete syntax \racket{(see figures~\archref{fig:x86-2-concrete} and
+\archref{fig:x86-2})}\python{(see the concrete and abstract syntax of
+\LangXGlobal{} below)}.  \index{subject}{x86}
 
 \newcommand{\GrammarXGlobal}{
 \begin{array}{lcl}
@@ -17574,6 +17641,47 @@ type is \key{(Vector Integer)} and it is live during a call to \key{collect}.
 \label{sec:prelude-conclusion-x86-gc}
 \index{subject}{prelude}\index{subject}{conclusion}
 
+{\if\edition\pythonEd\pythonColor
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.85]
+\node (Lvec) at (0,2)  {\large \LangVec{}};
+\node (Lvec-2) at (4,2)  {\large \LangVec{}};
+\node (Lvec-5) at (8,2)  {\large \LangAlloc{}};
+\node (Lvec-6) at (12,2)  {\large \LangAllocANF{}};
+\node (C2-4) at (0,0)  {\large \LangCVec{}};
+
+\node (C-reg) at (0,-2)  {\large \LangCVec{}};
+\node (C-home) at (4,-2)  {\large \LangCVec{}};
+\node (x86-2) at (8,-2)  {\large \LangXGlobal{}};
+\node (x86-3) at (11.5,-2) {\large \LangXGlobal{}};
+\node (x86-4) at (11.5,-4.5) {\large \LangXGlobal{}};
+
+\path[->,bend left=15] (Lvec) edge [above] node {\ttfamily\footnotesize shrink} (Lvec-2);
+\path[->,bend left=15] (Lvec-2) edge [above] node {\ttfamily\footnotesize expose\_allocation} (Lvec-5);
+\path[->,bend left=15] (Lvec-5) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lvec-6);
+\path[->,bend left=10] (Lvec-6) edge [right] node {\ttfamily\footnotesize \ \ \ explicate\_control} (C2-4);
+\path[->,bend right=15] (C2-4) edge [right] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [below] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
+     {\ttfamily\footnotesize select\_instructions} (x86-2);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
+\end{tikzpicture}
+  \end{tcolorbox}
+
+  \caption{Diagram of the passes for \LangVec{}, a language with tuples.}
+\label{fig:Lvec-passes}
+\end{figure}
+
+Figure~\ref{fig:Lvec-passes} gives an overview of all the passes needed
+for the compilation of \LangVec{}.
+\fi}
+
 \begin{arch}[subsection]{x86}
 Figure~\ref{fig:print-x86-output-gc} shows the output of the
 \code{prelude\_and\_conclusion} pass on the running example. In the
@@ -17598,6 +17706,21 @@ is sufficient to accomplish this task because there is only one spill.
 In general, we have to clear as many words as there are spills of
 tuple-typed variables. The garbage collector tests each root to see
 if it is null prior to dereferencing it. 
+
+{\if\edition\pythonEd\pythonColor
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{rdi} and the size
+of the heap in \code{rsi}. Our compiler uses a heap of only 16 bytes in
+this chapter, so that even small test programs call the garbage
+collector. Then \code{movq rootstack\_begin(\%rip), \%r15} loads the
+address of the root stack, which \code{initialize} stored in the
+global variable \code{rootstack\_begin}. The prelude also pushes
+\code{rbx}, which the register allocator assigned to \code{init.1},
+and subtracts $8$ from \code{rsp} so that \code{rsp} stays 16-byte
+aligned for the calls. No variable is spilled to the regular stack
+($S = 0$) and one callee-saved register is saved ($C = 1$), so
+$A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:print-x86-reg-alloc}).
+\fi}
 
 \begin{figure}[htbp]
   \begin{tcolorbox}[colback=white]
@@ -17689,21 +17812,6 @@ In general, we have to clear as many words as there are spills of
 tuple-typed variables. The garbage collector tests each root to see
 if it is null prior to dereferencing it.
 
-{\if\edition\pythonEd\pythonColor
-Before that, the prelude calls \code{initialize} in the runtime with
-the size of the root stack ($65536$ bytes) in \code{rdi} and the size
-of the heap in \code{rsi}. Our compiler uses a heap of only 16 bytes in
-this chapter, so that even small test programs call the garbage
-collector. Then \code{movq rootstack\_begin(\%rip), \%r15} loads the
-address of the root stack, which \code{initialize} stored in the
-global variable \code{rootstack\_begin}. The prelude also pushes
-\code{rbx}, which the register allocator assigned to \code{init.1},
-and subtracts $8$ from \code{rsp} so that \code{rsp} stays 16-byte
-aligned for the calls. No variable is spilled to the regular stack
-($S = 0$) and one callee-saved register is saved ($C = 1$), so
-$A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:print-x86-reg-alloc}).
-\fi}
-
 Before that, the prelude calls \code{initialize} in the runtime with
 the size of the root stack ($65536$ bytes) in \code{a0} and the size
 of the heap in \code{a1}. Our compiler uses a heap of only 16 bytes in
@@ -17753,9 +17861,9 @@ conclusion:
 \end{arch}
 
 
+{\if\edition\racketEd
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd    
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
 \node (Lvec) at (0,2)  {\large \LangVec{}};
 \node (Lvec-2) at (3,2)  {\large \LangVec{}};
@@ -17786,37 +17894,6 @@ conclusion:
 \path[->,bend left=10] (x86-3) edge [above] node {\ttfamily\footnotesize patch\_instructions} (x86-4);
 \path[->,bend left=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
 \end{tikzpicture}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.85]
-\node (Lvec) at (0,2)  {\large \LangVec{}};
-\node (Lvec-2) at (4,2)  {\large \LangVec{}};
-\node (Lvec-5) at (8,2)  {\large \LangAlloc{}};
-\node (Lvec-6) at (12,2)  {\large \LangAllocANF{}};
-\node (C2-4) at (0,0)  {\large \LangCVec{}};
-
-\node (C-reg) at (0,-2)  {\large \LangCVec{}};
-\node (C-home) at (4,-2)  {\large \LangCVec{}};
-\node (x86-2) at (8,-2)  {\large \LangXGlobal{}};
-\node (x86-3) at (11.5,-2) {\large \LangXGlobal{}};
-\node (x86-4) at (11.5,-4.5) {\large \LangXGlobal{}};
-
-\path[->,bend left=15] (Lvec) edge [above] node {\ttfamily\footnotesize shrink} (Lvec-2);
-\path[->,bend left=15] (Lvec-2) edge [above] node {\ttfamily\footnotesize expose\_allocation} (Lvec-5);
-\path[->,bend left=15] (Lvec-5) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lvec-6);
-\path[->,bend left=10] (Lvec-6) edge [right] node {\ttfamily\footnotesize \ \ \ explicate\_control} (C2-4);
-\path[->,bend right=15] (C2-4) edge [right] node
-     {\ttfamily\footnotesize lower\_calls} (C-reg);
-\path[->,bend right=15] (C-reg) edge [below] node
-     {\ttfamily\footnotesize allocate\_registers} (C-home);
-\path[->,bend right=15] (C-home) edge [below] node
-     {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [below] node
-     {\ttfamily\footnotesize patch\_instructions} (x86-3);
-\path[->,bend left=15] (x86-3) edge [left] node
-     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
-\end{tikzpicture}
-\fi}
   \end{tcolorbox}
 
   \caption{Diagram of the passes for \LangVec{}, a language with tuples.}
@@ -17825,6 +17902,7 @@ conclusion:
 
 Figure~\ref{fig:Lvec-passes} gives an overview of all the passes needed
 for the compilation of \LangVec{}.
+\fi}
 
 \clearpage
 
@@ -19823,7 +19901,7 @@ The syntax of \LangFun{} is inconvenient for purposes of compilation
 in that it conflates the use of function names and local
 variables. This is a problem because we need to compile the use of a
 function name differently from the use of a local variable.  In
-particular, we use \archalt{\code{leaq}}{\code{la}} to convert the function name (a label
+particular, we use \racket{\code{leaq}}\python{a load-address instruction} to convert the function name (a label
 in \TargetArchs) to an address in a register.  Thus, we create a new pass that
 changes function references from $\VAR{f}$ to $\FUNREF{f}{n}$ where
 $n$ is the arity of the function.\python{\footnote{The arity is not
@@ -20031,11 +20109,11 @@ a complex expression.  On the other hand, the arguments of
 expressions.
 %
 Regarding \code{FunRef}, as discussed previously, the function label
-needs to be converted to an address using the \archalt{\code{leaq}}{\code{la}}
+needs to be converted to an address using the \racket{\code{leaq}}\python{load-address}
 instruction. Thus, even though \code{FunRef} seems rather simple, it
 needs to be classified as a complex expression so that we generate an
 assignment statement with a left-hand side that can serve as the
-target of the \archalt{\code{leaq}}{\code{la}}.
+target of the \racket{\code{leaq}}\python{load-address instruction}.
 
 The output of this pass, \LangFunANF{} (figure~\ref{fig:Lfun-anf-syntax}),
 extends \LangAllocANF{} (figure~\ref{fig:Lvec-anf-syntax}) with \code{FunRef}
@@ -20245,7 +20323,7 @@ register allocator knows which values must be in which registers
 has three new jobs.
 
 First, a function receives its arguments in the argument-passing
-registers (section~\archref{sec:calling-conventions-fun}). So
+registers (section~\ref{sec:fun-x86}). So
 \code{lower\_calls} turns the parameters of each function into local
 variables and adds assignments to them at the start of the function:
 the first parameter is assigned from the first argument-passing
@@ -20526,18 +20604,34 @@ placing \code{x} there. That is good because otherwise the move into
 \label{sec:select-r4}
 \index{subject}{select instructions}
 
+{\if\edition\racketEd
 The output of select instructions is a program in the \LangXIndCall{}
 language; the definition of its concrete syntax is shown in
 figure~\archref{fig:x86-3-concrete}, and the definition of its abstract
 syntax is shown in figure~\archref{fig:x86-3}.
-\begin{arch}{x86}
 We use the \code{align}
 directive on the labels of function definitions to make sure the
 bottom three bits are zero, which we put to use in
 chapter~\ref{ch:Ldyn}.
-\end{arch}
+\fi}
+\python{The output of select instructions is a program in the
+\LangXIndCall{} language.}
 We discuss the new instructions as needed in
 this section.  \index{subject}{x86}
+
+{\if\edition\pythonEd\pythonColor
+For tail calls, the parameter passing is the same as for non-tail
+calls, because \code{lower\_calls} has already moved the arguments into
+the argument-passing registers. It has also moved the function being
+called into the tail-call register (section~\ref{sec:lower-calls-r4}).
+After that we need to pop the frame from the procedure
+call stack. Those instructions are the same as the conclusion of the
+function, which the \code{prelude\_and\_conclusion} pass generates. So,
+instead of generating them here, we use a new instruction that means
+``pop the frame and then do an indirect jump,'' which the support code
+names \code{TailJump}. The abstract syntax for this instruction
+includes an argument that specifies where to jump.
+\fi}
 
 \newcommand{\GrammarXIndCall}{
 \begin{array}{lcl}
@@ -20558,7 +20652,12 @@ this section.  \index{subject}{x86}
 }%
 
 \begin{arch}[subsection]{x86}
-
+\python{The definition of the concrete syntax of \LangXIndCall{} is
+shown in figure~\ref{fig:x86-3-concrete}, and the definition of its
+abstract syntax is shown in figure~\ref{fig:x86-3}. We use the
+\code{align} directive on the labels of function definitions to make
+sure the bottom three bits are zero, which we put to use in
+chapter~\ref{ch:Ldyn}.}
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
@@ -20835,7 +20934,9 @@ that is not assigned to anything is just the \code{callq}.
 }%
 
 \begin{arch}[subsection]{riscv}
-
+The definition of the concrete syntax of \LangXIndCall{} is shown in
+figure~\ref{riscv-fig:x86-3-concrete}, and the definition of its
+abstract syntax is shown in figure~\ref{riscv-fig:x86-3}.
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
@@ -20964,20 +21065,6 @@ the frame and then do an indirect jump,'' which we name
 argument that specifies where to jump and an integer that represents
 the arity of the function being called.
 \fi}
-{\if\edition\pythonEd\pythonColor
-For tail calls, the parameter passing is the same as for non-tail
-calls, because \code{lower\_calls} has already moved the arguments into
-the argument-passing registers. It has also moved the function being
-called into \archalt{\code{\%rax}}{\code{\%t0}}
-(section~\ref{sec:lower-calls-r4}).
-After that we need to pop the frame from the procedure
-call stack. Those instructions are the same as the conclusion of the
-function, which the \code{prelude\_and\_conclusion} pass generates. So,
-instead of generating them here, we use a new instruction that means
-``pop the frame and then do an indirect jump,'' which the support code
-names \code{TailJump}. The abstract syntax for this instruction
-includes an argument that specifies where to jump.
-\fi}
 
 {\if\edition\racketEd
 \section{Register Allocation}
@@ -20994,17 +21081,17 @@ of register allocation, which we discuss in the following subsections.
 %% kinds of AST nodes: \code{fun-ref}, \code{indirect-callq}, and
 %% \code{leaq}. 
 
-The \archalt{\code{IndirectCallq}}{\code{IndirectCall}} instruction should be treated like
-\archalt{\code{Callq}}{\code{Call}} regarding its written locations $W$, in that they should
+The \code{IndirectCallq} instruction should be treated like
+\code{Callq} regarding its written locations $W$, in that they should
 include all the caller-saved registers. Recall that the reason for
 that is to force variables that are live across a function call to be assigned to callee-saved
 registers or to be spilled to the stack.
 
 Regarding the set of read locations $R$, the arity fields of
-\code{TailJmp} and \archalt{\code{IndirectCallq}}{\code{IndirectCall}} determine how many of the
+\code{TailJmp} and \code{IndirectCallq} determine how many of the
 argument-passing registers should be considered as read by those
 instructions. Also, the target field of \code{TailJmp} and
-\archalt{\code{IndirectCallq}}{\code{IndirectCall}} should be included in the set of read locations
+\code{IndirectCallq} should be included in the set of read locations
 $R$.%
 
 \subsection{Build Interference Graph}
@@ -21042,7 +21129,8 @@ instead of just once for the whole program.
 \section{Patch Instructions}
 
 In \code{patch\_instructions}, you should deal with the \TargetArchs{}
-idiosyncrasy that the destination argument of \archalt{\code{leaq}}{\code{la}} must be a
+idiosyncrasy that the destination argument of
+\racket{\code{leaq}}\python{the load-address instruction} must be a
 register.
 {\if\edition\racketEd
 Additionally, you should ensure that the argument of
@@ -21053,6 +21141,66 @@ next section.
 
 \section{Generate Prelude and Conclusion}
 \label{sec:print-x86-reg-alloc-fun}
+
+{\if\edition\pythonEd\pythonColor
+The output of this pass is \LangXIndCallFlat{}, which differs from
+\LangXIndCall{} in that there is no longer an AST node for function
+definitions. Instead, a program is just
+\racket{an association list}\python{a dictionary}
+of basic blocks, as in \LangXGlobal{}. So we have the following grammar rule:
+\[
+\LangXIndCallFlatM{} ::= \XPROGRAM{\itm{info}}{\LC\itm{label}\key{:}\,\Instr^{*}\code{,}\ldots\RC}
+\]
+
+Figure~\ref{fig:Lfun-passes} gives an overview of the passes for
+compiling \LangFun{} to \TargetArchs.
+
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.85]
+\node (Lfun) at (0,2)  {\large \LangFun{}};
+\node (Lfun-2) at (4,2)  {\large \LangFun{}};
+\node (F1-1) at (8,2)  {\large \LangFunRef{}};
+\node (F1-2) at (12,2)  {\large \LangFunRef{}};
+\node (F1-4) at (4,0)  {\large \LangFunRefAlloc{}};
+\node (F1-5) at (0,0)  {\large \LangFunANF{}};
+\node (C3-2) at (0,-2)  {\large \LangCFun{}};
+
+\node (C-reg) at (0,-4)  {\large \LangCFun{}};
+\node (C-home) at (4,-4)  {\large \LangCFun{}};
+\node (x86-2) at (8,-4)  {\large \LangXIndCall{}};
+\node (x86-3) at (11.5,-4) {\large \LangXIndCall{}};
+\node (x86-4) at (11.5,-6.5) {\large \LangXIndCallFlat{}};
+
+\path[->,bend left=15] (Lfun) edge [above] node
+     {\ttfamily\footnotesize shrink} (Lfun-2);
+\path[->,bend left=15] (Lfun-2) edge [above] node
+     {\ttfamily\footnotesize ~~reveal\_functions} (F1-1);
+\path[->,bend left=15] (F1-1) edge [above] node
+     {\ttfamily\footnotesize limit\_functions} (F1-2);
+\path[->,bend left=15] (F1-2) edge [right] node
+     {\ttfamily\footnotesize \ \ expose\_allocation} (F1-4);
+\path[->,bend right=15] (F1-4) edge [above] node
+     {\ttfamily\footnotesize remove\_complex\_operands} (F1-5);
+\path[->,bend right=15] (F1-5) edge [right] node
+     {\ttfamily\footnotesize explicate\_control} (C3-2);
+\path[->,bend right=15] (C3-2) edge [right] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [below] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
+     {\ttfamily\footnotesize select\_instructions} (x86-2);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
+\end{tikzpicture}
+  \end{tcolorbox}
+
+  \caption{Diagram of the passes for \LangFun{}, a language with functions.}
+\label{fig:Lfun-passes}
+\end{figure}
+\fi}
 
 \begin{arch}[subsection]{x86}
 Now that register allocation is complete, we can translate the
@@ -21166,24 +21314,19 @@ The conclusion of every function should do the following:
 
 \end{arch}
 
+{\if\edition\racketEd
 The output of this pass is \LangXIndCallFlat{}, which differs from
 \LangXIndCall{} in that there is no longer an AST node for function
 definitions. Instead, a program is just
 \racket{an association list}\python{a dictionary}
 of basic blocks, as in \LangXGlobal{}. So we have the following grammar rule:
-{\if\edition\racketEd
 \[
 \LangXIndCallFlatM{} ::= \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
 \]
-\fi}
-{\if\edition\pythonEd
-\[
-\LangXIndCallFlatM{} ::= \XPROGRAM{\itm{info}}{\LC\itm{label}\key{:}\,\Instr^{*}\code{,}\ldots\RC}
-\]
-\fi}
 
 Figure~\ref{fig:Lfun-passes} gives an overview of the passes for
 compiling \LangFun{} to \TargetArchs.
+\fi}
 
 \begin{exercise}\normalfont\normalsize
 Expand your compiler to handle \LangFun{} as outlined in this chapter.
@@ -21195,9 +21338,9 @@ previously created test programs.
 \end{exercise}
 
 
+{\if\edition\racketEd
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd    
     \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
 \node (Lfun) at (0,2)  {\large \LangFun{}};
 \node (Lfun-1) at (4,2)  {\large \LangFun{}};
@@ -21245,62 +21388,21 @@ previously created test programs.
      {\ttfamily\footnotesize patch\_instructions} (x86-4);
 \path[->,bend right=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
 \end{tikzpicture}
-\fi}
-{\if\edition\pythonEd\pythonColor
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.85]
-\node (Lfun) at (0,2)  {\large \LangFun{}};
-\node (Lfun-2) at (4,2)  {\large \LangFun{}};
-\node (F1-1) at (8,2)  {\large \LangFunRef{}};
-\node (F1-2) at (12,2)  {\large \LangFunRef{}};
-\node (F1-4) at (4,0)  {\large \LangFunRefAlloc{}};
-\node (F1-5) at (0,0)  {\large \LangFunANF{}};
-\node (C3-2) at (0,-2)  {\large \LangCFun{}};
-
-\node (C-reg) at (0,-4)  {\large \LangCFun{}};
-\node (C-home) at (4,-4)  {\large \LangCFun{}};
-\node (x86-2) at (8,-4)  {\large \LangXIndCall{}};
-\node (x86-3) at (11.5,-4) {\large \LangXIndCall{}};
-\node (x86-4) at (11.5,-6.5) {\large \LangXIndCallFlat{}};
-
-\path[->,bend left=15] (Lfun) edge [above] node
-     {\ttfamily\footnotesize shrink} (Lfun-2);
-\path[->,bend left=15] (Lfun-2) edge [above] node
-     {\ttfamily\footnotesize ~~reveal\_functions} (F1-1);
-\path[->,bend left=15] (F1-1) edge [above] node
-     {\ttfamily\footnotesize limit\_functions} (F1-2);
-\path[->,bend left=15] (F1-2) edge [right] node
-     {\ttfamily\footnotesize \ \ expose\_allocation} (F1-4);
-\path[->,bend right=15] (F1-4) edge [above] node
-     {\ttfamily\footnotesize remove\_complex\_operands} (F1-5);
-\path[->,bend right=15] (F1-5) edge [right] node
-     {\ttfamily\footnotesize explicate\_control} (C3-2);
-\path[->,bend right=15] (C3-2) edge [right] node
-     {\ttfamily\footnotesize lower\_calls} (C-reg);
-\path[->,bend right=15] (C-reg) edge [below] node
-     {\ttfamily\footnotesize allocate\_registers} (C-home);
-\path[->,bend right=15] (C-home) edge [below] node
-     {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [below] node
-     {\ttfamily\footnotesize patch\_instructions} (x86-3);
-\path[->,bend left=15] (x86-3) edge [left] node
-     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
-\end{tikzpicture}
-\fi}
   \end{tcolorbox}
 
   \caption{Diagram of the passes for \LangFun{}, a language with functions.}
 \label{fig:Lfun-passes}
 \end{figure}
+\fi}
 
 
 \section{An Example Translation}
 \label{sec:functions-example}
 
+\begin{arch}[subsection]{x86}
 Figure~\archref{fig:add-fun} shows an example translation of a simple
 function in \LangFun{} to \TargetArchs. The figure includes the results of
 \code{explicate\_control} and \code{select\_instructions}.
-
-\begin{arch}{x86}
 \begin{figure}[hbtp]
 % Python edition: add_fun.py (s3_2), compiled by python-compiler
 % functions_x86.FunctionsX86.
@@ -21517,7 +21619,10 @@ main_conclusion:
 \label{fig:add-fun}
 \end{figure}
 \end{arch}
-\begin{arch}{riscv}
+\begin{arch}[subsection]{riscv}
+Figure~\archref{fig:add-fun} shows an example translation of a simple
+function in \LangFun{} to \TargetArchs. The figure includes the results of
+\code{explicate\_control} and \code{select\_instructions}.
 \begin{figure}[hbtp]
   \begin{tcolorbox}[colback=white]
 % add_fun.py (s3_2), compiled by python-compiler
@@ -23868,7 +23973,7 @@ class InterpLdyn(InterpLlambda):
 \section{Representation of Tagged Values}
 
 The interpreter for \LangDyn{} introduced a new kind of value: the
-tagged value. To compile \LangDyn{} to x86 we must decide how to
+tagged value. To compile \LangDyn{} to \racket{x86}\python{\TargetArchs{}} we must decide how to
 represent tagged values at the bit level. Because almost every
 operation in \LangDyn{} involves manipulating tagged values, the
 representation must be efficient. Recall that all our values are 64
@@ -26531,7 +26636,7 @@ tuples of type \CANYTY{}: \code{any-vector-length},
 \section{Lower Casts }
 \label{sec:lower_casts}
 
-The next step in the journey toward x86 is the \code{lower\_casts}
+The next step in the journey toward \racket{x86}\python{assembly} is the \code{lower\_casts}
 pass that translates the casts in \LangCast{} to the lower-level
 \code{Inject} and \code{Project} operators and new operators for
 proxies, extending the \LangLam{} language to \LangProxy{}.
