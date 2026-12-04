@@ -20250,10 +20250,13 @@ conclusion restores the callee-saved registers, including the frame
 pointer, and moves the stack pointer and the root stack pointer back,
 a target in one of those registers would be overwritten before the
 jump. Because the argument-passing registers hold the arguments, the
-target cannot be in one of them either. Among the remaining
-registers, we choose one that is already reserved as a scratch
-register, because no variable is ever assigned to such a register, so
-moving the target into it cannot overwrite a variable's value.
+target cannot be in one of them either. Any register that the
+conclusion does not write and that is not an argument-passing register
+would work equally well. We simply use one that is already reserved as
+a scratch register. The
+\code{lower\_calls} pass moves the target into it after the arguments,
+right before the jump, so that no variable is live while it holds the
+target. Therefore the target does not interfere with any variable.
 
 Which registers play these roles depends on the architecture, so we
 name them below, together with an example of the output of
@@ -20274,12 +20277,10 @@ The conclusion pops the callee-saved registers that the
 function uses and \code{rbp}, adds to \code{rsp}, and subtracts from
 the root stack pointer \code{r15}. We use \code{rax} as the tail-call
 register because the conclusion does not write it and it is not an
-argument-passing register, so it still holds the target at the jump,
-and because it is already reserved as a scratch register for
-instruction selection, so moving the target into it cannot overwrite a
-variable. Another register with the first two properties, such as
-\code{r10}, would also work, so we prefer \code{rax} only because it
-is already reserved. For example, the tail call
+argument-passing register, so it still holds the target at the jump.
+Another register with these two properties, such as \code{r10}, would
+work equally well. We use \code{rax} simply because it is already
+reserved as a scratch register for instruction selection. For example, the tail call
 \code{tail fun.0(tmp.1, tmp.2)}, from a function that ends with
 \code{return tail\_sum(n - 1, n + r)}, becomes \code{\%rdi = tmp.1},
 \code{\%rsi = tmp.2}, \code{\%rax = fun.0}, and
@@ -20351,15 +20352,14 @@ The conclusion loads the callee-saved registers that the
 function uses, \code{ra}, and \code{fp} from the frame, adds to
 \code{sp}, and subtracts from the root stack pointer \code{s11}. The
 return register \code{a0} cannot be the tail-call register, because it
-is also the first argument-passing register, so the first argument
-would overwrite the target. We use \code{t0} as the tail-call register
+is also the first argument-passing register, which holds the first
+argument at the jump. We use \code{t0} as the tail-call register
 because the conclusion does not write it and it is not an
-argument-passing register, so it still holds the target at the jump,
-and because it is already reserved as a scratch register for
-instruction selection and patching, so moving the target into it
-cannot overwrite a variable. Another register with the first two
-properties, such as \code{t3}, would also work, so we prefer
-\code{t0} only because it is already reserved. For example, the tail
+argument-passing register, so it still holds the target at the jump.
+Another register with these two properties, such as \code{t3}, would
+work equally well. We use \code{t0} simply because it is already
+reserved as a scratch register for instruction selection and
+patching. For example, the tail
 call \code{tail fun.0(tmp.1, tmp.2)}, from a
 function that ends with \code{return tail\_sum(n - 1, n + r)}, becomes
 \code{\%a0 = tmp.1}, \code{\%a1 = tmp.2}, \code{\%t0 = fun.0}, and
