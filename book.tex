@@ -16995,79 +16995,82 @@ block.11:
 \end{arch}
 \newcommand{\RVGrammarXGlobal}{
 \begin{array}{lcl}
-  \Arg &::=& \itm{label} \key{(\%rip)}
+  \Instr &::=& \key{and}~\Reg\key{,}~\Reg\key{,}~\Reg
+          \MID \key{andi}~\Reg\key{,}~\Reg\key{,}~\Int
+          \MID \key{sra}~\Reg\key{,}~\Reg\key{,}~\Reg \\
+     &\MID& \key{srai}~\Reg\key{,}~\Reg\key{,}~\Int
+          \MID \key{ld}~\Reg\key{,}~\itm{label}
+          \MID \key{sd}~\Reg\key{,}~\itm{label}\key{,}~\Reg
 \end{array}
 }%
-\newcommand{\RVASTXGlobalRacket}{
+\newcommand{\RVASTXGlobal}{
 \begin{array}{lcl}
-  \Arg &::=&  \GLOBAL{\itm{label}}
+  \Arg &::=&  \GLOBAL{\itm{label}} \\
+  \Instr &::=& \TERINSTR{\itm{op}}{\Arg}{\Arg}{\Arg}
+  \quad\text{where } \itm{op} \text{ is } \scode{and}, \scode{andi},
+  \scode{sra}, \text{ or } \scode{srai}\\
+  &\MID& \TERINSTR{\scode{sd}}{\Arg}{\GLOBAL{\itm{label}}}{\Arg}
 \end{array}
 }%
-\providecommand{\GrammarXGlobal}{\RVGrammarXGlobal}%
-\providecommand{\ASTXGlobalRacket}{\RVASTXGlobalRacket}%
 
 \begin{arch}[subsection]{riscv}
-The tuple read and write forms translate into \code{mv}
-instructions.  (The $+1$ in the offset serves to move past the tag at the
-beginning of the tuple representation.)
-%
+The tuple read and write forms translate into a load and a store
+whose memory operand adds the offset of the element to the address of
+the tuple.  (The $+1$ in the offset serves to move past the tag at the
+beginning of the tuple representation.) Let $\itm{tup}'$,
+$\itm{lhs}'$, and $\itm{rhs}'$ be the homes of the variables, and let
+$r$ be $\itm{tup}'$ if that is a register.
 \begin{center}
 \begin{minipage}{\textwidth}
-{
-{
 \begin{lstlisting}
    |$\itm{lhs}$| = |$\itm{tup}$|[|$n$|]
    |$\Longrightarrow$|
-   mv  a1, |$\itm{tup}'$|
-   mv |$\itm{lhs'}$|, |$8(n+1)$|(a1)
+   ld |$\itm{lhs}'$|, |$8(n+1)$|(|$r$|)
 
    |$\itm{tup}$|[|$n$|] = |$\itm{rhs}$|
    |$\Longrightarrow$|
-   mv a1, |$\itm{tup}'$|
-   mv |$8(n+1)$|(a1), |$\itm{rhs}'$|
+   sd |$\itm{rhs}'$|, |$8(n+1)$|(|$r$|)
 \end{lstlisting}
-  }
-}
 \end{minipage}
 \end{center}
-
-The $\itm{tup}'$ and $\itm{rhs}'$
-are obtained by translating from \LangCVec{} to RISC-V.
-%
-The move of $\itm{tup}'$ to
-register \code{a1} ensures that the offset expression
-\code{$8(n+1)$(\%a1)}
-contains a register operand.  This requires
-removing \code{a1} from consideration by the register allocator.
-
-Why not use \code{a0} instead of \code{a1}? Suppose that we instead used
-\code{a0}. Then the generated code for tuple assignment would be
-{
+For example, in figure~\ref{riscv-fig:select-instr-output-gc}, the
+statement \code{tmp.6 = v2[0]} becomes \code{ld a0, 8(a0)}, because
+\code{v2} and \code{tmp.6} are both in \code{a0}.
+The base of a memory operand must be a register. If $\itm{tup}'$ is a
+stack location, we first move it into the scratch register \code{t0}
+and use \code{t0} as $r$; register allocation has already happened, so
+no variable is available to hold the address, and the allocator never
+places a variable in \code{t0}. The store then reads two values that
+may need a scratch register, the address and $\itm{rhs}'$. If
+$\itm{rhs}'$ is also on the stack, selection produces
 \begin{lstlisting}
-  mv a0, |$\itm{tup}'$|
-  mv |$8(n+1)$|(a0), |$\itm{rhs}'$|
+   mv t0, -16(fp)
+   sd -24(fp), 8(t0)
 \end{lstlisting}
-  }
-Next, suppose that $\itm{rhs}'$ ends up as a stack location, so
-\code{patch\_instructions} would insert a move through \code{a0}
-as follows:
-{
-\begin{lstlisting}
-   mv a0, |$\itm{tup}'$|
-   mv a0, |$\itm{rhs}'$|
-   mv |$8(n+1)$|(a0), a0
-\end{lstlisting}
-  }
-However, this sequence of instructions does not work because we're
-trying to use \code{a0} for two different values ($\itm{tup}'$ and
-$\itm{rhs}'$) at the same time!
+and \code{patch\_instructions} must load \code{-24(fp)} into a register
+other than \code{t0}, which holds the address. That is why a patched
+instruction uses only scratch registers that it does not mention
+(section~\ref{sec:patch-Lif}): the store becomes
+\code{ld t1, -24(fp)} followed by \code{sd t1, 8(t0)}. In the running
+example, the spilled \code{init.3} is stored with
+\code{ld t0, -8(s11)} and \code{sd t0, 8(a0)}.
 
 The \code{len} operation should
 be translated into a sequence of instructions that read the tag of the
 tuple and extract the 6 bits that represent the tuple length, which
 are the bits starting at index 1 and going up to and including bit 6.
-The RISC-V instructions \code{and} (for bitwise-and) and \code{srl}
-(shift right) can accomplish this.
+The RISC-V instructions \code{and} (for bitwise-and) and \code{sra}
+(shift right) can accomplish this:
+\begin{lstlisting}
+   |$\itm{lhs}$| = len(|$\itm{tup}$|)
+   |$\Longrightarrow$|
+   ld t0, 0(|$r$|)
+   and t0, t0, 126
+   sra |$\itm{lhs}'$|, t0, 1
+\end{lstlisting}
+The mask $126$ is $1111110$ in binary, which keeps bits 1 to 6, and
+\code{patch\_instructions} turns the instructions with immediates into
+\code{andi} and \code{srai}.
 
 We compile the \code{allocate} form to operations on the
 \code{free\_ptr}, as shown next.  This approach is called
@@ -17075,14 +17078,14 @@ We compile the \code{allocate} form to operations on the
 function call by simply incrementing the allocation pointer. It is much
 more efficient than calling a function for each allocation. The
 address in the \code{free\_ptr} is the next free address in the
-FromSpace, so we copy it into \code{a1} and then move it forward by
+FromSpace, so we copy it into a register $p$ and then move it forward by
 enough space for the tuple being allocated, which is $8(\itm{len}+1)$
 bytes because each element is 8 bytes (64 bits) and we use 8 bytes for
 the tag.  We then initialize the \itm{tag} and finally copy the
-address in \code{a1} to the left-hand side. Refer to
-figure~\ref{fig:tuple-rep} to see how the tag is organized.
-%
-
+address in $p$ to the left-hand side. The register $p$ is
+$\itm{lhs}'$ if that is a register (and then the last move is
+omitted), and otherwise \code{t0}.
+Refer to figure~\ref{fig:tuple-rep} to see how the tag is organized.
 %
 We recommend using the bitwise-or operator \code{|} and the
   shift-left operator \code{<<} to compute the tag during
@@ -17090,70 +17093,54 @@ We recommend using the bitwise-or operator \code{|} and the
 %
 The type annotation in the \code{allocate} form is used to determine
 the pointer mask region of the tag.
-
-{
-  The instruction \code{la} (load address) is a pseudo instruction
-  that loads the address of a global variable in a register. A
-  standard load instruction obtains the value of the global variable
-  from that address. 
 \begin{lstlisting}
-   |$\itm{lhs}$| = allocate(|$\itm{len}$|, TupleType([|$\itm{type}, \ldots$])|);
+   |$\itm{lhs}$| = allocate(|$\itm{len}$|, TupleType([|$\itm{type}, \ldots$])|)
    |$\Longrightarrow$|
-   la a2, free_ptr        # a2 = address of free_ptr
-   ld a1, 0(a2)           # a1 = value of free_ptr
-   addi a0, a1, |$8(\itm{len}+1)$|
-   sd 0(a2), a0           # save updated free_ptr
-   li a2, |$\itm{tag}$|
-   sd 0(a1), a2           # set tag at offset 0
-   mv |$\itm{lhs}'$|, a1            # return pointer to tuple
+   mv |$p$|, free_ptr
+   add t1, |$p$|, |$8(\itm{len}+1)$|
+   sd t1, free_ptr, t2
+   mv t1, |$\itm{tag}$|
+   sd t1, 0(|$p$|)
+   mv |$\itm{lhs}'$|, |$p$|
 \end{lstlisting}
-  }
-%
+The global variable \code{free\_ptr} is an operand
+$\GLOBAL{\QUOTE{\code{free\_ptr}}}$ of the abstract syntax, written
+with just its name in the concrete syntax. \code{patch\_instructions}
+turns \code{mv }$p$\code{, free\_ptr} into \code{ld }$p$\code{, free\_ptr}.
+This \code{ld} with a label is a pseudo-instruction: the assembler
+expands it into two instructions, because the address of a global
+variable does not fit in the 12-bit offset of a single load. The first
+computes the upper part of the address into the destination register
+$p$, and the second loads from it. A store to a global variable needs
+the same expansion, but it cannot compute the address in the register
+whose value it stores, so the pseudo-instruction
+\code{sd t1, free\_ptr, t2} names a third register, \code{t2}, for the
+address. This is why three registers, \code{t0}, \code{t1}, and
+\code{t2}, are reserved as scratch registers.
+
 The \code{collect} form is compiled to a call to the \code{collect}
 function in the runtime. The arguments to \code{collect} are (1) the
 top of the root stack, and (2) the number of bytes that need to be
 allocated.  We use another dedicated register, \code{s11}, to store
 the pointer to the top of the root stack. Therefore \code{s11} is not
-available for use by the register allocator.
-%
-{    
-{
+available for use by the register allocator. Because \code{s11} is a
+callee-saved register, the functions of the runtime, such as
+\code{print\_int}, preserve it.
 \begin{lstlisting}
    collect(|$\itm{bytes}$|)
    |$\Longrightarrow$|
    mv a0, s11
-   mv a1, $|\itm{bytes}|
+   mv a1, |$\itm{bytes}$|
    call collect
 \end{lstlisting}
-  }
-}
 
-{    
-The \code{is} comparison is compiled similarly to the other comparison
-operators. Because the value of a
-tuple is its address, we can translate \code{is} into a simple check
-for equality. \\
-\begin{tabular}{lll}
-\begin{minipage}{0.4\textwidth}
-$\CASSIGN{\Var}{ \LP\CIS{\Atm_1}{\Atm_2} \RP }$ 
-\end{minipage}
-&
-$\Rightarrow$
-&
-\begin{minipage}{0.4\textwidth}
-{
-\begin{lstlisting}
-sub a0, |$\Arg_2$|, |$\Arg_1$|
-sltu |$\Var$|, a0, $1
-\end{lstlisting}
-  }
-\end{minipage}
-\end{tabular}
-}
+The \code{is} comparison is compiled like \code{==}
+(section~\ref{sec:select-Lif}). Because the value of a
+tuple is its address, \code{is} is a simple check
+for equality.
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
-{    
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
@@ -17161,11 +17148,10 @@ sltu |$\Var$|, a0, $1
   \RVGrammarXGlobal \\
 \begin{array}{lcl}
 \LangXGlobalM{} &::= &  \key{.globl main} \\
-      &    &  \key{main:} \; \Instr^{*} 
+      &    & (\key{.align 2} \; \itm{label}\key{:} \; \Instr^{*})^{*}
 \end{array}
 \end{array}
 \]
-}
   \end{tcolorbox}
 \caption{The concrete syntax of \LangXGlobal{}  (extends \LangXIf{} shown in figure~\ref{riscv-fig:x86-1-concrete}).}
 \label{riscv-fig:x86-2-concrete}
@@ -17174,18 +17160,16 @@ sltu |$\Var$|, a0, $1
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
     \small
-{
 \[
 \begin{array}{l}
   \gray{\RVASTXIntPython} \\ \hline
   \gray{\RVASTXIfPython} \\ \hline
-  \RVASTXGlobalRacket \\
+  \RVASTXGlobal \\
 \begin{array}{lcl}
 \LangXGlobalM{} &::= & \XPROGRAM{\itm{info}}{\LC\itm{label} \,\key{:}\, \Block \key{,} \ldots \RC }
 \end{array}
 \end{array}
 \]
-}
 \end{tcolorbox}
 
 \caption{The abstract syntax of \LangXGlobal{} (extends \LangXIf{} shown in figure~\ref{riscv-fig:x86-1}).}
@@ -17195,8 +17179,8 @@ sltu |$\Var$|, a0, $1
 The definitions of the concrete and abstract syntax of the
 \LangXGlobal{} language are shown in figures~\ref{riscv-fig:x86-2-concrete}
 and \ref{riscv-fig:x86-2}.  It differs from \LangXIf{} with the addition
-of global variables and the instructions needed to compile
-tuple length: \code{andq} and \code{sarq}.
+of global variables, loads and stores of them, and the instructions
+needed to compile tuple length: \code{and} and \code{sra}.
 %
 Figure~\ref{riscv-fig:select-instr-output-gc} shows the output of the
 \code{select\_instructions} pass on the running example.
@@ -17204,30 +17188,13 @@ Figure~\ref{riscv-fig:select-instr-output-gc} shows the output of the
 \begin{figure}[tbp]
 \centering
 \begin{tcolorbox}[colback=white]
-{
-% tests/tuple/get_get.py
+% tests/tuple/get_get.py, compiled by python-compiler
+% tuples_riscv.TuplesRiscV: the output of explicate_control and of
+% select_instructions, without the .align 2 directives and the blank
+% line that the printer puts after collect(16).
 \begin{tabular}{lll}
 \begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    init.1 = 42
-    tmp.4 = (free_ptr + 16)
-    if tmp.4 < fromspace_end:
-      goto block.10
-    else:
-      goto block.11
-
-block.10:
-    alloc.0 = allocate(1,tuple[int])
-    alloc.0:tuple[int][0] = init.1
-    v1 = alloc.0
-    init.3 = v1
-    tmp.5 = (free_ptr + 16)
-    if tmp.5 < fromspace_end:
-      goto block.8
-    else:
-      goto block.9
-
 block.8:
     alloc.2 = allocate(1,tuple[tuple[int]])
     alloc.2:tuple[tuple[int]][0] = init.3
@@ -17241,201 +17208,89 @@ block.9:
     collect(16)
     goto block.8
 
+block.10:
+    alloc.0 = allocate(1,tuple[int])
+    alloc.0:tuple[int][0] = init.1
+    v1 = alloc.0
+    init.3 = v1
+    tmp.5 = (free_ptr + 16)
+    if tmp.5 < fromspace_end:
+      goto block.8
+    else:
+      goto block.9
+
 block.11:
     collect(16)
     goto block.10
+
+start:
+    init.1 = 42
+    tmp.4 = (free_ptr + 16)
+    if tmp.4 < fromspace_end:
+      goto block.10
+    else:
+      goto block.11
 \end{lstlisting}
-%% start:
-%%     init.514 = 42
-%%     tmp.517 = free_ptr
-%%     tmp.518 = (tmp.517 + 16)
-%%     tmp.519 = fromspace_end
-%%     if tmp.518 < tmp.519:
-%%       goto block.529
-%%     else:
-%%       goto block.530
-
-%% block.529:
-%%     goto block.528
-
-%% block.530:
-%%     collect(16)
-%%     goto block.528
-
-%% block.528:
-%%     alloc.513 = allocate(1,tuple[int])
-%%     alloc.513:tuple[int][0] = init.514
-%%     v1 = alloc.513
-%%     init.516 = v1
-%%     tmp.520 = free_ptr
-%%     tmp.521 = (tmp.520 + 16)
-%%     tmp.522 = fromspace_end
-%%     if tmp.521 < tmp.522:
-%%       goto block.526
-%%     else:
-%%       goto block.527
-    
-%% block.526:
-%%     goto block.525
-
-%% block.527:
-%%     collect(16)
-%%     goto block.525
-    
-%% block.525:
-%%     alloc.515 = allocate(1,tuple[tuple[int]])
-%%     alloc.515:tuple[tuple[int]][0] = init.516
-%%     v2 = alloc.515
-%%     tmp.523 = v2[0]
-%%     tmp.524 = tmp.523[0]
-%%     print(tmp.524)
-%%     return 0
 \end{minipage}
   &$\Rightarrow$&
-{
 \begin{minipage}{0.4\textwidth}
   \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    mv init.514, $42
-    la %a1, free_ptr
-    ld tmp.517, 0(%a1)
-    add tmp.518, tmp.517, $16
-    la %a1, fromspace_end
-    ld tmp.519, 0(%a1)
-    blt tmp.518, tmp.519, block.529
-    j block.530
-    
-block.529:
-    j block.528
-
-block.530:
-    mv %a0, %s11
-    mv %a1, $16
-    call collect
-    j block.528
-
-block.528:
-    la %a2, free_ptr
-    ld %a1, 0(%a2)
-    addi %a0, %a1, $16
-    sd 0(%a2), %a0
-    li %a2, $3
-    sd 0(%a1), %a0
-    mv alloc.513, %a1
-    mv %a1, alloc.513
-    sd 8(%a1), alloc.514
-    mv v1, alloc.513
-    mv init.516, v1
-    la %a1, free_ptr
-    ld tmp.520, 0(%a1)
-    addi tmp.521, tmp.520, $16
-    la %a1, fromspace_end
-    ld tmp.522, 0(%a1)
-    blt tmp.521, tmp.522, block.526
-    j block.527
-
-block.526:
-    j block.525
-
-block.527:
-    mv %a0, %s11
-    mv %a1, $16
-    call collect
-    j block.525
-
-block.525:
-    la %a2, free_ptr
-    ld %a1, 0(%a2)
-    addi %a0, %a1, $16
-    sd 0(%a2), %a0
-    li %a2, $131
-    sd 0(%a1), %a2
-    mv alloc.515, %a1
-    mv %a1, alloc.515
-    sd 8(%a1), init.516
-    mv v2, alloc.515
-    mv %a0, v2
-    ld tmp.523, 8(%a0)
-    mv %a0, tmp.523
-    ld tmp.524, 8(%a0)
-    mv %a0, tmp.524
+block.8:
+    mv a0, free_ptr
+    add t1, a0, 16
+    sd t1, free_ptr, t2
+    mv t1, 131
+    sd t1, 0(a0)
+    sd -8(s11), 8(a0)
+    mv a0, a0
+    ld a0, 8(a0)
+    ld a0, 8(a0)
+    mv a0, a0
+    mv a0, a0
     call print_int
-    mv %a0, $0
+    mv a0, 0
     j conclusion
+
+block.9:
+    mv a0, s11
+    mv a1, 16
+    call collect
+    j block.8
+
+block.10:
+    mv a0, free_ptr
+    add t1, a0, 16
+    sd t1, free_ptr, t2
+    mv t1, 3
+    sd t1, 0(a0)
+    sd s1, 8(a0)
+    mv a0, a0
+    mv -8(s11), a0
+    add a0, free_ptr, 16
+    blt a0, fromspace_end, block.8
+    j block.9
+
+block.11:
+    mv a0, s11
+    mv a1, 16
+    call collect
+    j block.10
+
+start:
+    mv s1, 42
+    add a0, free_ptr, 16
+    blt a0, fromspace_end, block.10
+    j block.11
 \end{lstlisting}
-
-%% start:
-%%     movq $42, init.514
-%%     movq free_ptr(%rip), tmp.517
-%%     movq tmp.517, tmp.518
-%%     addq $16, tmp.518
-%%     movq fromspace_end(%rip), tmp.519
-%%     cmpq tmp.519, tmp.518
-%%     jl block.529
-%%     jmp block.530
-
-%% block.529:
-%%     jmp block.528
-
-%% block.530:
-%%     movq %r15, %rdi
-%%     movq $16, %rsi
-%%     callq collect
-%%     jmp block.528
-
-%% block.528:
-%%     movq free_ptr(%rip), %r11
-%%     addq $16, free_ptr(%rip)
-%%     movq $3, 0(%r11)
-%%     movq %r11, alloc.513
-%%     movq alloc.513, %r11
-%%     movq init.514, 8(%r11)
-%%     movq alloc.513, v1
-%%     movq v1, init.516
-%%     movq free_ptr(%rip), tmp.520
-%%     movq tmp.520, tmp.521
-%%     addq $16, tmp.521
-%%     movq fromspace_end(%rip), tmp.522
-%%     cmpq tmp.522, tmp.521
-%%     jl block.526
-%%     jmp block.527
-
-%% block.526:
-%%     jmp block.525
-
-%% block.527:
-%%     movq %r15, %rdi
-%%     movq $16, %rsi
-%%     callq collect
-%%     jmp block.525
-
-%% block.525:
-%%     movq free_ptr(%rip), %r11
-%%     addq $16, free_ptr(%rip)
-%%     movq $131, 0(%r11)
-%%     movq %r11, alloc.515
-%%     movq alloc.515, %r11
-%%     movq init.516, 8(%r11)
-%%     movq alloc.515, v2
-%%     movq v2, %r11
-%%     movq 8(%r11), %r11
-%%     movq %r11, tmp.523
-%%     movq tmp.523, %r11
-%%     movq 8(%r11), %r11
-%%     movq %r11, tmp.524
-%%     movq tmp.524, %rdi
-%%     callq print_int
-%%     movq $0, %rax
-%%     jmp conclusion
-  
 \end{minipage}
-}
 \end{tabular}
-}
 \end{tcolorbox}
 
 \caption{Output of \code{explicate\_control} (\emph{left}) and
-  \code{select\_instructions} (\emph{right}) on the running example.}
+  \code{select\_instructions} (\emph{right}) on the running example.
+  Register allocation placed \code{init.1} in \code{s1}, the spilled
+  tuple \code{init.3} on the root stack at \code{-8(s11)}, and the
+  other variables in \code{a0}.}
 \label{riscv-fig:select-instr-output-gc}
 \end{figure}
 
@@ -17857,53 +17712,59 @@ mistakenly determine that some uninitialized variable is a pointer that
 needs to be followed. Thus, we zero out all locations on the root
 stack in the prelude of \code{main}. In
 figure~\ref{riscv-fig:print-x86-output-gc}, the instruction
-%
-{
-\lstinline{mv 0(s11), $0}
-}
-%
+\lstinline{sd zero, 0(s11)}, which stores the value of the register
+\code{zero},
 is sufficient to accomplish this task because there is only one spill.
 In general, we have to clear as many words as there are spills of
 tuple-typed variables. The garbage collector tests each root to see
-if it is null prior to dereferencing it. 
+if it is null prior to dereferencing it.
+
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{a0} and the size
+of the heap in \code{a1}. Our compiler uses a heap of only 16 bytes in
+this chapter, so that even small test programs call the garbage
+collector. Then \code{ld s11, rootstack\_begin} loads the address of
+the root stack, which \code{initialize} stored in the global variable
+\code{rootstack\_begin}. The prelude also saves \code{s1}, which the
+register allocator assigned to \code{init.1}, at \code{-8(fp)}.
 
 \begin{figure}[htbp]
   \begin{tcolorbox}[colback=white]
-{    
-{
+% tests/tuple/get_get.py, compiled by python-compiler tuples_riscv.TuplesRiscV
 \begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-    .globl main
+  .globl main
+  .align 2
 main:
     addi sp, sp, -32
     sd ra, 24(sp)
     sd fp, 16(sp)
-    sd s2, 8(sp)
-    li a1, 65536
-    li a0, 16
+    addi fp, sp, 16
+    sd s1, -8(fp)
+    li a0, 65536
+    li a1, 16
     call initialize
-    la s11, rootstack_begin
-    ld s11, 0(s11)
+    ld s11, rootstack_begin
     sd zero, 0(s11)
     addi s11, s11, 8
     j start
 
+  .align 2
 conclusion:
-    addi s11, s1, -8
-    ld s2, 8(sp)
-    ld fp, 16(sp)
+    addi s11, s11, -8
+    ld s1, -8(fp)
     ld ra, 24(sp)
+    ld fp, 16(sp)
     addi sp, sp, 32
     ret
 \end{lstlisting}
 \end{minipage}
-}
-}
   \end{tcolorbox}
 
   \caption{The prelude and conclusion for the running example.}
 \label{riscv-fig:print-x86-output-gc}
 \end{figure}
+
 \end{arch}
 
 
