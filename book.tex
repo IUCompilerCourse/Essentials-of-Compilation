@@ -11353,7 +11353,9 @@ expressing subtraction in terms of addition and negation
 \CBINOP{\key{-}}{e_1}{e_2} \quad \Rightarrow \quad
   \CBINOP{\key{+}}{e_1}{ \CUNIOP{\key{-}}{e_2} }
 \]
-produces code with two \TargetArchs{} instructions (\archalt{\code{negq}}{\code{neg}} and \archalt{\code{addq}}{\code{add}})
+produces code with two \TargetArchs{} instructions
+(\archalt{\code{negq} and \code{addq}}{a \code{sub} from \code{zero}
+  and an \code{add}})
 instead of just one (\archalt{\code{subq}}{\code{sub}}). Thus, we do not recommend
 translating subtraction into addition and negation.
 
@@ -14372,47 +14374,47 @@ our approximations have converged, so $m_3$ is the solution.
 \end{arch}
 \begin{arch}[paragraph]{riscv}
 Let us return to the example of computing the sum of the first five
-positive integers. Here is the program after instruction
-selection\index{subject}{instruction selection} but before register
-allocation.
+positive integers. Here is the program after \code{lower\_calls},
+which is the program that the register allocator analyzes
+(section~\ref{sec:reg-alloc-pass-order}).
 \begin{center}
-{
-{
+% sum5.py: the output of lower_calls of python-compiler
+% loop_riscv.WhileLoopsRiscV
 \begin{minipage}{0.45\textwidth}
 \begin{lstlisting}
-main_start:
-    move sum, $0
-    move i, $5
-    jmp block5
-block5:
-    blt $0, i, block7
-    j block8
+block.1:
+    sum = (sum + i)
+    i = (i - 1)
+    goto loop.0
+
+block.2:
+    %a0 = sum
+    print(%a0)
+    return 0
 \end{lstlisting}
 \end{minipage}
 \begin{minipage}{0.45\textwidth}
 \begin{lstlisting}
-block7:
-    add i, i, sum
-    sub i, i, $1
-    j block5
-block8:
-    move a0, sum
-    call print_int
-    move a0, $0
-    jmp main_conclusion
+loop.0:
+    if i > 0:
+      goto block.1
+    else:
+      goto block.2
+
+start:
+    sum = 0
+    i = 5
+    goto loop.0
 \end{lstlisting}
 \end{minipage}
-}
-}
 \end{center}
 Recall that liveness analysis works backward, starting at the end
-of each function. For this example we could start with \code{block8}
-because we know what is live at the beginning of the conclusion:
-only \code{a0} and \code{sp}. So the live-before set
-for \code{block8} is \code{\{\code{sp},sum\}}.
+of each function. For this example we could start with \code{block.2}
+because it does not jump to another block: nothing is live after its
+\code{return}, so its live-before set is \code{\{sum\}}.
 %
-Next we might try to analyze \code{block5} or \code{block7}, but
-\code{block5} jumps to \code{block7} and vice versa, so it seems that
+Next we might try to analyze \code{loop.0} or \code{block.1}, but
+\code{loop.0} jumps to \code{block.1} and vice versa, so it seems that
 we are stuck.
 
 The way out of this impasse is to realize that we can compute an
@@ -14438,54 +14440,43 @@ $m_0$ be the following mapping from label names to sets of locations
 (variables and registers):
 \begin{center}
 \begin{lstlisting}
-main_start: {}, block5: {}, block7: {}, block8: {}
+start: {}, loop.0: {}, block.1: {}, block.2: {}
 \end{lstlisting}
 \end{center}
 Using the above live-before approximations, we determine the
 live-after for each block and then apply liveness analysis to each
 block.  This produces our next approximation $m_1$ of the live-before
 sets.
-{
 \begin{center}
   \begin{lstlisting}
-main_start: {}, block5: {i}, block7: {i, sum}, block8: {sp, sum}
+start: {}, loop.0: {i}, block.1: {i, sum}, block.2: {sum}
 \end{lstlisting}
 \end{center}
-}
 
-For the second round, the live-after for \code{main\_start} is the
-current live-before for \code{block5}, which is \code{\{i\}}.  Therefore
-the liveness analysis for \code{main\_start} computes the empty set. The
-live-after for \code{block5} is the union of the live-before sets for
-\code{block7} and \code{block8}, which is \code{\{i, \code{sp}, sum\}}.
-So the liveness analysis for \code{block5} computes \code{\{i, sp,
-  sum\}}.  The live-after for \code{block7} is the live-before for
-\code{block5} (from the previous iteration), which is \code{\{i\}}.
-So the liveness analysis for \code{block7} remains \code{\{i, sum\}}.
+For the second round, the live-after for \code{start} is the
+current live-before for \code{loop.0}, which is \code{\{i\}}.  Therefore
+the liveness analysis for \code{start} computes the empty set. The
+live-after for \code{loop.0} is the union of the live-before sets for
+\code{block.1} and \code{block.2}, which is \code{\{i, sum\}}.
+So the liveness analysis for \code{loop.0} computes \code{\{i, sum\}}.
+The live-after for \code{block.1} is the live-before for
+\code{loop.0} (from the previous iteration), which is \code{\{i\}}.
+So the liveness analysis for \code{block.1} remains \code{\{i, sum\}}.
 Together these yield the following approximation $m_2$ of
 the live-before sets:
-{
 \begin{center}
   \begin{lstlisting}
-main_start: {}, block5: {i, sp, sum}, block7: {i, sum}, block8: {sp, sum}
+start: {}, loop.0: {i, sum}, block.1: {i, sum}, block.2: {sum}
 \end{lstlisting}
 \end{center}
-}
-In the preceding iteration, only \code{block5} changed, so we can
-limit our attention to \code{main\_start} and \code{block7}, the two
-blocks that jump to \code{block5}.  As a result, the live-before sets
-for \code{main\_start} and \code{block7} are updated to include
-\code{sp}, yielding the following approximation $m_3$:
-{
-\begin{center}
-  \begin{lstlisting}
-main_start: {sp}, block5: {i,sp,sum}, block7: {i,sp,sum}, block8: {sp,sum}
-\end{lstlisting}
-\end{center}
-}
-Because \code{block7} changed, we analyze \code{block5} once more, but
-its live-before set remains \code{\{i,\code{sp},sum\}}.  At this point
-our approximations have converged, so $m_3$ is the solution.
+In the preceding iteration, only \code{loop.0} changed, so we can
+limit our attention to \code{start} and \code{block.1}, the two
+blocks that jump to \code{loop.0}. Analyzing them again with the
+live-after set \code{\{i, sum\}} does not change their live-before
+sets: \code{start} assigns both variables, and \code{block.1} reads
+both. At this point our approximations have converged, so $m_2$ is the
+solution.
+
 \end{arch}
 
 This iteration process is guaranteed to converge to a solution by the
@@ -15880,7 +15871,7 @@ two of the tuples in the example given in figure~\ref{fig:copying-collector}.
 Note that we have drawn the bits in a big-endian way, from right to left,
 with bit location 0 (the least significant bit) on the far right,
 which corresponds to the direction of the \TargetArchs{} shifting instructions
-\archalt{\key{salq}}{\key{sll}} (shift left) and \archalt{\key{sarq}}{\key{srl}} (shift right). Part of each tag
+\archalt{\key{salq}}{\key{sll}} (shift left) and \archalt{\key{sarq}}{\key{sra}} (shift right). Part of each tag
 is dedicated to specifying which elements of the tuple are pointers,
 the part labeled \emph{pointer mask}. Within the pointer mask, a 1 bit
 indicates that there is a pointer, and a 0 bit indicates some other kind of
