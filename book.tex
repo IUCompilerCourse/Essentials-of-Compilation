@@ -27217,7 +27217,42 @@ identify values of different types, and it is used in the \code{reveal\_casts}
 pass in the translation of \code{Project}. The \PTUPLETYNAME{} and
 \PARRAYTYNAME{} types can be mapped to $010$ in binary ($2$ in
 decimal), just like the tuple and array types.
-\fi}  
+
+Because tuples and arrays share the tag $2$, the tag alone does not
+tell \code{any\_store} whether its target may be assigned to. Consider
+the following program.
+\begin{lstlisting}
+x : Any = 1
+t : Any = (x, x)
+t[0] = 42
+print(t[0])
+\end{lstlisting}
+The value of \code{t} has the tag $2$, but it is a tuple, and Python's
+tuples are immutable, so the assignment \code{t[0] = 42} must halt the
+program. If \code{t} were instead the array \code{[x, x]}, the
+assignment would succeed and the program would print \code{42}. So the
+translation of \code{any\_store} adds one check to those of
+\code{any\_load} (section~\ref{sec:reveal-casts-Lany}). The new
+operation \code{any\_is\_array} returns bit $62$ of the tag at the
+front of the tuple or array (section~\ref{sec:array-rep}), which is
+$1$ for an array and for an array proxy.
+\begin{lstlisting}
+Call(Name('any_store'), [|$e_1$|,|$e_2$|,|$e_3$|])
+|$\Rightarrow$|
+Begin([Assign([|$t$|], |$e'_1$|), Assign([|$i$|], |$e'_2$|),
+       If(IfExp(Compare(TagOf(|$t$|), [Eq()], [Constant(2)]),
+                Call(Name('any_is_array'), [|$t$|]),
+                Constant(False)),
+          [If(Compare(|$i$|, [Lt()], [Call(Name('any_len'), [|$t$|])]),
+              [Expr(Call(Name('any_store_unsafe'), [|$t$|, |$i$|, |$e'_3$|]))],
+              [Expr(Call(Name('exit'), []))])],
+          [Expr(Call(Name('exit'), []))])],
+      Constant(0))
+\end{lstlisting}
+The \code{IfExp} checks the tag before \code{any\_is\_array} reads the
+front of the tuple or array, because a value with another tag, such
+as an integer, has no front to read.
+\fi}
 %
 Otherwise, the only other changes are adding cases that copy the new AST nodes.
 
@@ -27454,6 +27489,20 @@ sarq $63, %rax
 andq $1, %rax
 movq %rax, |$\itm{lhs'}$|
 \end{lstlisting}
+The \code{any\_is\_array} operation of section~\ref{sec:reveal-casts-gradual}
+is similar, except that its argument has type \CANYTY{}, so it first
+removes the tag in \code{r11}, and it isolates bit $62$ instead of
+bit $63$.
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], Call(Name('any_is_array'), [|$e_1$|]))
+|$\Rightarrow$|
+movq $|$-8$|, %r11
+andq |$e_1'$|, %r11
+movq 0(%r11), %rax
+sarq $62, %rax
+andq $1, %rax
+movq %rax, |$\itm{lhs'}$|
+\end{lstlisting}
 For a call of a runtime function, \code{lower\_calls} has put the
 arguments in \code{rdi}, \code{rsi}, and so on, and the call on the
 right-hand side of an assignment to \code{\%rax}, as in the following
@@ -27549,6 +27598,18 @@ Assign([|$\itm{lhs}$|], Call(Name('is_tuple_proxy'), [|$e_1$|]))
 |$\Rightarrow$|
 ld t0, 0(|$r$|)
 sra t0, t0, 63
+and |$\itm{lhs}'$|, t0, 1
+\end{lstlisting}
+The \code{any\_is\_array} operation of section~\ref{sec:reveal-casts-gradual}
+is similar, except that its argument has type \CANYTY{}, so it first
+removes the tag in \code{t0}, and it isolates bit $62$ instead of
+bit $63$.
+\begin{lstlisting}
+Assign([|$\itm{lhs}$|], Call(Name('any_is_array'), [|$e_1$|]))
+|$\Rightarrow$|
+and t0, |$e_1'$|, -8
+ld t0, 0(t0)
+sra t0, t0, 62
 and |$\itm{lhs}'$|, t0, 1
 \end{lstlisting}
 For a call of a runtime function, \code{lower\_calls} has put the
