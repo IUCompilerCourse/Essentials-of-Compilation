@@ -19837,14 +19837,30 @@ where $\itm{mainDef}$ is
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
+The \code{shrink} pass also renames each function \code{f} to
+\code{fun.f}, in its definition and in every reference to it, because
+the name of a function becomes its label in the assembly code. For
+example, if a program defines a function \code{add} and calls
+\code{add(40, 2)}, then after \code{shrink} the function is named
+\code{fun.add} and the call is \code{fun.add(40, 2)}. Without the
+renaming, a program that defines its own function named
+\code{print\_int} or \code{main} would give two different pieces of
+code the same label. Because no Python identifier contains a dot, the
+label \code{fun.f} differs from the label of every runtime function
+and from \code{main}, which contain no dot, from the label of every
+block such as \code{block.3}, which does not begin with \code{fun.},
+and from the start and conclusion blocks of a function such as
+\code{fun.g.start}, which contain two dots.
 \begin{lstlisting}
 Module(|$\Def\ldots\Stmt\ldots$|)
-|$\Rightarrow$| Module(|$\Def\ldots\itm{mainDef}$|)
+|$\Rightarrow$| Module(|$\Def'\ldots\itm{mainDef}$|)
 \end{lstlisting}
 where $\itm{mainDef}$ is
 \begin{lstlisting}
-FunctionDef('main', [], [|$\Stmt\ldots$|Return(Constant(0))], None, IntType(), None)
+FunctionDef('main', [], [|$\Stmt'\ldots$|Return(Constant(0))], None, IntType(), None)
 \end{lstlisting}
+and each $\Def'$ and $\Stmt'$ is the corresponding $\Def$ or $\Stmt$
+with the functions renamed.
 \fi}
 
 \section{Reveal Functions and the \LangFunRef{} Language}
@@ -20345,32 +20361,32 @@ reserved as a scratch register for instruction selection. For example, the tail 
 \begin{tcolorbox}[colback=white]
 \centering
 \begin{tabular}{@{}l@{\;}c@{\;}l@{}}
-\begin{minipage}{0.45\textwidth}
+\begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add(x : int, y : int) -> int:
-add_start:
+def fun.add(x : int, y : int) -> int:
+fun.add.start:
     return (x + y)
 
 def main() -> int:
-main_start:
-    fun.0 = {add}
+main.start:
+    fun.0 = {fun.add}
     tmp.1 = fun.0(40, 2)
     print(tmp.1)
     return 0
 \end{lstlisting}
 \end{minipage}
 &$\Rightarrow$&
-\begin{minipage}{0.45\textwidth}
+\begin{minipage}{0.4\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add() -> int:
-add_start:
+def fun.add() -> int:
+fun.add.start:
     x = %rdi
     y = %rsi
     return (x + y)
 
 def main() -> int:
-main_start:
-    fun.0 = {add}
+main.start:
+    fun.0 = {fun.add}
     %rdi = 40
     %rsi = 2
     %rax = fun.0(%rdi, %rsi)
@@ -20425,32 +20441,32 @@ function that ends with \code{return tail\_sum(n - 1, n + r)}, becomes
 \begin{tcolorbox}[colback=white]
 \centering
 \begin{tabular}{@{}l@{\;}c@{\;}l@{}}
-\begin{minipage}{0.45\textwidth}
+\begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add(x : int, y : int) -> int:
-add_start:
+def fun.add(x : int, y : int) -> int:
+fun.add.start:
     return (x + y)
 
 def main() -> int:
-main_start:
-    fun.0 = {add}
+main.start:
+    fun.0 = {fun.add}
     tmp.1 = fun.0(40, 2)
     print(tmp.1)
     return 0
 \end{lstlisting}
 \end{minipage}
 &$\Rightarrow$&
-\begin{minipage}{0.45\textwidth}
+\begin{minipage}{0.4\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add() -> int:
-add_start:
+def fun.add() -> int:
+fun.add.start:
     x = %a0
     y = %a1
     return (x + y)
 
 def main() -> int:
-main_start:
-    fun.0 = {add}
+main.start:
+    fun.0 = {fun.add}
     %a0 = 40
     %a1 = 2
     %a0 = fun.0(%a0, %a1)
@@ -20829,9 +20845,9 @@ leaq |$f$|(%rip), |$\itm{lhs}'$|
 \end{minipage}
   \end{tabular}
 \end{center}
-For example, in figure~\ref{fig:add-fun}, \code{fun.0 = \{add\}}
+For example, in figure~\ref{fig:add-fun}, \code{fun.0 = \{fun.add\}}
 (the printed form of a \code{FunRef}) becomes
-\code{leaq add(\%rip), \%rcx}. The destination of \code{leaq} must be
+\code{leaq fun.add(\%rip), \%rcx}. The destination of \code{leaq} must be
 a register, so if $\itm{lhs}'$ is a stack location,
 \code{patch\_instructions} computes the address in \code{rax} and moves
 it from there.
@@ -20853,9 +20869,10 @@ the conclusion of the program with \code{conclusion}, so that
 $\RETURN{\Atm}$ can be compiled to an assignment to \code{rax} followed
 by a jump to \code{conclusion}. With the addition of function
 definitions, there is a start block and conclusion for each function,
-but their labels need to be unique. We prepend the function's name to
-\code{start} and \code{conclusion}, as in \code{add\_start} and
-\code{add\_conclusion}.
+but their labels need to be unique. We append \code{.start} and
+\code{.conclusion} to the function's name, as in \code{fun.add.start}
+and \code{fun.add.conclusion} for the function \code{fun.add}, and
+\code{main.start} and \code{main.conclusion} for \code{main}.
 
 Next, consider the compilation of function calls. In the mirror image
 of the handling of parameters, \code{lower\_calls} has already moved
@@ -20976,9 +20993,10 @@ $\RETURN{\Atm}$ can be compiled to an assignment to
 \code{a0} followed
 by a jump to \code{conclusion}. With the addition of function
 definitions, there is a start block and conclusion for each function,
-but their labels need to be unique. We prepend the
-function's name to \code{start} and \code{conclusion}, as in
-\code{add\_start} and \code{add\_conclusion}.
+but their labels need to be unique. We append \code{.start} and
+\code{.conclusion} to the function's name, as in \code{fun.add.start}
+and \code{fun.add.conclusion} for the function \code{fun.add}, and
+\code{main.start} and \code{main.conclusion} for \code{main}.
 
 If the allocator places a parameter in its argument register, as it
 does with \code{x} and \code{y} in the \code{add} function of
@@ -21360,7 +21378,7 @@ function in \LangFun{} to \TargetArchs. The figure includes the results of
 % functions_x86.FunctionsX86.
   \begin{tcolorbox}[colback=white]
     \begin{tabular}{ll}
-\begin{minipage}{\if\edition\racketEd 0.4\else 0.45\fi\textwidth}
+\begin{minipage}{\if\edition\racketEd 0.4\else 0.5\fi\textwidth}
 % s3_2.rkt
 {\if\edition\racketEd
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
@@ -21396,13 +21414,13 @@ $\Downarrow$
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add(x : int, y : int) -> int:
-add_start:
+def fun.add(x : int, y : int) -> int:
+fun.add.start:
     return (x + y)
 
 def main() -> int:
-main_start:
-    fun.0 = {add}
+main.start:
+    fun.0 = {fun.add}
     tmp.1 = fun.0(40, 2)
     print(tmp.1)
     return 0
@@ -21411,7 +21429,7 @@ main_start:
 \end{minipage}
 &
 $\Rightarrow$
-\begin{minipage}{\if\edition\racketEd 0.5\else 0.45\fi\textwidth}
+\begin{minipage}{\if\edition\racketEd 0.5\else 0.4\fi\textwidth}
 {\if\edition\racketEd
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define (add86) : Integer
@@ -21433,15 +21451,15 @@ $\Rightarrow$
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add() -> int:
-add_start:
+def fun.add() -> int:
+fun.add.start:
     movq %rdi, %rax
     addq %rsi, %rax
-    jmp add_conclusion
+    jmp fun.add.conclusion
 
 def main() -> int:
-main_start:
-    leaq add(%rip), %rcx
+main.start:
+    leaq fun.add(%rip), %rcx
     movq $40, %rdi
     movq $2, %rsi
     callq *%rcx
@@ -21450,14 +21468,14 @@ main_start:
     movq %rdi, %rdi
     callq print_int
     movq $0, %rax
-    jmp main_conclusion
+    jmp main.conclusion
 \end{lstlisting}
 \fi}
 $\Downarrow$
 \end{minipage}
 \end{tabular}
 \begin{tabular}{ll}
-\begin{minipage}{0.3\textwidth}
+\begin{minipage}{\if\edition\racketEd 0.3\else 0.36\fi\textwidth}
 {\if\edition\racketEd
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
   .globl add86
@@ -21478,20 +21496,20 @@ add86conclusion:
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 .align 16
-add_start:
+fun.add.start:
     movq %rdi, %rax
     addq %rsi, %rax
-    jmp add_conclusion
+    jmp fun.add.conclusion
 
 .align 16
-add:
+fun.add:
     pushq %rbp
     movq %rsp, %rbp
     subq $0, %rsp
-    jmp add_start
+    jmp fun.add.start
 
 .align 16
-add_conclusion:
+fun.add.conclusion:
     subq $0, %r15
     addq $0, %rsp
     popq %rbp
@@ -21528,15 +21546,15 @@ mainconclusion:
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 .align 16
-main_start:
-    leaq add(%rip), %rcx
+main.start:
+    leaq fun.add(%rip), %rcx
     movq $40, %rdi
     movq $2, %rsi
     callq *%rcx
     movq %rax, %rdi
     callq print_int
     movq $0, %rax
-    jmp main_conclusion
+    jmp main.conclusion
 
 .globl main
 .align 16
@@ -21548,10 +21566,10 @@ main:
     movq $65536, %rsi
     callq initialize
     movq rootstack_begin(%rip), %r15
-    jmp main_start
+    jmp main.start
 
 .align 16
-main_conclusion:
+main.conclusion:
     subq $0, %r15
     addq $0, %rsp
     popq %rbp
@@ -21581,7 +21599,7 @@ function in \LangFun{} to \TargetArchs. The figure includes the results of
 % functions_riscv.FunctionsRiscV: the outputs of explicate_control,
 % select_instructions, and prelude_and_conclusion.
     \begin{tabular}{ll}
-\begin{minipage}{0.45\textwidth}
+\begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def add(x:int, y:int) -> int:
     return x + y
@@ -21589,13 +21607,13 @@ print(add(40, 2))
 \end{lstlisting}
 $\Downarrow$
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add(x : int, y : int) -> int:
-add_start:
+def fun.add(x : int, y : int) -> int:
+fun.add.start:
     return (x + y)
 
 def main() -> int:
-main_start:
-    fun.0 = {add}
+main.start:
+    fun.0 = {fun.add}
     tmp.1 = fun.0(40, 2)
     print(tmp.1)
     return 0
@@ -21603,18 +21621,18 @@ main_start:
 \end{minipage}
 &
 $\Rightarrow$
-\begin{minipage}{0.45\textwidth}
+\begin{minipage}{0.4\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def add() -> int:
-add_start:
+def fun.add() -> int:
+fun.add.start:
     mv a0, a0
     mv a1, a1
     add a0, a0, a1
-    j add_conclusion
+    j fun.add.conclusion
 
 def main() -> int:
-main_start:
-    la a2, add
+main.start:
+    la a2, fun.add
     mv a0, 40
     mv a1, 2
     jalr a2
@@ -21624,7 +21642,7 @@ main_start:
     mv a0, a0
     call print_int
     mv a0, 0
-    j main_conclusion
+    j main.conclusion
 \end{lstlisting}
 $\Downarrow$
 \end{minipage}
@@ -21633,20 +21651,20 @@ $\Downarrow$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
   .align 2
-add_start:
+fun.add.start:
     add a0, a0, a1
-    j add_conclusion
+    j fun.add.conclusion
 
   .align 2
-add:
+fun.add:
     addi sp, sp, -16
     sd ra, 8(sp)
     sd fp, 0(sp)
     addi fp, sp, 0
-    j add_start
+    j fun.add.start
 
   .align 2
-add_conclusion:
+fun.add.conclusion:
     ld ra, 8(sp)
     ld fp, 0(sp)
     addi sp, sp, 16
@@ -21657,14 +21675,14 @@ add_conclusion:
 \begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
   .align 2
-main_start:
-    la a2, add
+main.start:
+    la a2, fun.add
     li a0, 40
     li a1, 2
     jalr a2
     call print_int
     li a0, 0
-    j main_conclusion
+    j main.conclusion
 
   .globl main
   .align 2
@@ -21677,10 +21695,10 @@ main:
     li a1, 65536
     call initialize
     ld s11, rootstack_begin
-    j main_start
+    j main.start
 
   .align 2
-main_conclusion:
+main.conclusion:
     ld ra, 8(sp)
     ld fp, 0(sp)
     addi sp, sp, 16
@@ -22384,14 +22402,14 @@ above. The \code{x} parameter of function \code{f} is renamed to
 renamed to \code{x.4}.
 
 \begin{lstlisting}
-def f(x.0:int, y.1:int) -> Callable[[int], int] :
+def fun.f(x.0:int, y.1:int) -> Callable[[int], int] :
   g.2 : Callable[[int], int] = (lambda x.4: x.4 + y.1)
   h.3 : Callable[[int], int] = (lambda y.5: x.0 + y.5)
   x.0 = input_int()
   return g.2
 
 def main() -> int :
-  print(f(0, 10)(32))
+  print(fun.f(0, 10)(32))
   return 0
 \end{lstlisting}
 
@@ -22491,7 +22509,7 @@ replace each assignment to \code{x} with a tuple write. The output of
 %
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def g(z : int)-> int:
+def fun.g(z : int)-> int:
   x = (uninitialized(int),)
   x[0] = 0
   y = 0
@@ -22501,7 +22519,7 @@ def g(z : int)-> int:
   return f(y)
 
 def main() -> int:
-  print(g(20))
+  print(fun.g(20))
   return 0
 \end{lstlisting}
 \fi}
@@ -22897,15 +22915,16 @@ def lambda.0(fvs.1: tuple[bot,int,tuple[int]], z: int) -> int:
   y = fvs.1[2]
   return (x + y[0] + z)
 
-def f(fvs.2: tuple[bot], x: int) -> tuple[Callable[[bot,int],int]]:
+def fun.f(fvs.2: tuple[bot], x: int)
+      -> tuple[Callable[[bot,int],int]]:
   y = (uninitialized(int),)
   y[0] = 4
   return closure{1}({lambda.0}, x, y)
 
 def main() -> int:
-  g = (begin: clos.3 = closure{1}({f})
+  g = (begin: clos.3 = closure{1}({fun.f})
                clos.3[0](clos.3, 5))
-  h = (begin: clos.4 = closure{1}({f})
+  h = (begin: clos.4 = closure{1}({fun.f})
                clos.4[0](clos.4, 3))
   print((begin: clos.5 = g
                  clos.5[0](clos.5, 11))
@@ -23214,15 +23233,15 @@ all functions, obtaining the following output for this program:
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def tail_sum(fvs.3:bot,n.0:int,s.1:int) -> int :
+def fun.tail_sum(fvs.3:bot,n.0:int,s.1:int) -> int :
   if n.0 == 0:
     return s.1
   else:
-    return (begin: clos.2 = (tail_sum,)
+    return (begin: clos.2 = (fun.tail_sum,)
                    clos.2[0](clos.2, n.0 - 1, n.0 + s.1))
 
 def main() -> int :
-  print((begin: clos.4 = (tail_sum,)
+  print((begin: clos.4 = (fun.tail_sum,)
                 clos.4[0](clos.4, 3, 0)) + 36)
   return 0
 \end{lstlisting}
@@ -26864,18 +26883,18 @@ that involves casting an array of integers to an array of \CANYTY{}.
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def map_inplace(f : Callable[[int], int], v : list[Any]) -> void:
+def fun.map_inplace(f : Callable[[int], int], v : list[Any]) -> void:
   i = 0
   while i != array_len(v):
     array_store(v, i, inject(f(project(array_load(v, i), int)), int))
     i = (i + 1)
 
-def inc(x : int) -> int:
+def fun.inc(x : int) -> int:
   return (x + 1)
 
 def main() -> int:
   v = [0, 41]
-  map_inplace(inc, array_proxy(v, list[int], list[Any]))
+  fun.map_inplace(fun.inc, array_proxy(v, list[int], list[Any]))
   print(array_load(v, 1))
   return 0
 \end{lstlisting}
@@ -26918,14 +26937,14 @@ call to \code{map} is wrapped in a \code{lambda}.
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def map(f : Callable[[int], int], v : tuple[int,int]) -> tuple[int,int]:
+def fun.map(f : Callable[[int], int], v : tuple[int,int]) -> tuple[int,int]:
   return (f(v[0]), f(v[1]),)
 
-def inc(x : any) -> any:
+def fun.inc(x : any) -> any:
   return inject((project(x, int) + 1), int)
 
 def main() -> int:
-  t = map(lambda x: project(inc(inject(x, int)), int), (0, 41,))
+  t = fun.map(lambda x: project(fun.inc(inject(x, int)), int), (0, 41,))
   print(t[1])
   return 0
 \end{lstlisting}
@@ -28724,14 +28743,15 @@ type parameter \code{T} are replaced by \CANYTY{}, and the generic
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def map(f : Callable[[Any],Any], tup : tuple[Any,Any])-> tuple[Any,Any]:
+def fun.map(f : Callable[[Any],Any], tup : tuple[Any,Any])
+      -> tuple[Any,Any]:
   return (f(tup[0]), f(tup[1]))
 
-def add1(x : int) -> int:
+def fun.add1(x : int) -> int:
   return (x + 1)
 
 def main() -> int:
-  t = cast(map, |$T_1$|, |$T_2$|)(add1, (0, 41))
+  t = cast(fun.map, |$T_1$|, |$T_2$|)(fun.add1, (0, 41))
   print(t[1])
   return 0
 \end{lstlisting}
