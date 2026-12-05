@@ -25987,14 +25987,15 @@ class TypeCheckLgrad(TypeCheckLlambda):
         return self.join_types(body_t, orelse_t)
       case Call(func, args):
         func_t = self.type_check_exp(func, env)
-        args_t = [self.type_check_exp(arg, env) for arg in args]
         match func_t:
           case FunctionType(params_t, return_t) \
-                if len(params_t) == len(args_t):
-            for (arg_t, param_t) in zip(args_t, params_t):
-                self.check_consistent(param_t, arg_t, e)
+                if len(params_t) == len(args):
+            for (arg, param_t) in zip(args, params_t):
+                self.check_exp(arg, param_t, env)
             return return_t
           case AnyType():
+            for arg in args:
+                self.type_check_exp(arg, env)
             return AnyType()
           case _:
             raise Exception('type_check_exp: in call, unexpected '
@@ -26017,14 +26018,15 @@ def check_exp(self, e, expected_ty, env):
     case Lambda(params, body):
       match expected_ty:
         case FunctionType(params_t, return_t):
-          new_env = env.copy().update(zip(params, params_t))
+          new_env = env.copy()
+          new_env.update(zip(params, params_t))
+          self.check_exp(body, return_t, new_env)
           e.has_type = expected_ty
-          body_ty = self.type_check_exp(body, new_env)
-          self.check_consistent(body_ty, return_t)
         case AnyType():
-          new_env = env.copy().update((p, AnyType()) for p in params)
+          new_env = env.copy()
+          new_env.update((p, AnyType()) for p in params)
+          self.check_exp(body, AnyType(), new_env)
           e.has_type = FunctionType([AnyType()for _ in params],AnyType())
-          body_ty = self.type_check_exp(body, new_env)
         case _:
           raise Exception('lambda is not of type ' + str(expected_ty))
     case _:
@@ -26769,6 +26771,37 @@ of them. Furthermore, in \LangCast{} the argument types will need to
 exactly match the parameter types, so we must cast all the arguments
 to type \CANYTY{} (if they are not already of that type).
 
+{\if\edition\pythonEd\pythonColor
+%
+If instead the function expression has a function type, then each
+argument must have the type of its parameter. The type checker checks
+each argument against its parameter type with \code{check\_exp}
+(figure~\ref{fig:type-check-Lgradual-2}), and \code{cast\_insert}
+follows the same structure. For most arguments, that means computing
+the type of the argument and casting from it to the parameter type,
+as for \code{maybe\_inc} in figure~\ref{fig:map-cast}. A \code{lambda}
+argument is the exception: its parameters have no type annotations, so
+it takes its type from the parameter. Consider the following call of
+the \code{map} function of figure~\ref{fig:gradual-map}.
+\begin{lstlisting}
+t = map(lambda y: y + 1, (0, 41))
+\end{lstlisting}
+Parameter \code{f} of \code{map} has type \code{Callable[[int], int]},
+so \code{cast\_insert} translates the \code{lambda} into an
+\code{AnnLambda} (section~\ref{sec:reveal-casts-Lany}) whose parameter
+\code{y} has type \INTTY{} and whose return type is \INTTY{}. The body
+\code{y + 1} is checked against the return type in the same way, and
+because it has type \INTTY{}, it needs no cast, and neither does the
+\code{lambda} itself. If \code{cast\_insert}
+had instead given the \code{lambda} the type \code{Callable[[Any], Any]},
+as it does when the expected type is \CANYTY{}, then the body would
+need to project \code{y} to \INTTY{} and inject the sum into
+\CANYTY{}, and the \code{lambda} would need a cast to
+\code{Callable[[int], int]}, so every call of \code{f} in \code{map}
+would go through the wrapper described in section~\ref{sec:lower_casts}.
+%
+\fi}
+
 {\if\edition\racketEd
 %  
 Likewise, the cases for the tuple operators \code{vector-length},
@@ -27198,6 +27231,37 @@ Note that in the branch for a tuple, we must apply
 from the tuple.
 
 The translation of array operations is similar to the ones for tuples.
+
+{\if\edition\pythonEd\pythonColor
+%
+Because this pass replaces every \TUPLETYPENAME{} in the type
+annotations with \PTUPLETYNAME{}, the later passes must treat
+\PTUPLETYNAME{} like \TUPLETYPENAME{} where the garbage collector is
+concerned. A value of type \PTUPLETYNAME{} points to either a tuple
+or a tuple proxy, and a tuple proxy is itself a tuple, so the
+collector must copy it. Consider the following program.
+\begin{lstlisting}
+x = ((1, 2), 3)
+i = 0
+while i < 10000:
+    y = (i, i, i)
+    i = i + 1
+print(x[0][0] + x[1])
+\end{lstlisting}
+After this pass, \code{x} has type \PTUPLETYNAME{}, and so does the
+first element of the tuple that \code{x} refers to. The loop
+allocates enough to call the collector several times. So \code{x} is a
+root, and register allocation must treat it like a tuple-typed
+variable (section~\ref{sec:reg-alloc-gc}): it is live during the calls
+to the collector, so it goes to the root stack. Also, the bit for the
+first element in the pointer mask of the tuple's tag
+(section~\ref{sec:data-rep-gc}) must be $1$. If \code{x} were not a
+root, then the collector would not copy the tuple that \code{x}
+refers to; if the bit were $0$, then it would not copy \code{(1, 2)}.
+Either way, the \code{print} would read from memory that the collector
+has since reused.
+%
+\fi}
 
 
 \section{Reveal Casts }
