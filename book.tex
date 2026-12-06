@@ -15119,6 +15119,266 @@ The \code{analyze\_dataflow} function has the following four parameters.
 Figure~\ref{fig:Lwhile-passes} provides an overview of all the passes needed
 for the compilation of \LangLoop{}.
 
+{\if\edition\pythonEd\pythonColor
+\section{Challenge: Spill Costs and Eviction}
+\label{sec:spill-costs}
+\index{subject}{spill cost}
+\index{subject}{eviction}
+
+This section describes two enhancements to the register allocator,
+for students who are looking for an extra challenge. The DSATUR
+algorithm (figure~\ref{fig:satur-algo}) does not consider how often
+a variable is used. It breaks ties in saturation arbitrarily, and a
+variable that finds no free register goes to the stack, even if a
+neighbor that is used less often holds a register. With loops, this
+matters more, because a use inside a loop happens on every
+iteration. Consider the following program. The comments give the
+spill cost of each of the three variables that are read before the
+loop, which we define below.
+\begin{lstlisting}
+a = input_int()        # spill cost 12
+b = input_int()        # spill cost 3
+n = input_int()        # spill cost 31
+t = a - b
+print(t)
+s = 0
+while n > 0:
+    s = s + a
+    n = n - 1
+print(s + b)
+\end{lstlisting}
+Suppose that only three registers are available for allocation: two
+caller-saved registers and one callee-saved register. The variables
+\code{a}, \code{b}, and \code{n} are live across calls, so they
+interfere with the caller-saved registers, and only one of them can
+have the callee-saved register. The following listings show the loop
+as compiled by plain DSATUR, by DSATUR with ties broken by spill cost,
+and by DSATUR with ties broken by spill cost and with eviction.
+
+%% The listings below are the loop blocks of tests/loop/spill_costs.py,
+%% compiled by the python-compiler (#69) with --small-register-set and
+%% PYTHONHASHSEED=0: loop for DSATUR, the tie variant of
+%% experiments/spill-costs/allocators.py, and loop_ch.
+\begin{arch}[paragraph]{x86}
+The registers are \code{rsi}, \code{rdi}, and \code{rbx}. DSATUR gives
+\code{rbx} to \code{b}, so three instructions in the loop access
+memory. Breaking ties by spill cost gives \code{rbx} to \code{a},
+which leaves two (both for \code{n}), and eviction gives it to
+\code{n}, which leaves one (for \code{a}).
+\begin{center}
+\begin{minipage}[t]{0.32\textwidth}
+DSATUR
+\begin{lstlisting}
+loop.1:
+    cmpq $0, -24(%rbp)
+    jg block.2
+    jmp block.3
+block.2:
+    addq -16(%rbp), %rsi
+    subq $1, -24(%rbp)
+    jmp loop.1
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+ties broken by spill cost
+\begin{lstlisting}
+loop.1:
+    cmpq $0, -24(%rbp)
+    jg block.2
+    jmp block.3
+block.2:
+    addq %rbx, %rsi
+    subq $1, -24(%rbp)
+    jmp loop.1
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+with eviction
+\begin{lstlisting}
+loop.1:
+    cmpq $0, %rbx
+    jg block.2
+    jmp block.3
+block.2:
+    addq -24(%rbp), %rsi
+    subq $1, %rbx
+    jmp loop.1
+\end{lstlisting}
+\end{minipage}
+\end{center}
+\end{arch}
+
+\begin{arch}[paragraph]{riscv}
+The registers are \code{a0}, \code{a1}, and \code{s1}. DSATUR gives
+\code{s1} to \code{b}, so the loop makes four loads and stores in each
+iteration. Breaking ties by spill cost gives \code{s1} to \code{n},
+which leaves one load (of \code{a}). Eviction finds nothing to improve
+here, so the code with eviction is the same.
+\begin{center}
+\begin{tabular}{ll}
+\begin{minipage}[t]{0.4\textwidth}
+DSATUR
+\begin{lstlisting}
+loop.1:
+    ld t0, -16(fp)
+    blt zero, t0, block.2
+    j block.3
+block.2:
+    ld t0, -24(fp)
+    add a0, a0, t0
+    ld t0, -16(fp)
+    addi t0, t0, -1
+    sd t0, -16(fp)
+    j loop.1
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.4\textwidth}
+ties broken by spill cost
+\begin{lstlisting}
+loop.1:
+    blt zero, s1, block.2
+    j block.3
+block.2:
+    ld t0, -16(fp)
+    add a0, a0, t0
+    addi s1, s1, -1
+    j loop.1
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\end{center}
+\end{arch}
+
+\subsection{Spill Costs}
+
+The \emph{spill cost} of a variable estimates how many memory accesses
+it would cause if it were spilled: it is the number of times that the
+variable is read or written by the statements of the program, where a
+statement in a block that is on a cycle of the control-flow graph
+counts $10$ instead of $1$. The control-flow graph is the one that you
+build for liveness analysis (section~\ref{sec:register-allocation-loop}),
+and its cycles are the ones that \code{while} loops create
+(section~\ref{sec:dataflow-analysis}). A block is on a cycle if it can
+reach itself, which a depth-first search that starts at the
+successors of the block determines. The number $10$ stands for the
+unknown number of iterations of a loop.
+
+In the example, the blocks \code{loop.1}, which tests \code{n > 0},
+and \code{block.2}, the body of the loop, are on a cycle, and the other
+blocks are not. The variable \code{n} is written once before the loop
+($1$), read by the test ($10$), and read and written by
+\code{n = n - 1} ($20$), so its spill cost is $31$. The variable
+\code{a} is written once, read by \code{t = a - b}, and read in the
+loop, for a cost of $12$. The variable \code{b} is written once and
+read twice outside the loop, for a cost of $3$.
+
+\subsection{Breaking Ties by Spill Cost}
+
+The first enhancement changes only the order in which DSATUR colors
+the variables: among the variables of highest saturation, it picks one
+with the highest spill cost. In other words, the priority of a variable
+in the queue is the pair of its saturation and its spill cost,
+compared lexicographically.
+
+\begin{arch}[paragraph]{x86}
+In the example, \code{a} and \code{b} interfere with \code{rax},
+which every call to \code{input\_int} after their definition writes,
+and with \code{rsi} and \code{rdi}. The variable \code{n} does not
+interfere with \code{rax}, because no call that returns a value comes
+after it. So \code{a} and \code{b} come first, both with saturation
+$3$. Plain DSATUR happened to pick \code{b}, which took \code{rbx};
+with the tie broken by spill cost, \code{a} takes \code{rbx}. In
+either case, \code{n} comes later and finds no free register.
+\end{arch}
+
+\begin{arch}[paragraph]{riscv}
+In the example, \code{a}, \code{b}, and \code{n} each interfere with
+\code{a0} and \code{a1}, which are both allocatable, so they come
+first, all with saturation $2$. Plain DSATUR happened to pick
+\code{b}, which took \code{s1}; with the tie broken by spill cost,
+\code{n} takes \code{s1}.
+\end{arch}
+
+\subsection{Eviction}
+
+The second enhancement lets a variable take a register from cheaper
+neighbors. Suppose that DSATUR picks a variable $v$ and no register is
+free for it. For each register $r$ that $v$ does not interfere with
+directly (as it interferes with the caller-saved registers when it is
+live across a call), consider the neighbors of $v$ that hold $r$. If
+their spill costs add up to less than the spill cost of $v$, then $v$
+can take $r$ from them. Of these registers, $v$ takes the one whose
+holders cost the least in total, and if there is a tie, the one with
+the lowest color. The holders lose the register and go back into the
+priority queue, and when they come out again, they are colored by the
+same rules. If there is no such register, $v$ gets a stack location,
+as before.
+
+\begin{arch}[paragraph]{x86}
+Here is what happens in the example, with ties broken by spill cost.
+\begin{enumerate}
+\item The variable \code{a} comes first and takes \code{rbx}.
+\item The variable \code{b} finds no free register. Its neighbor
+  \code{a} holds \code{rbx}, but $12$ is not less than $3$, so
+  \code{b} gets a stack location.
+\item The variable \code{n} finds no free register. Its neighbor
+  \code{a} holds \code{rbx}, and $12$ is less than $31$, so \code{n}
+  evicts \code{a} and takes \code{rbx}.
+\item The variable \code{a} comes out of the queue again. Its neighbor
+  \code{n} holds \code{rbx}, and $31$ is not less than $12$, so
+  \code{a} gets a stack location.
+\end{enumerate}
+\end{arch}
+
+\begin{arch}[paragraph]{riscv}
+With ties broken by spill cost, \code{n} takes \code{s1} first, so no
+eviction happens in the example. Eviction would have repaired the
+choice of plain DSATUR, though: \code{b} takes \code{s1}; then
+\code{n} finds no free register, and its neighbor \code{b} holds
+\code{s1} with $3$ less than $31$, so \code{n} evicts \code{b} and
+takes \code{s1}; then \code{a} and \code{b} find no free register and
+nothing to evict, so they get stack locations.
+\end{arch}
+
+When a holder loses its register, the saturation of its neighbors can
+go down: a neighbor that does not interfere with $v$, and has no other
+neighbor with that register, no longer sees the register. So the
+unavailable colors of the neighbors of the holder must be recomputed,
+and the priority queue needs a \code{decrease\_key} operation next to
+\code{increase\_key}. The \code{PriorityQueue} in
+\code{priority\_queue.py} is a max-heap, so \code{decrease\_key} moves
+the item down the heap, as \code{max\_heapify} does. If no eviction
+happens, then the allocator does exactly what it did with ties broken
+by spill cost alone.
+
+Eviction is also the central idea of the greedy register allocator of
+LLVM~\citep{Olesen:2011aa}. It allocates the large live ranges first,
+a live range may evict assigned live ranges of lower spill weight,
+which go back into the queue, and a live range that can evict nothing
+may be split into smaller pieces instead of being spilled. Here
+eviction is added to DSATUR~\citep{Brelaz:1979eu} instead. On the benchmark
+programs of the reference compiler, the two enhancements together
+reduce the memory accesses of the x86 code by about 10\% compared to
+plain DSATUR, but the running time by only about 1\%.
+
+\begin{exercise}\normalfont\normalsize
+Compute the spill costs of the variables in \code{allocate\_registers},
+break ties in saturation by spill cost, and add eviction. Check that
+in the program above, \code{n} gets the callee-saved register, and
+make sure that your compiler still passes all the tests.
+\end{exercise}
+
+\begin{exercise}\normalfont\normalsize
+A variable that is evicted goes back into the queue and can evict
+other variables in turn. Explain why the allocator nevertheless
+terminates. Hint: spill costs are positive integers. Consider the sum
+of the spill costs of the variables that hold registers.
+\end{exercise}
+\fi}
+
 
 
 % Further Reading: dataflow analysis
