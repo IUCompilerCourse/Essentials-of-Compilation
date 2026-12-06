@@ -15132,123 +15132,151 @@ a variable is used. It breaks ties in saturation arbitrarily, and a
 variable that finds no free register goes to the stack, even if a
 neighbor that is used less often holds a register. With loops, this
 matters more, because a use inside a loop happens on every
-iteration. Consider the following program. The comments give the
-spill cost of each of the three variables that are read before the
-loop, which we define below.
+iteration. Consider the following program, whose loop adds \code{b}
+to \code{s} and \code{s} to \code{t}, \code{n} times. The comments
+give the spill cost of each variable, which we define below.
 \begin{lstlisting}
-a = input_int()        # spill cost 12
-b = input_int()        # spill cost 3
+a = input_int()        # spill cost 2
+b = input_int()        # spill cost 12
 n = input_int()        # spill cost 31
-t = a - b
-print(t)
-s = 0
+s = 0                  # spill cost 32
+t = 0                  # spill cost 22
 while n > 0:
-    s = s + a
+    t = t + s
+    s = s + b
     n = n - 1
-print(s + b)
+print(s + t)
+print(a + b)
 \end{lstlisting}
 Suppose that only three registers are available for allocation: two
 caller-saved registers and one callee-saved register. The variables
-\code{a}, \code{b}, and \code{n} are live across calls, so they
-interfere with the caller-saved registers, and only one of them can
-have the callee-saved register. The following listings show the loop
-as compiled by plain DSATUR, by DSATUR with ties broken by spill cost,
-and by DSATUR with ties broken by spill cost and with eviction.
+\code{a} and \code{b} are live across calls, so they interfere with
+the caller-saved registers, and only one of them can have the
+callee-saved register. In the loop, \code{a}, \code{b}, \code{n},
+\code{s}, and \code{t} are all live, so at least two of these five
+variables must be spilled; the question is which two. The following
+listings show the loop as compiled by plain DSATUR, by DSATUR with
+ties broken by spill cost, and by DSATUR with ties broken by spill
+cost and with eviction. In all three, \code{a} is spilled.
 
 %% The listings below are the loop blocks of tests/loop/spill_costs.py,
 %% compiled by the python-compiler (#69) with --small-register-set and
 %% PYTHONHASHSEED=0: loop for DSATUR, the tie variant of
-%% experiments/spill-costs/allocators.py, and loop_ch.
+%% experiments/spill-costs/allocators.py, and loop_ch. The tie and
+%% eviction listings are the same for every PYTHONHASHSEED; the DSATUR
+%% listing is not, because DSATUR breaks ties by the order of a set.
 \begin{arch}[paragraph]{x86}
-The registers are \code{rsi}, \code{rdi}, and \code{rbx}. DSATUR gives
-\code{rbx} to \code{b}, so three instructions in the loop access
-memory. Breaking ties by spill cost gives \code{rbx} to \code{a},
-which leaves two (both for \code{n}), and eviction gives it to
-\code{n}, which leaves one (for \code{a}).
+The registers are \code{rsi}, \code{rdi}, and \code{rbx}. DSATUR
+spills \code{s}, so the loop makes three memory accesses in each
+iteration: it reads \code{s} for \code{t = t + s}, and
+\code{addq \%rbx, -24(\%rbp)} reads and writes \code{s}. Breaking ties
+by spill cost spills \code{t} instead, which leaves two accesses:
+\code{addq \%rsi, -24(\%rbp)} reads and writes \code{t}. With
+eviction, \code{t} gets \code{rbx}, \code{b} is spilled, and one
+access is left, the read of \code{b}.
 \begin{center}
 \begin{minipage}[t]{0.32\textwidth}
 DSATUR
 \begin{lstlisting}
-loop.1:
-    cmpq $0, -24(%rbp)
-    jg block.2
-    jmp block.3
-block.2:
-    addq -16(%rbp), %rsi
-    subq $1, -24(%rbp)
-    jmp loop.1
+loop.2:
+    cmpq $0, %rdi
+    jg block.3
+    jmp block.4
+block.3:
+    addq -24(%rbp), %rsi
+    addq %rbx, -24(%rbp)
+    subq $1, %rdi
+    jmp loop.2
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.32\textwidth}
 ties broken by spill cost
 \begin{lstlisting}
-loop.1:
-    cmpq $0, -24(%rbp)
-    jg block.2
-    jmp block.3
-block.2:
+loop.2:
+    cmpq $0, %rdi
+    jg block.3
+    jmp block.4
+block.3:
+    addq %rsi, -24(%rbp)
     addq %rbx, %rsi
-    subq $1, -24(%rbp)
-    jmp loop.1
+    subq $1, %rdi
+    jmp loop.2
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.32\textwidth}
 with eviction
 \begin{lstlisting}
-loop.1:
-    cmpq $0, %rbx
-    jg block.2
-    jmp block.3
-block.2:
+loop.2:
+    cmpq $0, %rdi
+    jg block.3
+    jmp block.4
+block.3:
+    addq %rsi, %rbx
     addq -24(%rbp), %rsi
-    subq $1, %rbx
-    jmp loop.1
+    subq $1, %rdi
+    jmp loop.2
 \end{lstlisting}
 \end{minipage}
 \end{center}
 \end{arch}
 
 \begin{arch}[paragraph]{riscv}
-The registers are \code{a0}, \code{a1}, and \code{s1}. DSATUR gives
-\code{s1} to \code{b}, so the loop makes four loads and stores in each
-iteration. Breaking ties by spill cost gives \code{s1} to \code{n},
-which leaves one load (of \code{a}). Eviction finds nothing to improve
-here, so the code with eviction is the same.
+The registers are \code{a0}, \code{a1}, and \code{s1}. DSATUR spills
+\code{s}, so the loop makes three loads and stores in each iteration:
+two loads of \code{s} and a store of \code{s}. Breaking ties by spill
+cost spills \code{t} instead, which leaves a load and a store of
+\code{t}. With eviction, \code{t} gets \code{s1}, \code{b} is spilled,
+and one load is left, the load of \code{b}.
 \begin{center}
-\begin{tabular}{ll}
-\begin{minipage}[t]{0.4\textwidth}
+\begin{minipage}[t]{0.33\textwidth}
 DSATUR
 \begin{lstlisting}
-loop.1:
-    ld t0, -16(fp)
-    blt zero, t0, block.2
-    j block.3
-block.2:
+loop.2:
+    blt zero, a1, block.3
+    j block.4
+block.3:
     ld t0, -24(fp)
     add a0, a0, t0
-    ld t0, -16(fp)
-    addi t0, t0, -1
-    sd t0, -16(fp)
-    j loop.1
+    ld t0, -24(fp)
+    add t0, t0, s1
+    sd t0, -24(fp)
+    addi a1, a1, -1
+    j loop.2
 \end{lstlisting}
 \end{minipage}
-&
-\begin{minipage}[t]{0.4\textwidth}
+\hfill
+\begin{minipage}[t]{0.33\textwidth}
 ties broken by spill cost
 \begin{lstlisting}
-loop.1:
-    blt zero, s1, block.2
-    j block.3
-block.2:
-    ld t0, -16(fp)
-    add a0, a0, t0
-    addi s1, s1, -1
-    j loop.1
+loop.2:
+    blt zero, a1, block.3
+    j block.4
+block.3:
+    ld t0, -24(fp)
+    add t0, t0, a0
+    sd t0, -24(fp)
+    add a0, a0, s1
+    addi a1, a1, -1
+    j loop.2
 \end{lstlisting}
 \end{minipage}
-\end{tabular}
+\hfill
+\begin{minipage}[t]{0.33\textwidth}
+with eviction
+\begin{lstlisting}
+loop.2:
+    blt zero, a1, block.3
+    j block.4
+block.3:
+    add s1, s1, a0
+    ld t0, -24(fp)
+    add a0, a0, t0
+    addi a1, a1, -1
+    j loop.2
+\end{lstlisting}
+\end{minipage}
 \end{center}
 \end{arch}
 
@@ -15266,14 +15294,16 @@ reach itself, which a depth-first search that starts at the
 successors of the block determines. The number $10$ stands for the
 unknown number of iterations of a loop.
 
-In the example, the blocks \code{loop.1}, which tests \code{n > 0},
-and \code{block.2}, the body of the loop, are on a cycle, and the other
+In the example, the blocks \code{loop.2}, which tests \code{n > 0},
+and \code{block.3}, the body of the loop, are on a cycle, and the other
 blocks are not. The variable \code{n} is written once before the loop
 ($1$), read by the test ($10$), and read and written by
 \code{n = n - 1} ($20$), so its spill cost is $31$. The variable
-\code{a} is written once, read by \code{t = a - b}, and read in the
-loop, for a cost of $12$. The variable \code{b} is written once and
-read twice outside the loop, for a cost of $3$.
+\code{s} is written before the loop ($1$), read by \code{t = t + s}
+($10$), read and written by \code{s = s + b} ($20$), and read after
+the loop ($1$), for a cost of $32$. In the same way, \code{t} costs
+$1 + 20 + 1 = 22$ and \code{b} costs $1 + 10 + 1 = 12$, and \code{a},
+which is written once and read once, costs $2$.
 
 \subsection{Breaking Ties by Spill Cost}
 
@@ -15284,23 +15314,26 @@ in the queue is the pair of its saturation and its spill cost,
 compared lexicographically.
 
 \begin{arch}[paragraph]{x86}
-In the example, \code{a} and \code{b} interfere with \code{rax},
-which every call to \code{input\_int} after their definition writes,
-and with \code{rsi} and \code{rdi}. The variable \code{n} does not
-interfere with \code{rax}, because no call that returns a value comes
-after it. So \code{a} and \code{b} come first, both with saturation
-$3$. Plain DSATUR happened to pick \code{b}, which took \code{rbx};
-with the tie broken by spill cost, \code{a} takes \code{rbx}. In
-either case, \code{n} comes later and finds no free register.
+In the example, \code{a} and \code{b} interfere with \code{rax}, which
+the later calls to \code{input\_int} write, and with \code{rsi} and
+\code{rdi}, so they come first, both with saturation $3$.
 \end{arch}
 
 \begin{arch}[paragraph]{riscv}
-In the example, \code{a}, \code{b}, and \code{n} each interfere with
-\code{a0} and \code{a1}, which are both allocatable, so they come
-first, all with saturation $2$. Plain DSATUR happened to pick
-\code{b}, which took \code{s1}; with the tie broken by spill cost,
-\code{n} takes \code{s1}.
+In the example, \code{a} and \code{b} interfere with \code{a0} and
+\code{a1}, so they come first, both with saturation $2$.
 \end{arch}
+
+With ties broken by spill cost, \code{b} ($12$) goes before \code{a}
+($2$) and takes the callee-saved register, and \code{a} finds no free
+register and gets a stack location. (Plain DSATUR happened to make the
+same choice here.) Next, \code{n}, \code{s}, and \code{t} each
+interfere with \code{a} and \code{b}, so each has saturation $2$.
+Plain DSATUR happened to pick \code{t}, which took the first
+caller-saved register, then \code{n}, which took the second, so
+\code{s}, the variable with the highest spill cost, found no free
+register. With ties broken by spill cost, \code{s} ($32$) goes first,
+then \code{n} ($31$), and \code{t} ($22$) finds no free register.
 
 \subsection{Eviction}
 
@@ -15317,42 +15350,43 @@ priority queue, and when they come out again, they are colored by the
 same rules. If there is no such register, $v$ gets a stack location,
 as before.
 
-\begin{arch}[paragraph]{x86}
-Here is what happens in the example, with ties broken by spill cost.
+Here is what happens in the example, with ties broken by spill cost,
+from the point where \code{t} finds no free register.
 \begin{enumerate}
-\item The variable \code{a} comes first and takes \code{rbx}.
-\item The variable \code{b} finds no free register. Its neighbor
-  \code{a} holds \code{rbx}, but $12$ is not less than $3$, so
-  \code{b} gets a stack location.
-\item The variable \code{n} finds no free register. Its neighbor
-  \code{a} holds \code{rbx}, and $12$ is less than $31$, so \code{n}
-  evicts \code{a} and takes \code{rbx}.
-\item The variable \code{a} comes out of the queue again. Its neighbor
-  \code{n} holds \code{rbx}, and $31$ is not less than $12$, so
-  \code{a} gets a stack location.
+\item The neighbors \code{s}, \code{n}, and \code{b} of \code{t} hold
+  the three registers. The spill costs of \code{s} ($32$) and \code{n}
+  ($31$) are not less than that of \code{t} ($22$), but $12$, the cost
+  of \code{b}, is. So \code{t} evicts \code{b} and takes the
+  callee-saved register.
+\item The variable \code{b} goes back into the queue. One of its
+  neighbors is still in the queue: \code{tmp.0}, the temporary that
+  holds \code{s + t} for the first \code{print}. It interferes with
+  \code{a} and \code{b}, which are live after it, but not with
+  \code{t}, which is not. So \code{tmp.0} no longer sees the
+  callee-saved register, and its saturation goes down from $2$ (the
+  callee-saved register and the stack location of \code{a}) to $1$.
+\item The variable \code{b} comes out of the queue again and finds no
+  free register. Its neighbor \code{t} holds the callee-saved
+  register, and $22$ is not less than $12$, so \code{b} gets a stack
+  location. Now \code{tmp.0} sees the stack locations of \code{a} and
+  \code{b}, so its saturation is $2$ again, and later it gets a
+  register.
 \end{enumerate}
-\end{arch}
 
-\begin{arch}[paragraph]{riscv}
-With ties broken by spill cost, \code{n} takes \code{s1} first, so no
-eviction happens in the example. Eviction would have repaired the
-choice of plain DSATUR, though: \code{b} takes \code{s1}; then
-\code{n} finds no free register, and its neighbor \code{b} holds
-\code{s1} with $3$ less than $31$, so \code{n} evicts \code{b} and
-takes \code{s1}; then \code{a} and \code{b} find no free register and
-nothing to evict, so they get stack locations.
-\end{arch}
-
-When a holder loses its register, the saturation of its neighbors can
-go down: a neighbor that does not interfere with $v$, and has no other
-neighbor with that register, no longer sees the register. So the
-unavailable colors of the neighbors of the holder must be recomputed,
-and the priority queue needs a \code{decrease\_key} operation next to
-\code{increase\_key}. The \code{PriorityQueue} in
-\code{priority\_queue.py} is a max-heap, so \code{decrease\_key} moves
-the item down the heap, as \code{max\_heapify} does. If no eviction
-happens, then the allocator does exactly what it did with ties broken
-by spill cost alone.
+As step 2 shows, when a holder loses its register, the saturation of
+its neighbors can go down: a neighbor that does not interfere with
+$v$, and has no other neighbor with that register, no longer sees the
+register. So the unavailable colors of the neighbors of the holder
+must be recomputed, and the priority queue needs a
+\code{decrease\_key} operation next to \code{increase\_key}. The
+\code{PriorityQueue} in \code{priority\_queue.py} is a max-heap, so
+\code{decrease\_key} moves the item down the heap, as
+\code{max\_heapify} does. (In the example, \code{b} has the highest
+saturation and comes out next anyway, so the result would be the same
+without \code{decrease\_key}. In general, a heap in which a key went
+down without the item moving can give out the variables in the wrong
+order.) If no eviction happens, then the allocator does exactly what
+it did with ties broken by spill cost alone.
 
 Eviction is also the central idea of the greedy register allocator of
 LLVM~\citep{Olesen:2011aa}. It allocates the large live ranges first,
@@ -15367,7 +15401,7 @@ plain DSATUR, but the running time by only about 1\%.
 \begin{exercise}\normalfont\normalsize
 Compute the spill costs of the variables in \code{allocate\_registers},
 break ties in saturation by spill cost, and add eviction. Check that
-in the program above, \code{n} gets the callee-saved register, and
+in the program above, \code{t} gets the callee-saved register, and
 make sure that your compiler still passes all the tests.
 \end{exercise}
 
