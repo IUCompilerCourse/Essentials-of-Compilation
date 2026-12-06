@@ -18477,6 +18477,33 @@ an array:
   chapter~\ref{ch:Lgrad}.
 \end{itemize}
 
+{\if\edition\pythonEd\pythonColor
+%
+An array, like a tuple, is a pointer into the heap. So the register
+allocator must treat array-typed variables like tuple-typed variables
+(section~\ref{sec:reg-alloc-gc}), and an element of a tuple or array
+is a pointer if its type is a tuple type or an array type. Consider
+the following program.
+\begin{lstlisting}
+a = [[1, 2], [3, 4]]
+i = 0
+while i < 10000:
+    y = (i, i, i)
+    i = i + 1
+print(a[0][0] + a[1][1])
+\end{lstlisting}
+The loop allocates enough to call the collector several times. So
+\code{a} is a root: it is live during the calls to the collector, so
+it goes to the root stack. Also, the elements of the array that
+\code{a} refers to are arrays, so the pointer mask in its tag must be
+$1$. If \code{a} were not a root, then the collector would not copy
+the array that \code{a} refers to; if the pointer mask were $0$, then
+it would not copy \code{[1, 2]} and \code{[3, 4]}. Either way, the
+\code{print} would read from memory that the collector has since
+reused.
+%
+\fi}
+
 
 %% Recall that in chapter~\ref{ch:Ldyn}, we use a $3$-bit tag to
 %% differentiate the kinds of values that have been injected into the
@@ -27235,11 +27262,14 @@ The translation of array operations is similar to the ones for tuples.
 {\if\edition\pythonEd\pythonColor
 %
 Because this pass replaces every \TUPLETYPENAME{} in the type
-annotations with \PTUPLETYNAME{}, the later passes must treat
-\PTUPLETYNAME{} like \TUPLETYPENAME{} where the garbage collector is
-concerned. A value of type \PTUPLETYNAME{} points to either a tuple
-or a tuple proxy, and a tuple proxy is itself a tuple, so the
-collector must copy it. Consider the following program.
+annotations with \PTUPLETYNAME{}, and every \ARRAYTYPENAME{} with
+\PARRAYTYNAME{}, the later passes must treat \PTUPLETYNAME{} like
+\TUPLETYPENAME{}, and \PARRAYTYNAME{} like \ARRAYTYPENAME{}, where
+the garbage collector is concerned. A value of type \PTUPLETYNAME{}
+points to either a tuple or a tuple proxy, a value of type
+\PARRAYTYNAME{} points to either an array or an array proxy, and a
+proxy is itself a tuple, so the collector must copy it. Consider the
+following program.
 \begin{lstlisting}
 x = ((1, 2), 3)
 i = 0
@@ -27259,7 +27289,10 @@ first element in the pointer mask of the tuple's tag
 root, then the collector would not copy the tuple that \code{x}
 refers to; if the bit were $0$, then it would not copy \code{(1, 2)}.
 Either way, the \code{print} would read from memory that the collector
-has since reused.
+has since reused. Likewise, in the program of
+section~\ref{sec:array-rep}, after this pass \code{a} and the elements
+of the array that it refers to have type \PARRAYTYNAME{}, so \code{a}
+goes to the root stack and the pointer mask of the array is $1$.
 %
 \fi}
 
@@ -27470,7 +27503,12 @@ tuple (see figure~\ref{fig:tuple-rep}) or array
 so \code{InjectTuple} leaves it that way and is just a move, and so is
 \code{InjectList}. On the other hand, \code{InjectTupleProxy} sets
 bit $63$ to $1$, and \code{InjectListProxy} sets bit $63$ and also
-bit $62$, to differentiate between arrays and tuples. The
+bit $62$, to differentiate between arrays and tuples. An array proxy
+is nevertheless a tuple, so its tag holds the length and pointer mask
+of a tuple (figure~\ref{fig:tuple-rep}), not those of an array
+(section~\ref{sec:array-rep}). So the garbage collector in
+\code{runtime.c} lays out an object as an array only if bit $62$ of
+its tag is $1$ and bit $63$ is $0$. The
 \code{is\_tuple\_proxy} and \code{is\_array\_proxy} operations consume
 the information so carefully stashed away by the injections. They
 isolate bit $63$ of the tag, by shifting the tag to the right by $63$
