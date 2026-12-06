@@ -6426,8 +6426,8 @@ main:
     callq read_int
     movq %rax, %rcx
     addq %rbx, %rcx
+    addq $42, %rcx
     movq %rcx, %rdi
-    addq $42, %rdi
     callq print_int
     addq $8, %rsp
     popq %rbx
@@ -7724,6 +7724,7 @@ chapter~\ref{ch:Lvec}.
 \begin{figure}[btp]
 \begin{tcolorbox}[colback=white]
   \centering
+{\if\edition\racketEd
 \begin{lstlisting}[basicstyle=\rmfamily,deletekeywords={for,from,with,is,not,in,find},morekeywords={while},columns=fullflexible]
 Algorithm: DSATUR
 Input: A graph |$G$|
@@ -7737,6 +7738,22 @@ while |$W \neq \emptyset$| do
     |$\mathrm{color}[u] \gets c$|
     |$W \gets W - \{u\}$|
 \end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}[basicstyle=\rmfamily,deletekeywords={for,from,with,is,not,in,find},morekeywords={while},columns=fullflexible]
+Algorithm: DSATUR
+Input: A graph |$G$|
+Output: An assignment |$\mathrm{color}[v]$| for each vertex |$v \in G$|
+
+|$W \gets \mathrm{vertices}(G)$|
+while |$W \neq \emptyset$| do
+    pick a vertex |$u$| from |$W$| with the highest saturation,
+        breaking ties by picking the first name in string order
+    find the lowest color |$c$| that is not in |$\{ \mathrm{color}[v] \;:\; v \in \mathrm{adjacent}(u)\}$|
+    |$\mathrm{color}[u] \gets c$|
+    |$W \gets W - \{u\}$|
+\end{lstlisting}
+\fi}
 \end{tcolorbox}
 \caption{The saturation-based greedy graph coloring algorithm.}
   \label{fig:satur-algo}
@@ -8015,17 +8032,22 @@ this example.
 \end{tikzpicture}
 \]
 The algorithm says to select a maximally saturated vertex, but they
-are all equally saturated. So we flip a coin and pick \ttm{z}, and
-then we color it with the first available integer, which is $0$. We
-mark $0$ as no longer available for \ttm{tmp.0} and \ttm{y} because
-they interfere with \ttm{z}.
+are all equally saturated. We break ties in saturation by picking the
+vertex whose name comes first in string order, which compares names
+character by character as Python's \code{<} on strings does. Here it
+is alphabetical order, with \ttm{tmp.0} before \ttm{tmp.1} and both
+before \ttm{v}. Any rule for breaking ties gives a correct coloring;
+fixing one makes the compiler produce the same output every time it
+runs. So we pick \ttm{tmp.0}, and then we color it with the first
+available integer, which is $0$. We mark $0$ as no longer available
+for \ttm{z} because it interferes with \ttm{tmp.0}.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp0) at (0,2) {$\ttm{tmp.0}: -, \{0\}$};
+\node (tmp0) at (0,2) {$\ttm{tmp.0}: 0, \{\}$};
 \node (tmp1) at (0,0) {$\ttm{tmp.1}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z}: 0, \{\}$};
+\node (z) at (3,2) {$\ttm{z}: -, \{0\}$};
 \node (x) at (6,2) {$\ttm{x}: -, \{\}$};
-\node (y) at (3,0) {$\ttm{y}: -, \{0\}$};
+\node (y) at (3,0) {$\ttm{y}: -, \{\}$};
 \node (w) at (6,0) {$\ttm{w}: -, \{\}$};
 \node (v) at (9,0) {$\ttm{v}: -, \{\}$};
 
@@ -8036,18 +8058,18 @@ they interfere with \ttm{z}.
 \draw (y) to (z);
 \end{tikzpicture}
 \]
-We repeat the process. The most saturated vertices are \ttm{tmp.0}
-and \ttm{y}, so we choose \ttm{y} and color it with the first
-available number, which is $1$. We add $1$ to the saturation for the
-neighboring vertices \ttm{z} and \ttm{w}.
+We repeat the process. The most saturated vertex is now \ttm{z}, so
+we color it with the first available number, which is $1$. We add $1$
+to the saturation for the neighboring vertices \ttm{tmp.0} and
+\ttm{y}.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp0) at (0,2) {$\ttm{tmp.0}: -, \{0\}$};
+\node (tmp0) at (0,2) {$\ttm{tmp.0}: 0, \{1\}$};
 \node (tmp1) at (0,0) {$\ttm{tmp.1}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z}: 0, \{1\}$};
+\node (z) at (3,2) {$\ttm{z}: 1, \{0\}$};
 \node (x) at (6,2) {$\ttm{x}: -, \{\}$};
-\node (y) at (3,0) {$\ttm{y}: 1, \{0\}$};
-\node (w) at (6,0) {$\ttm{w}: -, \{1\}$};
+\node (y) at (3,0) {$\ttm{y}: -, \{1\}$};
+\node (w) at (6,0) {$\ttm{w}: -, \{\}$};
 \node (v) at (9,0) {$\ttm{v}: -, \{\}$};
 
 \draw (tmp0) to (z);
@@ -8057,16 +8079,17 @@ neighboring vertices \ttm{z} and \ttm{w}.
 \draw (y) to (z);
 \end{tikzpicture}
 \]
-The most saturated vertices are now \ttm{tmp.0} and \ttm{w}. We
-color \ttm{tmp.0} with the first available color, which is $1$.
+Now \ttm{y} is the most saturated, so we color it with $0$, and add
+$0$ to the saturation of \ttm{w}. (The saturation of \ttm{z} already
+contains $0$, the color of \ttm{tmp.0}.)
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp0) at (0,2) {$\ttm{tmp.0}: 1, \{0\}$};
+\node (tmp0) at (0,2) {$\ttm{tmp.0}: 0, \{1\}$};
 \node (tmp1) at (0,0) {$\ttm{tmp.1}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z}: 0, \{1\}$};
+\node (z) at (3,2) {$\ttm{z}: 1, \{0\}$};
 \node (x) at (6,2) {$\ttm{x}: -, \{\}$};
-\node (y) at (3,0) {$\ttm{y}: 1, \{0\}$};
-\node (w) at (6,0) {$\ttm{w}: -, \{1\}$};
+\node (y) at (3,0) {$\ttm{y}: 0, \{1\}$};
+\node (w) at (6,0) {$\ttm{w}: -, \{0\}$};
 \node (v) at (9,0) {$\ttm{v}: -, \{\}$};
 
 \draw (tmp0) to (z);
@@ -8076,17 +8099,17 @@ color \ttm{tmp.0} with the first available color, which is $1$.
 \draw (y) to (z);
 \end{tikzpicture}
 \]
-Now \ttm{w} is the most saturated, so we color it with $0$, and add
-$0$ to the saturation of \ttm{v} and \ttm{x}.
+Now \ttm{w} is the most saturated, so we color it with $1$, and add
+$1$ to the saturation of \ttm{v} and \ttm{x}.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp0) at (0,2) {$\ttm{tmp.0}: 1, \{0\}$};
+\node (tmp0) at (0,2) {$\ttm{tmp.0}: 0, \{1\}$};
 \node (tmp1) at (0,0) {$\ttm{tmp.1}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z}: 0, \{1\}$};
-\node (x) at (6,2) {$\ttm{x}: -, \{0\}$};
-\node (y) at (3,0) {$\ttm{y}: 1, \{0\}$};
-\node (w) at (6,0) {$\ttm{w}: 0, \{1\}$};
-\node (v) at (9,0) {$\ttm{v}: -, \{0\}$};
+\node (z) at (3,2) {$\ttm{z}: 1, \{0\}$};
+\node (x) at (6,2) {$\ttm{x}: -, \{1\}$};
+\node (y) at (3,0) {$\ttm{y}: 0, \{1\}$};
+\node (w) at (6,0) {$\ttm{w}: 1, \{0\}$};
+\node (v) at (9,0) {$\ttm{v}: -, \{1\}$};
 
 \draw (tmp0) to (z);
 \draw (v) to (w);
@@ -8095,17 +8118,18 @@ $0$ to the saturation of \ttm{v} and \ttm{x}.
 \draw (y) to (z);
 \end{tikzpicture}
 \]
-The most saturated vertices are \ttm{v} and \ttm{x}. We color
-\ttm{v} with $1$ and then \ttm{x} with $1$.
+The most saturated vertices are \ttm{v} and \ttm{x}. The name
+\ttm{v} comes first, so we color \ttm{v} with $0$ and then \ttm{x}
+with $0$.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp0) at (0,2) {$\ttm{tmp.0}: 1, \{0\}$};
+\node (tmp0) at (0,2) {$\ttm{tmp.0}: 0, \{1\}$};
 \node (tmp1) at (0,0) {$\ttm{tmp.1}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z}: 0, \{1\}$};
-\node (x) at (6,2) {$\ttm{x}: 1, \{0\}$};
-\node (y) at (3,0) {$\ttm{y}: 1, \{0\}$};
-\node (w) at (6,0) {$\ttm{w}: 0, \{1\}$};
-\node (v) at (9,0) {$\ttm{v}: 1, \{0\}$};
+\node (z) at (3,2) {$\ttm{z}: 1, \{0\}$};
+\node (x) at (6,2) {$\ttm{x}: 0, \{1\}$};
+\node (y) at (3,0) {$\ttm{y}: 0, \{1\}$};
+\node (w) at (6,0) {$\ttm{w}: 1, \{0\}$};
+\node (v) at (9,0) {$\ttm{v}: 0, \{1\}$};
 
 \draw (tmp0) to (z);
 \draw (v) to (w);
@@ -8118,13 +8142,13 @@ In the last step of the algorithm, we color \ttm{tmp.1}, which has
 no neighbors, with $0$.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp0) at (0,2) {$\ttm{tmp.0}: 1, \{0\}$};
+\node (tmp0) at (0,2) {$\ttm{tmp.0}: 0, \{1\}$};
 \node (tmp1) at (0,0) {$\ttm{tmp.1}: 0, \{\}$};
-\node (z) at (3,2) {$\ttm{z}: 0, \{1\}$};
-\node (x) at (6,2) {$\ttm{x}: 1, \{0\}$};
-\node (y) at (3,0) {$\ttm{y}: 1, \{0\}$};
-\node (w) at (6,0) {$\ttm{w}: 0, \{1\}$};
-\node (v) at (9,0) {$\ttm{v}: 1, \{0\}$};
+\node (z) at (3,2) {$\ttm{z}: 1, \{0\}$};
+\node (x) at (6,2) {$\ttm{x}: 0, \{1\}$};
+\node (y) at (3,0) {$\ttm{y}: 0, \{1\}$};
+\node (w) at (6,0) {$\ttm{w}: 1, \{0\}$};
+\node (v) at (9,0) {$\ttm{v}: 0, \{1\}$};
 
 \draw (tmp0) to (z);
 \draw (v) to (w);
@@ -8135,12 +8159,12 @@ no neighbors, with $0$.
 \]
 So, we obtain the following coloring:
 \[
-\{ \ttm{z} \mapsto 0,
-   \ttm{y} \mapsto 1,
-   \ttm{tmp.0} \mapsto 1,
-   \ttm{w} \mapsto 0,
-   \ttm{v} \mapsto 1,
-   \ttm{x} \mapsto 1,
+\{ \ttm{tmp.0} \mapsto 0,
+   \ttm{z} \mapsto 1,
+   \ttm{y} \mapsto 0,
+   \ttm{w} \mapsto 1,
+   \ttm{v} \mapsto 0,
+   \ttm{x} \mapsto 0,
    \ttm{tmp.1} \mapsto 0 \}
 \]
 Two colors suffice. Note that \ttm{z} and \ttm{w} received the same
@@ -8824,13 +8848,13 @@ gets a register:
 Composing this mapping with the coloring, we arrive at the following
 assignment of variables to homes.
 \begin{gather*}
-  \{ \ttm{z} \mapsto \key{\%rcx}, \,
-     \ttm{w} \mapsto \key{\%rcx}, \,
-     \ttm{tmp.1} \mapsto \key{\%rcx}, \\
-     \ttm{y} \mapsto \key{\%rdx}, \,
-     \ttm{tmp.0} \mapsto \key{\%rdx}, \,
-     \ttm{v} \mapsto \key{\%rdx}, \,
-     \ttm{x} \mapsto \key{\%rdx} \}
+  \{ \ttm{tmp.0} \mapsto \key{\%rcx}, \,
+     \ttm{y} \mapsto \key{\%rcx}, \,
+     \ttm{v} \mapsto \key{\%rcx}, \,
+     \ttm{x} \mapsto \key{\%rcx}, \\
+     \ttm{tmp.1} \mapsto \key{\%rcx}, \,
+     \ttm{z} \mapsto \key{\%rdx}, \,
+     \ttm{w} \mapsto \key{\%rdx} \}
 \end{gather*}
 \end{arch}
 \begin{arch}[paragraph]{riscv}
@@ -8840,13 +8864,13 @@ assignment of variables to homes.
 Composing this mapping with the coloring, we arrive at the following
 assignment of variables to homes.
 \begin{gather*}
-  \{ \ttm{z} \mapsto \key{\%a0}, \,
-     \ttm{w} \mapsto \key{\%a0}, \,
-     \ttm{tmp.1} \mapsto \key{\%a0}, \\
-     \ttm{y} \mapsto \key{\%a1}, \,
-     \ttm{tmp.0} \mapsto \key{\%a1}, \,
-     \ttm{v} \mapsto \key{\%a1}, \,
-     \ttm{x} \mapsto \key{\%a1} \}
+  \{ \ttm{tmp.0} \mapsto \key{\%a0}, \,
+     \ttm{y} \mapsto \key{\%a0}, \,
+     \ttm{v} \mapsto \key{\%a0}, \,
+     \ttm{x} \mapsto \key{\%a0}, \\
+     \ttm{tmp.1} \mapsto \key{\%a0}, \,
+     \ttm{z} \mapsto \key{\%a1}, \,
+     \ttm{w} \mapsto \key{\%a1} \}
 \end{gather*}
 \end{arch}
 When a variable gets a color of $k$ or more, its home is a stack
@@ -8872,13 +8896,13 @@ print(%rdi)
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-%rdx = 1
-%rcx = 42
-%rdx = %rdx + 7
-%rdx = %rdx
+%rcx = 1
+%rdx = 42
+%rcx = %rcx + 7
+%rcx = %rcx
+%rdx = %rcx + %rdx
+%rcx = -%rcx
 %rcx = %rdx + %rcx
-%rdx = -%rdx
-%rcx = %rcx + %rdx
 %rdi = %rcx
 print(%rdi)
 \end{lstlisting}
@@ -8899,13 +8923,13 @@ print(%a0)
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-%a1 = 1
-%a0 = 42
-%a1 = %a1 + 7
-%a1 = %a1
+%a0 = 1
+%a1 = 42
+%a0 = %a0 + 7
+%a0 = %a0
+%a1 = %a0 + %a1
+%a0 = -%a0
 %a0 = %a1 + %a0
-%a1 = -%a1
-%a0 = %a0 + %a1
 %a0 = %a0
 print(%a0)
 \end{lstlisting}
@@ -8942,7 +8966,7 @@ translates \LangVarHome{} programs, in which every variable has been
 replaced by its home. The difference is that homes may now be
 shared: the destination of a statement may be in the same register as
 one of its operands, as in \code{z = x + w} of the running example,
-in which \code{z} and \code{w} are both in register 0. The
+in which \code{z} and \code{w} are both in the register of color $1$. The
 translation of each statement must therefore read its operands
 before it writes its destination (condition 1 of
 section~\ref{sec:what-stays-high-level}).
@@ -8950,9 +8974,9 @@ section~\ref{sec:what-stays-high-level}).
 \begin{arch}[subsection]{x86}
 The cases of section~\ref{sec:select-Lvar} for addition handle a
 shared home. If the destination is the same home as the first
-operand, as in \code{\%rdx = \%rdx + 7}, a single \code{addq} adds
+operand, as in \code{\%rcx = \%rcx + 7}, a single \code{addq} adds
 the second operand into the destination. If the destination is the
-same home as the second operand, as in \code{\%rcx = \%rdx + \%rcx},
+same home as the second operand, as in \code{\%rdx = \%rcx + \%rdx},
 then because addition is commutative, a single \code{addq} adds the
 first operand into the destination. Only if the destination differs
 from both operands do we start with a \code{movq}. The \code{movq}
@@ -8962,33 +8986,33 @@ operand, because it would overwrite that operand before the
 \code{x = y - x} becomes \code{negq x} followed by \code{addq y, x}.
 %
 A move between two variables that share a home, such as
-\code{\%rdx = \%rdx}, needs no instruction.
+\code{\%rcx = \%rcx}, needs no instruction.
 
 The output of \code{select\_instructions} on the running example is
 shown next, on the right. The two trivial moves,
-\code{movq \%rdx, \%rdx} for the negation and
+\code{movq \%rcx, \%rcx} for \code{y = x} and
 \code{movq \%rdi, \%rdi} for the call to \code{print}, are removed by
 \code{patch\_instructions}.
 \begin{transformation}
 \begin{lstlisting}
-%rdx = 1
-%rcx = 42
-%rdx = %rdx + 7
-%rdx = %rdx
+%rcx = 1
+%rdx = 42
+%rcx = %rcx + 7
+%rcx = %rcx
+%rdx = %rcx + %rdx
+%rcx = -%rcx
 %rcx = %rdx + %rcx
-%rdx = -%rdx
-%rcx = %rcx + %rdx
 %rdi = %rcx
 print(%rdi)
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-movq $1, %rdx
-movq $42, %rcx
-addq $7, %rdx
-addq %rdx, %rcx
-movq %rdx, %rdx
-negq %rdx
+movq $1, %rcx
+movq $42, %rdx
+addq $7, %rcx
+addq %rcx, %rdx
+movq %rcx, %rcx
+negq %rcx
 addq %rdx, %rcx
 movq %rcx, %rdi
 movq %rdi, %rdi
@@ -8996,7 +9020,7 @@ callq print_int
 \end{lstlisting}
 \end{transformation}
 The statement \code{z = x + w} became the single instruction
-\code{addq \%rdx, \%rcx}.
+\code{addq \%rcx, \%rdx}.
 \end{arch}
 \begin{arch}[subsection]{riscv}
 The three-address instructions of RISC-V read their operands before
@@ -9010,25 +9034,25 @@ shown next, on the right. The trivial moves are removed by
 \code{patch\_instructions}.
 \begin{transformation}
 \begin{lstlisting}
-%a1 = 1
-%a0 = 42
-%a1 = %a1 + 7
-%a1 = %a1
+%a0 = 1
+%a1 = 42
+%a0 = %a0 + 7
+%a0 = %a0
+%a1 = %a0 + %a1
+%a0 = -%a0
 %a0 = %a1 + %a0
-%a1 = -%a1
-%a0 = %a0 + %a1
 %a0 = %a0
 print(%a0)
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-mv a1, 1
-mv a0, 42
-add a1, a1, 7
-mv a1, a1
+mv a0, 1
+mv a1, 42
+add a0, a0, 7
+mv a0, a0
+add a1, a0, a1
+sub a0, zero, a0
 add a0, a1, a0
-sub a1, zero, a1
-add a0, a0, a1
 mv a0, a0
 mv a0, a0
 call print_int
@@ -9052,18 +9076,18 @@ The remaining step in the compilation to x86 is to ensure that the
 instructions have at most one argument that is a memory access, as in
 section~\ref{sec:patch-s0}. In addition, we recommend deleting all
 the trivial moves whose source and destination are the same location,
-such as \code{movq \%rdx, \%rdx}.
+such as \code{movq \%rcx, \%rcx}.
 %
 The following is the output of \code{patch\_instructions} on the
 running example.
 \begin{transformation}
 \begin{lstlisting}
-movq $1, %rdx
-movq $42, %rcx
-addq $7, %rdx
-addq %rdx, %rcx
-movq %rdx, %rdx
-negq %rdx
+movq $1, %rcx
+movq $42, %rdx
+addq $7, %rcx
+addq %rcx, %rdx
+movq %rcx, %rcx
+negq %rcx
 addq %rdx, %rcx
 movq %rcx, %rdi
 movq %rdi, %rdi
@@ -9071,11 +9095,11 @@ callq print_int
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-movq $1, %rdx
-movq $42, %rcx
-addq $7, %rdx
-addq %rdx, %rcx
-negq %rdx
+movq $1, %rcx
+movq $42, %rdx
+addq $7, %rcx
+addq %rcx, %rdx
+negq %rcx
 addq %rdx, %rcx
 movq %rcx, %rdi
 callq print_int
@@ -9089,31 +9113,31 @@ a small immediate as the last argument of \code{addi}, as in
 section~\ref{sec:patch-s0}. A move of an immediate into a register
 becomes a load immediate, \code{li}. In addition, we recommend
 deleting all the trivial moves whose source and destination are the
-same location, such as \code{mv a1, a1}.
+same location, such as \code{mv a0, a0}.
 %
 The following is the output of \code{patch\_instructions} on the
 running example.
 \begin{transformation}
 \begin{lstlisting}
-mv a1, 1
-mv a0, 42
-add a1, a1, 7
-mv a1, a1
+mv a0, 1
+mv a1, 42
+add a0, a0, 7
+mv a0, a0
+add a1, a0, a1
+sub a0, zero, a0
 add a0, a1, a0
-sub a1, zero, a1
-add a0, a0, a1
 mv a0, a0
 mv a0, a0
 call print_int
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}
-li a1, 1
-li a0, 42
-addi a1, a1, 7
+li a0, 1
+li a1, 42
+addi a0, a0, 7
+add a1, a0, a1
+sub a0, zero, a0
 add a0, a1, a0
-sub a1, zero, a1
-add a0, a0, a1
 call print_int
 \end{lstlisting}
 \end{transformation}
@@ -9178,16 +9202,16 @@ restores it.
 % X86Arch.minimal_registers_for_alloc = ['rbx'] and
 % X86Arch.use_minimal_set_of_registers(True).
 
-The coloring of section~\ref{sec:graph-coloring} gives \code{z},
-\code{w}, and \code{tmp.1} color $0$, so they are assigned to
-\code{rbx}, and it gives \code{y}, \code{tmp.0}, \code{v}, and
-\code{x} color $1$, so they are spilled. They share one stack
-location because no two of them interfere. The prelude saves
-\code{rbx} at \code{-8(\%rbp)}, and the spilled variables must be
-placed lower on the stack than the saved callee-saved registers, so
-they are placed at \code{-16(\%rbp)}. For example, \code{v = 1}
-becomes \code{movq \$1, -16(\%rbp)} and \code{w = 42} becomes
-\code{movq \$42, \%rbx}.
+The coloring of section~\ref{sec:graph-coloring} gives \code{tmp.0},
+\code{y}, \code{v}, \code{x}, and \code{tmp.1} color $0$, so they are
+assigned to \code{rbx}, and it gives \code{z} and \code{w} color $1$,
+so they are spilled. They share one stack location because they do
+not interfere. The prelude saves \code{rbx} at \code{-8(\%rbp)}, and
+the spilled variables must be placed lower on the stack than the
+saved callee-saved registers, so they are placed at
+\code{-16(\%rbp)}. For example, \code{v = 1} becomes
+\code{movq \$1, \%rbx} and \code{w = 42} becomes
+\code{movq \$42, -16(\%rbp)}.
 
 In the prelude\index{subject}{prelude} of the
 \code{main} function, we push \code{rbx} onto the stack because it is
@@ -9216,11 +9240,11 @@ main:
     movq %rsp, %rbp
     pushq %rbx
     subq $8, %rsp
-    movq $1, -16(%rbp)
-    movq $42, %rbx
-    addq $7, -16(%rbp)
-    addq -16(%rbp), %rbx
-    negq -16(%rbp)
+    movq $1, %rbx
+    movq $42, -16(%rbp)
+    addq $7, %rbx
+    addq %rbx, -16(%rbp)
+    negq %rbx
     addq -16(%rbp), %rbx
     movq %rbx, %rdi
     callq print_int
@@ -9286,17 +9310,17 @@ conclusion restores it.
 % RiscVArch.minimal_registers_for_alloc = ['s1'] and
 % RiscVArch.use_minimal_set_of_registers(True).
 
-The coloring of section~\ref{sec:graph-coloring} gives \code{z},
-\code{w}, and \code{tmp.1} color $0$, so they are assigned to
-\code{s1}, and it gives \code{y}, \code{tmp.0}, \code{v}, and
-\code{x} color $1$, so they are spilled. They share one stack location
-because no two of them interfere. The prelude saves \code{s1} at
-\code{-8(fp)}, and the spilled variables are placed below it, at
-\code{-16(fp)}. For example, \code{w = 42} becomes \code{li s1, 42}.
-Because RISC-V arithmetic instructions take only registers, the
-arithmetic on the spilled variables goes through the scratch register
-\code{t0}, which \code{patch\_instructions} loads from and stores to
-\code{-16(fp)}: \code{v = 1} becomes \code{li t0, 1} followed by
+The coloring of section~\ref{sec:graph-coloring} gives \code{tmp.0},
+\code{y}, \code{v}, \code{x}, and \code{tmp.1} color $0$, so they are
+assigned to \code{s1}, and it gives \code{z} and \code{w} color $1$,
+so they are spilled. They share one stack location because they do
+not interfere. The prelude saves \code{s1} at \code{-8(fp)}, and the
+spilled variables are placed below it, at \code{-16(fp)}. For example,
+\code{v = 1} becomes \code{li s1, 1}. Because only the load and store
+instructions of RISC-V access memory, the operations on the
+spilled variables go through the scratch register \code{t0}, which
+\code{patch\_instructions} loads from and stores to \code{-16(fp)}:
+\code{w = 42} becomes \code{li t0, 42} followed by
 \code{sd t0, -16(fp)}.
 
 In the prelude\index{subject}{prelude} of the \code{main} function,
@@ -9326,19 +9350,16 @@ main:
     sd fp, 16(sp)
     addi fp, sp, 16
     sd s1, -8(fp)
-    li t0, 1
+    li s1, 1
+    li t0, 42
     sd t0, -16(fp)
-    li s1, 42
+    addi s1, s1, 7
     ld t0, -16(fp)
-    addi t0, t0, 7
+    add t0, s1, t0
     sd t0, -16(fp)
+    sub s1, zero, s1
     ld t0, -16(fp)
     add s1, t0, s1
-    ld t0, -16(fp)
-    sub t0, zero, t0
-    sd t0, -16(fp)
-    ld t0, -16(fp)
-    add s1, s1, t0
     mv a0, s1
     call print_int
     ld s1, -8(fp)
@@ -9464,9 +9485,9 @@ Move biasing also helps on x86 in the following program, in which
 the value read by \code{input\_int} becomes the argument of
 \code{print} after one addition.
 \begin{lstlisting}
-x = input_int()
-y = x + 10
-print(y)
+y = input_int()
+x = y + 10
+print(x)
 \end{lstlisting}
 Its \LangVarReg{} form is shown next, on the left, and the
 code that the register allocator described so far, without move
@@ -9475,9 +9496,9 @@ conclusion).
 \begin{transformation}
 \begin{lstlisting}
 %rax = input_int()
-x = %rax
-y = x + 10
-%rdi = y
+y = %rax
+x = y + 10
+%rdi = x
 print(%rdi)
 \end{lstlisting}
 \compilesto
@@ -9492,21 +9513,29 @@ callq print_int
 No two of \code{x}, \code{y}, and \code{\%rdi} interfere, so the
 allocator gives \code{x} and \code{y} the lowest color, $0$, which is
 \code{rcx}. Had it chosen \code{rdi} instead, the move
-\code{\%rdi = y} would disappear.
-Here \code{x} is move related to \code{\%rax} and to
-\code{y}, and \code{y} is move related to \code{\%rdi}.
-With move biasing, the allocator first colors \code{y}, which
-is move related to \code{\%rdi}, whose color is $3$. So \code{y} gets
-color $3$. Then \code{x} is move related to \code{y} (color $3$) and
-to \code{\%rax}, which is not an allocatable register and has a
-negative color, so \code{x} also gets color $3$. With \code{x} and
-\code{y} in \code{rdi}, the code becomes
+\code{\%rdi = x} would disappear.
+Here \code{y} is move related to \code{\%rax} and to
+\code{x}, and \code{x} is move related to \code{\%rdi}.
+With move biasing, the allocator first colors \code{x}, because
+\code{x} and \code{y} are equally saturated and \code{x} comes first
+by name. It is move related to \code{\%rdi}, whose color is $3$, so
+\code{x} gets color $3$. Then \code{y} is move related to \code{x}
+(color $3$) and to \code{\%rax}, which is not an allocatable register
+and has a negative color, so \code{y} also gets color $3$. With
+\code{x} and \code{y} in \code{rdi}, the code becomes
 \begin{lstlisting}
 callq read_int
 movq %rax, %rdi
 addq $10, %rdi
 callq print_int
 \end{lstlisting}
+Move biasing follows only the colors that are already assigned, so
+the order matters. In the program with the names swapped,
+\code{x = input\_int()}, \code{y = x + 10}, \code{print(y)}, the
+allocator colors \code{x} first, before \code{y} has a color, so
+\code{x} gets color $0$. Then \code{y} is move related to \code{x}
+(color $0$) and to \code{\%rdi} (color $3$), and it takes the smaller
+color, $0$, so the code is the one without move biasing.
 \end{arch}
 \begin{arch}[subsection]{riscv}
 In this program, \code{x} gets the callee-saved register \code{s1},
@@ -9541,7 +9570,7 @@ call print_int
 
 A program in which the value read by \code{input\_int} becomes the
 argument of \code{print} after one addition, such as
-\code{x = input\_int()}, \code{y = x + 10}, \code{print(y)}, needs
+\code{y = input\_int()}, \code{x = y + 10}, \code{print(x)}, needs
 no move biasing on RISC-V, because the register \code{a0} is both the
 return register and the first argument register, and it is color $0$.
 So \code{x} and \code{y} are put in \code{a0} even without move
