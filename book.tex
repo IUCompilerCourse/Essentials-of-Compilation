@@ -15157,7 +15157,7 @@ for the compilation of \LangLoop{}.
 This section describes two enhancements to the register allocator,
 for students who are looking for an extra challenge. The DSATUR
 algorithm (figure~\ref{fig:satur-algo}) does not consider how often
-a variable is used. It breaks ties in saturation arbitrarily, and a
+a variable is used. It breaks ties in saturation by name, and a
 variable that finds no free register goes to the stack, even if a
 neighbor that is used less often holds a register. With loops, this
 matters more, because a use inside a loop happens on every
@@ -15186,35 +15186,33 @@ callee-saved register. In the loop, \code{a}, \code{b}, \code{n},
 variables must be spilled; the question is which two. The following
 listings show the loop as compiled by plain DSATUR, by DSATUR with
 ties broken by spill cost, and by DSATUR with ties broken by spill
-cost and with eviction. In all three, \code{a} is spilled.
+cost and with eviction.
 
 %% The listings below are the loop blocks of tests/loop/spill_costs.py,
-%% compiled by the python-compiler (#69) with --small-register-set and
-%% PYTHONHASHSEED=0: loop for DSATUR, the tie variant of
-%% experiments/spill-costs/allocators.py, and loop_ch. The tie and
-%% eviction listings are the same for every PYTHONHASHSEED; the DSATUR
-%% listing is not, because DSATUR breaks ties by the order of a set.
+%% compiled by the python-compiler (#69, rebased onto #76) with
+%% --small-register-set: loop for DSATUR, the tie variant of
+%% experiments/spill-costs/allocators.py, and loop_ch.
 \begin{arch}[paragraph]{x86}
 The registers are \code{rsi}, \code{rdi}, and \code{rbx}. DSATUR
-spills \code{s}, so the loop makes three memory accesses in each
-iteration: it reads \code{s} for \code{t = t + s}, and
-\code{addq \%rbx, -24(\%rbp)} reads and writes \code{s}. Breaking ties
-by spill cost spills \code{t} instead, which leaves two accesses:
+spills \code{b} and \code{t}, so the loop makes three memory accesses
+in each iteration: \code{addq \%rdi, -24(\%rbp)} reads and writes
+\code{t}, and \code{s = s + b} reads \code{b}. Breaking ties by spill
+cost spills \code{a} and \code{t} instead, which leaves two accesses:
 \code{addq \%rsi, -24(\%rbp)} reads and writes \code{t}. With
-eviction, \code{t} gets \code{rbx}, \code{b} is spilled, and one
-access is left, the read of \code{b}.
+eviction, \code{t} gets \code{rbx}, \code{a} and \code{b} are spilled,
+and one access is left, the read of \code{b}.
 \begin{center}
 \begin{minipage}[t]{0.32\textwidth}
 DSATUR
 \begin{lstlisting}
 loop.2:
-    cmpq $0, %rdi
+    cmpq $0, %rsi
     jg block.3
     jmp block.4
 block.3:
-    addq -24(%rbp), %rsi
-    addq %rbx, -24(%rbp)
-    subq $1, %rdi
+    addq %rdi, -24(%rbp)
+    addq -16(%rbp), %rdi
+    subq $1, %rsi
     jmp loop.2
 \end{lstlisting}
 \end{minipage}
@@ -15253,25 +15251,26 @@ block.3:
 
 \begin{arch}[paragraph]{riscv}
 The registers are \code{a0}, \code{a1}, and \code{s1}. DSATUR spills
-\code{s}, so the loop makes three loads and stores in each iteration:
-two loads of \code{s} and a store of \code{s}. Breaking ties by spill
-cost spills \code{t} instead, which leaves a load and a store of
-\code{t}. With eviction, \code{t} gets \code{s1}, \code{b} is spilled,
-and one load is left, the load of \code{b}.
+\code{b} and \code{t}, so the loop makes three loads and stores in
+each iteration: a load and a store of \code{t} and a load of
+\code{b}. Breaking ties by spill cost spills \code{a} and \code{t}
+instead, which leaves a load and a store of \code{t}. With eviction,
+\code{t} gets \code{s1}, \code{a} and \code{b} are spilled, and one
+load is left, the load of \code{b}.
 \begin{center}
 \begin{minipage}[t]{0.33\textwidth}
 DSATUR
 \begin{lstlisting}
 loop.2:
-    blt zero, a1, block.3
+    blt zero, a0, block.3
     j block.4
 block.3:
     ld t0, -24(fp)
-    add a0, a0, t0
-    ld t0, -24(fp)
-    add t0, t0, s1
+    add t0, t0, a1
     sd t0, -24(fp)
-    addi a1, a1, -1
+    ld t0, -16(fp)
+    add a1, a1, t0
+    addi a0, a0, -1
     j loop.2
 \end{lstlisting}
 \end{minipage}
@@ -15353,16 +15352,19 @@ In the example, \code{a} and \code{b} interfere with \code{a0} and
 \code{a1}, so they come first, both with saturation $2$.
 \end{arch}
 
-With ties broken by spill cost, \code{b} ($12$) goes before \code{a}
-($2$) and takes the callee-saved register, and \code{a} finds no free
-register and gets a stack location. (Plain DSATUR happened to make the
-same choice here.) Next, \code{n}, \code{s}, and \code{t} each
-interfere with \code{a} and \code{b}, so each has saturation $2$.
-Plain DSATUR happened to pick \code{t}, which took the first
-caller-saved register, then \code{n}, which took the second, so
-\code{s}, the variable with the highest spill cost, found no free
-register. With ties broken by spill cost, \code{s} ($32$) goes first,
-then \code{n} ($31$), and \code{t} ($22$) finds no free register.
+Plain DSATUR breaks this tie by name, so \code{a} goes first and
+takes the callee-saved register, and \code{b} finds no free register
+and gets a stack location, although \code{b} costs $12$ and \code{a}
+only $2$. With ties broken by spill cost, \code{b} goes before
+\code{a} and takes the callee-saved register, and \code{a} gets a
+stack location. Next, \code{n}, \code{s}, and \code{t} each interfere
+with \code{a} and \code{b}, so each has saturation $2$. Plain DSATUR
+takes them by name: \code{n} takes the first caller-saved register,
+\code{s} the second, and \code{t} finds no free register. With ties
+broken by spill cost, \code{s} ($32$) goes first, then \code{n}
+($31$), and \code{t} ($22$) again finds no free register. So the two
+differ only in whether \code{a} or \code{b} is spilled, which is the
+difference between two and three memory accesses per iteration.
 
 \subsection{Eviction}
 
