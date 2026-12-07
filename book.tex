@@ -18876,6 +18876,7 @@ When these operators are applied to tuples, leave them as is.
 
 
 \subsection{Bounds Checking}
+\label{sec:check-bounds-Lvecof}
 
 Recall that the interpreter for \LangArray{} signals a
 \racket{\code{trapped-error}}\python{\code{TrappedError}}
@@ -18888,6 +18889,39 @@ a new pass named \code{check\_bounds} that inserts code around each
 or equal to zero and less than the array's length. If not, the program
 should halt, for which we recommend using a new primitive operation
 named \code{exit}.
+
+{\if\edition\pythonEd\pythonColor
+%
+The test $0 \leq i$ and $i < \itm{len}$ seems to need two comparisons,
+but a single comparison suffices if it treats its operands as
+\emph{unsigned} numbers. For this purpose we introduce a new
+comparison operator, the AST class \code{ULt} (unsigned less-than),
+which we write as \code{<u} in concrete syntax. Python has no such
+operator, so \code{ULt} appears only in the programs that the compiler
+produces. The \code{check\_bounds} pass translates the loading of an
+array element as follows, and the storing of an element in the same
+way.
+\begin{lstlisting}
+array_load(|$e_1$|, |$e_2$|)
+|$\Longrightarrow$|
+begin:
+    |$t$| = |$e'_1$|
+    |$i$| = |$e'_2$|
+    array_load(|$t$|, |$i$|) if |$i$| <u array_len(|$t$|) else exit()
+\end{lstlisting}
+The comparison \code{$i$ <u array\_len($t$)} reads the 64 bits of each
+operand as an unsigned number, from $0$ to $2^{64}-1$, even though the
+index $i$ is a signed integer. This deliberately misreads $i$, and the
+misreading is what makes one comparison enough. In two's complement, a
+negative $i$ has the same bits as the unsigned number $i + 2^{64}$,
+which is at least $2^{63}$. For example, $-1$ has the bits of
+$2^{64}-1$. The length of an array is never negative, so it is less
+than $2^{63}$. Therefore a negative index is never below the length as
+an unsigned number, and \code{$i$ <u array\_len($t$)} is true exactly
+when $0 \leq i$ and $i < \code{array\_len}(t)$. We use it because it
+saves a comparison and a conditional jump on every access to an array
+element.
+\fi}
 
 %% \subsection{Reveal Casts}
 
@@ -18985,6 +19019,50 @@ that compute the offset at runtime.
 
 Compile the \code{exit} primitive into a call to the \code{exit}
 function of the C standard library, with an argument of $255$.
+
+{\if\edition\pythonEd\pythonColor
+%
+Translate the unsigned comparison \code{<u} of the bounds check like
+the other comparisons, but with the condition of the architecture that
+compares unsigned numbers. The instruction compares the same 64 bits
+that a signed comparison would, and only the condition differs. The
+examples below show the bounds check of \code{v[i]} in the following
+program, which jumps to \code{block.10} to load the element and to
+\code{block.11} to call \code{exit}.
+\begin{lstlisting}
+v = [10, 20, 30]
+i = input_int()
+print(v[i])
+\end{lstlisting}
+
+\begin{arch}[subsubsection]{x86}
+After \code{cmpq}, the condition \code{b} (below) holds if the second
+operand is less than the first as an unsigned number. So the bounds
+check jumps with \code{jb}, and \code{setb} gives the value of a
+\code{<u} comparison. In the example, the index \code{i} is in
+\code{rcx} and the length in \code{rdx}.\\
+\begin{minipage}{0.5\textwidth}
+\begin{lstlisting}
+    cmpq %rdx, %rcx
+    jb block.10
+    jmp block.11
+\end{lstlisting}
+\end{minipage}
+\end{arch}
+
+\begin{arch}[subsubsection]{riscv}
+The instruction \code{bltu} branches if its first operand is less than
+its second as an unsigned number, and \code{sltu} gives the value of a
+\code{<u} comparison. In the example, the index \code{i} is in
+\code{a0} and the length in \code{a1}.\\
+\begin{minipage}{0.5\textwidth}
+\begin{lstlisting}
+    bltu a0, a1, block.10
+    j block.11
+\end{lstlisting}
+\end{minipage}
+\end{arch}
+\fi}
 
 
 %% Also, note that assignment to an array element may appear in
@@ -25193,17 +25271,16 @@ expressions for the index, so the type checker for \LangAny{}
 within bounds. Thus, we insert code to perform bounds checking at
 runtime. The translation for \code{any\_load} is as follows.
 The index must be at least zero and less than the length, and the
-test of the second \code{IfExp} checks both, in the form that
-\code{shrink} (section~\ref{sec:shrink-Lif}) gives to an \code{and}.
+test of the second \code{IfExp} checks both with one unsigned
+comparison, \code{ULt}, for the reason given in
+section~\ref{sec:check-bounds-Lvecof}.
 
 \begin{lstlisting}
 Call(Name('any_load'), [|$e_1$|,|$e_2$|])
 |$\Rightarrow$|
 Block([Assign([|$t$|], |$e'_1$|), Assign([|$i$|], |$e'_2$|)],
       IfExp(Compare(TagOf(|$t$|), [Eq()], [Constant(2)]),
-            IfExp(IfExp(Compare(|$i$|, [GtE()], [Constant(0)]),
-                        Compare(|$i$|, [Lt()], [Call(Name('any_len'), [|$t$|])]),
-                        Constant(False)),
+            IfExp(Compare(|$i$|, [ULt()], [Call(Name('any_len'), [|$t$|])]),
                   Call(Name('any_load_unsafe'), [|$t$|, |$i$|]),
                   Call(Name('exit'), [])),
             Call(Name('exit'), [])))
@@ -27751,9 +27828,7 @@ Begin([Assign([|$t$|], |$e'_1$|), Assign([|$i$|], |$e'_2$|),
        If(IfExp(Compare(TagOf(|$t$|), [Eq()], [Constant(2)]),
                 Call(Name('any_is_array'), [|$t$|]),
                 Constant(False)),
-          [If(IfExp(Compare(|$i$|, [GtE()], [Constant(0)]),
-                    Compare(|$i$|, [Lt()], [Call(Name('any_len'), [|$t$|])]),
-                    Constant(False)),
+          [If(Compare(|$i$|, [ULt()], [Call(Name('any_len'), [|$t$|])]),
               [Expr(Call(Name('any_store_unsafe'), [|$t$|, |$i$|, |$e'_3$|]))],
               [Expr(Call(Name('exit'), []))])],
           [Expr(Call(Name('exit'), []))])],
