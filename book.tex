@@ -11496,31 +11496,31 @@ start:
     x = input_int()
     y = input_int()
     if x < 1:
-      goto block.6
-    else:
-      goto block.7
-block.6:
-    if x == 0:
-      goto block.4
-    else:
-      goto block.5
-block.7:
-    if x == 2:
       goto block.4
     else:
       goto block.5
 block.4:
-    tmp.0 = (y + 2)
-    goto block.3
+    if x == 0:
+      goto block.2
+    else:
+      goto block.3
 block.5:
-    tmp.0 = (y + 10)
-    goto block.3
+    if x == 2:
+      goto block.2
+    else:
+      goto block.3
+block.2:
+    tmp.0 = (y + 2)
+    goto block.1
 block.3:
+    tmp.0 = (y + 10)
+    goto block.1
+block.1:
     print(tmp.0)
     return 0
 \end{lstlisting}
 \end{minipage}
-\end{tabular} 
+\end{tabular}
 \fi}
 \end{tcolorbox}
 \caption{Translation from \LangIfANF{} to \LangCIf{}
@@ -12029,27 +12029,27 @@ and then the comparison \racket{\code{(< x 1)}}\python{\code{x < 1}}
 in the predicate of the inner \key{if}.  In the output of
 \code{explicate\_control}, in the
 block labeled \code{start}, two assignment statements are followed by an
-\code{if} statement that branches to \racket{\code{block\_4}}\python{\code{block.6}}
-or \racket{\code{block\_5}}\python{\code{block.7}}.
+\code{if} statement that branches to \racket{\code{block\_4}}\python{\code{block.4}}
+or \racket{\code{block\_5}}\python{\code{block.5}}.
 The blocks associated with those labels contain the
 translations of the code
 \racket{\code{(eq? x 0)}}\python{\code{x == 0}}
 and
 \racket{\code{(eq? x 2)}}\python{\code{x == 2}},
 respectively.  In particular, we start
-\racket{\code{block\_4}}\python{\code{block.6}}
+\racket{\code{block\_4}}\python{\code{block.4}}
 with the comparison
 \racket{\code{(eq? x 0)}}\python{\code{x == 0}}
-and then branch to \racket{\code{block\_2}}\python{\code{block.4}}
-or \racket{\code{block\_3}}\python{\code{block.5}},
+and then branch to \racket{\code{block\_2}}\python{\code{block.2}}
+or \racket{\code{block\_3}}\python{\code{block.3}},
 which correspond to the two branches of the outer \key{if}, that is,
 \racket{\code{(+ y 2)}}\python{\code{y + 2}} and
 \racket{\code{(+ y 10)}}\python{\code{y + 10}}.
 %
-The story for \racket{\code{block\_5}}\python{\code{block.7}}
-is similar to that of \racket{\code{block\_4}}\python{\code{block.6}}.
+The story for \racket{\code{block\_5}}\python{\code{block.5}}
+is similar to that of \racket{\code{block\_4}}\python{\code{block.4}}.
 %
-\python{The \code{block.3} is the translation of the \code{print} statement.}
+\python{The \code{block.1} is the translation of the \code{print} statement.}
 
 
 {\if\edition\racketEd
@@ -13200,7 +13200,7 @@ block_7:
 \fi}
 {\if\edition\pythonEd
 The following example program falls into this
-case, and it creates the unused \code{block.9}.       
+case, and it creates the unused \code{block.1}.
 \begin{center}
 \begin{minipage}{0.4\textwidth}
 % if/if_true.py
@@ -13217,11 +13217,11 @@ $\Rightarrow\qquad\qquad$
 \begin{lstlisting}
 start:
     print(0)
-    goto block.8
-block.9:
+    goto block.0
+block.1:
     print(x)
-    goto block.8
-block.8:
+    goto block.0
+block.0:
     return 0
 \end{lstlisting}
 \end{minipage}
@@ -13413,9 +13413,9 @@ $\Rightarrow$
 \begin{lstlisting}
 start:
     print(0)
-    goto block.4
-    
-block.4:
+    goto block.0
+
+block.0:
     return 0
 \end{lstlisting}
 \end{minipage}
@@ -20238,6 +20238,10 @@ $n$ is the arity of the function.\python{\footnote{The arity is not
     needed in this chapter but is used in chapter~\ref{ch:Ldyn}.}}
 This pass is named \code{reveal\_functions} and the output language
 is \LangFunRef{}\index{subject}{Lfunref@\LangFunRef{}}.
+%
+\python{In the concrete syntax of the example programs in this book, we
+  write $\FUNREF{f}{n}$ as the function name in braces, as in
+  \code{\{fun.add\}}, to distinguish it from a variable.}
 
 %is defined in figure~\ref{fig:f1-syntax}.
 %% The concrete syntax for a
@@ -22754,20 +22758,26 @@ Many of our compiler passes rely on being able to connect variable
 uses with their definitions using just the name of the
 variable. However, in the example above, the name of the variable does
 not uniquely determine its definition. To solve this problem we
-recommend implementing a pass named \code{uniquify} that renames every
-variable in the program to make sure that they are all unique.
+recommend implementing a pass named \code{uniquify} that gives a
+unique name to each parameter of every function and every
+\code{lambda}. Renaming the parameters is enough. The local
+variables of a function share one scope, so within a function, a
+name that is not a parameter refers to just one variable. Also, the
+body of a \code{lambda} is an expression, so it cannot assign to a
+variable and thereby create a local variable of its own.
 
 The following shows the result of \code{uniquify} for the example
-above. The \code{x} parameter of function \code{f} is renamed to
-\code{x.0}, and the \code{x} parameter of the first \code{lambda} is
-renamed to \code{x.4}.
+above. The parameters \code{x} and \code{y} of function \code{f} are
+renamed to \code{x.0} and \code{y.1}, and the parameters of the two
+\code{lambda} expressions are renamed to \code{x.2} and \code{y.3}.
+The local variables \code{g} and \code{h} keep their names.
 
 \begin{lstlisting}
 def fun.f(x.0:int, y.1:int) -> Callable[[int], int] :
-  g.2 : Callable[[int], int] = (lambda x.4: x.4 + y.1)
-  h.3 : Callable[[int], int] = (lambda y.5: x.0 + y.5)
+  g : Callable[[int], int] = (lambda x.2: x.2 + y.1)
+  h : Callable[[int], int] = (lambda y.3: x.0 + y.3)
   x.0 = input_int()
-  return g.2
+  return g
 
 def main() -> int :
   print(fun.f(0, 10)(32))
@@ -22849,7 +22859,8 @@ side of assignments.  The variables \code{x} and \code{z} occur free
 inside the \code{lambda}. Thus, variable \code{x} needs to be boxed
 but not \code{y} or \code{z}.  The boxing of \code{x} consists of
 three transformations: initialize \code{x} with a tuple whose element
-is uninitialized, replace reads from \code{x} with tuple reads, and
+is uninitialized\python{ (written \code{uninitialized(int)} for an
+uninitialized value of type \code{int})}, replace reads from \code{x} with tuple reads, and
 replace each assignment to \code{x} with a tuple write. The output of
 \code{convert\_assignments} for this example is as follows:
 %
@@ -22870,17 +22881,17 @@ replace each assignment to \code{x} with a tuple write. The output of
 %
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def fun.g(z : int)-> int:
+def fun.g(z.0 : int)-> int:
   x = (uninitialized(int),)
   x[0] = 0
   y = 0
-  f : Callable[[int], int] = (lambda a: a + x[0] + z)
+  f : Callable[[int], int] = (lambda a.1: a.1 + x[0] + z.0)
   x[0] = 10
   y = 12
   return f(y)
 
 def main() -> int:
-  print(fun.g(20))
+  print({fun.g}(20))
   return 0
 \end{lstlisting}
 \fi}
@@ -22988,9 +22999,18 @@ def g(x : int) -> int:
 \end{lstlisting}
 \fi}
 %
+{\if\edition\racketEd
 \noindent We box parameter \code{x} by creating a local variable named
 \code{x} that is initialized to a tuple whose contents is the value of
-the parameter, which is renamed to \racket{\code{x\_0}}\python{\code{x.0}}.
+the parameter, which is renamed to \code{x\_0}.
+\fi}
+{\if\edition\pythonEd\pythonColor
+\noindent The \code{uniquify} pass renames the parameter \code{x} to
+\code{x.0}. We box it by creating a local variable named \code{x.0}
+that is initialized to a tuple whose contents is the value of the
+parameter, which is renamed to \code{x.2}. The body then reads and
+writes the tuple through \code{x.0}.
+\fi}
 %
 {\if\edition\racketEd
 \begin{lstlisting}
@@ -23006,10 +23026,10 @@ the parameter, which is renamed to \racket{\code{x\_0}}\python{\code{x.0}}.
 %
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def g(x.0 : int)-> int:
-  x = (x.0,)
-  f : Callable[[int], int] = (lambda a: a + x[0])
-  x[0] = 10
+def fun.g(x.2 : int)-> int:
+  x.0 = (x.2,)
+  f : Callable[[int], int] = (lambda a.1: a.1 + x.0[0])
+  x.0[0] = 10
   return f(32)
 \end{lstlisting}
 \fi}
@@ -23054,6 +23074,8 @@ Lambda([|$x_1,\ldots,x_n$|], |\itm{body}|)
 |$\Rightarrow$|
 Closure(|$n$|, [FunRef(|\itm{name}|, |$n$|), |$\itm{fvs}_1$, \ldots, $\itm{fvs}_m$|])
 \end{lstlisting}
+In the concrete syntax of the example programs, we write this closure
+as \code{closure\{}$n$\code{\}(\{}\itm{name}\code{\}, }$\itm{fvs}_1$\code{, }$\ldots$\code{, }$\itm{fvs}_m$\code{)}.
 \fi}
 %
 In addition to transforming each \key{Lambda} AST node into a
@@ -23133,7 +23155,8 @@ is generated for function application. So this type describes only the
 first component of the closure tuple. At runtime the tuple may have
 more components, but we ignore them at this point.}
 %
-\python{The type for the closure is \code{Bottom()}, which the type
+\python{The type for the closure is \code{Bottom()} (written
+  \code{bottom} in the example programs), which the type
   checker considers equal to every type. We do not give the closure a
   tuple type because (1) the types of the free variables are not
   available in this context, (2) two functions of the same type can
@@ -23271,26 +23294,27 @@ print(g(11) + h(15))
 \end{lstlisting}
 $\Rightarrow$
 \begin{lstlisting}
-def lambda.0(fvs.1: tuple[bot,int,tuple[int]], z: int) -> int:
-  x = fvs.1[1]
-  y = fvs.1[2]
-  return (x + y[0] + z)
+def lambda.2(fvs.3: tuple[bottom,int,tuple[int]],
+             z.1: int) -> int:
+  x.0 = fvs.3[1]
+  y = fvs.3[2]
+  return (x.0 + y[0] + z.1)
 
-def fun.f(fvs.2: tuple[bot], x: int)
-      -> tuple[Callable[[bot,int],int]]:
+def fun.f(fvs.4: bottom, x.0: int)
+      -> tuple[Callable[[bottom,int],int]]:
   y = (uninitialized(int),)
   y[0] = 4
-  return closure{1}({lambda.0}, x, y)
+  return closure{1}({lambda.2}, x.0, y)
 
 def main() -> int:
-  g = (begin: clos.3 = closure{1}({fun.f})
-               clos.3[0](clos.3, 5))
-  h = (begin: clos.4 = closure{1}({fun.f})
-               clos.4[0](clos.4, 3))
-  print((begin: clos.5 = g
-                 clos.5[0](clos.5, 11))
-       + (begin: clos.6 = h
-                  clos.6[0](clos.6, 15)))
+  g = (begin: clos.5 = closure{1}({fun.f})
+               clos.5[0](clos.5, 5))
+  h = (begin: clos.6 = closure{1}({fun.f})
+               clos.6[0](clos.6, 3))
+  print((begin: clos.7 = g
+                 clos.7[0](clos.7, 11))
+       + (begin: clos.8 = h
+                  clos.8[0](clos.8, 15)))
   return 0
 \end{lstlisting}
 \fi}
@@ -23594,15 +23618,15 @@ all functions, obtaining the following output for this program:
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def fun.tail_sum(fvs.3:bot,n.0:int,s.1:int) -> int :
+def fun.tail_sum(fvs.3:bottom,n.0:int,s.1:int) -> int :
   if n.0 == 0:
     return s.1
   else:
-    return (begin: clos.2 = (fun.tail_sum,)
+    return (begin: clos.2 = closure{2}({fun.tail_sum})
                    clos.2[0](clos.2, n.0 - 1, n.0 + s.1))
 
 def main() -> int :
-  print((begin: clos.4 = (fun.tail_sum,)
+  print((begin: clos.4 = closure{2}({fun.tail_sum})
                 clos.4[0](clos.4, 3, 0)) + 36)
   return 0
 \end{lstlisting}
@@ -23711,15 +23735,16 @@ print(f(21))
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def lambda.3(fvs.4:tuple[bot,tuple[int]], x.2:int) -> int:
-  y.1 = fvs.4[1]
-  return x.2 + y.1[0]
+def lambda.1(fvs.2:tuple[bottom,tuple[int]], x.0:int) -> int:
+  y = fvs.2[1]
+  return x.0 + y[0]
 
 def main() -> int:
-  y.1 = (777,)
-  y.1[0] = input_int()
-  f.0 = (lambda.3, y.1)
-  print((let clos.5 = f.0 in clos.5[0](clos.5, 21)))
+  y = (uninitialized(int),)
+  y[0] = input_int()
+  f = closure{1}({lambda.1}, y)
+  print((begin: clos.3 = f
+                clos.3[0](clos.3, 21)))
   return 0
 \end{lstlisting}
 \fi}
@@ -23738,10 +23763,10 @@ def main() -> int:
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
 def main() -> int:
-  y.1 = (777,)
-  y.1[0] = input_int()
-  f.0 = (lambda.3, y.1)
-  print(lambda.3(f.0, 21))
+  y = (uninitialized(int),)
+  y[0] = input_int()
+  f = closure{1}({lambda.1}, y)
+  print({lambda.1}(f, 21))
   return 0
 \end{lstlisting}
 \fi}
@@ -26267,8 +26292,18 @@ is generated in a new pass named \code{cast\_insert}.  The output of
 \code{cast\_insert} is a program in the \LangCast{} language, which
 simply adds \code{Cast} and \CANYTY{} to \LangLam{}.
 %
+\python{In the concrete syntax of the example programs, we write
+  \code{Cast(}$e$\code{, }$T_1$\code{, }$T_2$\code{)} as
+  \code{cast(}$e$\code{, }$T_1$\code{, }$T_2$\code{)}; it converts
+  the value of $e$ from type $T_1$ to type $T_2$.}
+%
 Figure~\ref{fig:map-cast} shows the output of \code{cast\_insert} for
-\code{map} and \code{maybe\_inc}.  The idea is that \code{Cast} is
+\code{map} and \code{maybe\_inc}.
+\python{The passes \code{shrink}, \code{uniquify}, and
+  \code{reveal\_functions} come before \code{cast\_insert}
+  (figure~\ref{fig:Lgradual-passes}), so the functions and
+  parameters already have their new names.}
+The idea is that \code{Cast} is
 inserted every time the type checker encounters two types that are
 consistent but not equal. In the \code{inc} function, \code{x} is
 cast to \INTTY{} and the result of the \code{+} is cast to
@@ -26300,18 +26335,22 @@ In the next section we see how to interpret the \code{Cast} node.
 \fi}
 {\if\edition\pythonEd\pythonColor        
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def map(f : Callable[[int], int], v : tuple[int,int]) -> tuple[int,int]:
-  return f(v[0]), f(v[1])
-def inc(x : Any) -> Any:
-  return Cast(Cast(x, Any, int) + 1, int, Any)
-def true() -> Any:
-  return Cast(True, bool, Any)
-def maybe_inc(x : Any) -> Any:
-  return inc(x) if input_int() == 0 else true()
+def fun.map(f.2 : Callable[[int], int], v.3 : tuple[int,int])
+      -> tuple[int,int]:
+  return f.2(v.3[0]), f.2(v.3[1])
+def fun.inc(x.4 : Any) -> Any:
+  return cast(cast(x.4, Any, int) + 1, int, Any)
+def fun.true() -> Any:
+  return cast(True, bool, Any)
+def fun.maybe_inc(x.5 : Any) -> Any:
+  return {fun.inc}(x.5) if input_int() == 0 else {fun.true}()
 
-t = map(Cast(maybe_inc, Callable[[Any], Any], Callable[[int], int]),
-        (0, 41))
-print(t[1])
+def main() -> int:
+  t = {fun.map}(cast({fun.maybe_inc}, Callable[[Any], Any],
+                     Callable[[int], int]),
+                (0, 41))
+  print(t[1])
+  return 0
 \end{lstlisting}
 \fi}
 \vspace{-5pt}
@@ -27251,6 +27290,14 @@ tuples of functions.
 Figure~\ref{fig:map-bang-lower-cast} shows the output of
 \code{lower\_casts} on the example given in figure~\ref{fig:map-bang}
 that involves casting an array of integers to an array of \CANYTY{}.
+In the concrete syntax of the example programs, we write
+\code{Inject(}$e$\code{, }$T$\code{)} as \code{inject(}$e$\code{, }$T$\code{)},
+\code{Project(}$e$\code{, }$T$\code{)} as \code{project(}$e$\code{, }$T$\code{)},
+and a \code{ListProxy} for array $e$ with source type $T_1$ and target
+type $T_2$ as \code{array\_proxy(}$e$\code{, }$T_1$\code{, }$T_2$\code{)},
+leaving out its functions for reading and writing.
+The figure also leaves out the bounds checks that \code{check\_bounds}
+inserts around \code{array\_load} and \code{array\_store}.
 
 \fi}
 
@@ -27282,18 +27329,18 @@ that involves casting an array of integers to an array of \CANYTY{}.
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def fun.map_inplace(f : Callable[[int], int], v : list[Any]) -> void:
+def fun.map_inplace(f.2 : Callable[[int], int], v.3 : list[Any]) -> void:
   i = 0
-  while i != array_len(v):
-    array_store(v, i, inject(f(project(array_load(v, i), int)), int))
+  while i != array_len(v.3):
+    array_store(v.3, i, inject(f.2(project(array_load(v.3, i), int)), int))
     i = (i + 1)
 
-def fun.inc(x : int) -> int:
-  return (x + 1)
+def fun.inc(x.4 : int) -> int:
+  return (x.4 + 1)
 
 def main() -> int:
   v = [0, 41]
-  fun.map_inplace(fun.inc, array_proxy(v, list[int], list[Any]))
+  {fun.map_inplace}({fun.inc}, array_proxy(v, list[int], list[Any]))
   print(array_load(v, 1))
   return 0
 \end{lstlisting}
@@ -27336,14 +27383,16 @@ call to \code{map} is wrapped in a \code{lambda}.
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-def fun.map(f : Callable[[int], int], v : tuple[int,int]) -> tuple[int,int]:
-  return (f(v[0]), f(v[1]),)
+def fun.map(f.2 : Callable[[int], int], v.3 : tuple[int,int])
+      -> tuple[int,int]:
+  return (f.2(v.3[0]), f.2(v.3[1]),)
 
-def fun.inc(x : any) -> any:
-  return inject((project(x, int) + 1), int)
+def fun.inc(x.4 : Any) -> Any:
+  return inject((project(x.4, int) + 1), int)
 
 def main() -> int:
-  t = fun.map(lambda x: project(fun.inc(inject(x, int)), int), (0, 41,))
+  t = {fun.map}(lambda x.10: project({fun.inc}(inject(x.10, int)), int),
+                (0, 41,))
   print(t[1])
   return 0
 \end{lstlisting}
@@ -29124,6 +29173,13 @@ The output of the \code{resolve} pass on the generic \code{map}
 example is listed in figure~\ref{fig:map-resolve}. Note that the use
 of \code{map} is wrapped in an \code{inst} node, with the parameter
 \code{T} chosen to be \racket{\code{Integer}}\python{\code{int}}.
+%
+\python{In the concrete syntax of the example programs, we write
+  \code{Inst(}$e$\code{, \{}$x_1$\code{:}$T_1$\code{, }$\ldots$\code{\})} as
+  \code{inst(}$e$\code{, \{}$x_1$\code{: }$T_1$\code{, }$\ldots$\code{\})}.
+  The passes \code{shrink}, \code{uniquify}, and \code{reveal\_functions}
+  come before \code{resolve}, so the functions and parameters already
+  have their new names.}
 
 \begin{figure}[tbp]
   % poly_test_2.rkt
@@ -29142,14 +29198,16 @@ of \code{map} is wrapped in an \code{inst} node, with the parameter
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def map(f : Callable[[T],T], tup : tuple[T,T]) -> tuple[T,T]:
-    return (f(tup[0]), f(tup[1]))
+def fun.map(f.0 : Callable[[T],T], tup.1 : tuple[T,T]) -> tuple[T,T]:
+  return (f.0(tup.1[0]), f.0(tup.1[1]))
 
-def add1(x : int) -> int:
-    return x + 1
+def fun.add1(x.2 : int) -> int:
+  return (x.2 + 1)
 
-t = inst(map, {T: int})(add1, (0, 41))
-print(t[1])
+def main() -> int:
+  t = inst({fun.map}, {T: int})({fun.add1}, (0, 41))
+  print(t[1])
+  return 0
 \end{lstlisting}
 \fi}
 \end{tcolorbox}
@@ -29186,15 +29244,15 @@ type parameter \code{T} are replaced by \CANYTY{}, and the generic
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
-def fun.map(f : Callable[[Any],Any], tup : tuple[Any,Any])
+def fun.map(f.0 : Callable[[Any],Any], tup.1 : tuple[Any,Any])
       -> tuple[Any,Any]:
-  return (f(tup[0]), f(tup[1]))
+  return (f.0(tup.1[0]), f.0(tup.1[1]))
 
-def fun.add1(x : int) -> int:
-  return (x + 1)
+def fun.add1(x.2 : int) -> int:
+  return (x.2 + 1)
 
 def main() -> int:
-  t = cast(fun.map, |$T_1$|, |$T_2$|)(fun.add1, (0, 41))
+  t = cast({fun.map}, |$T_1$|, |$T_2$|)({fun.add1}, (0, 41))
   print(t[1])
   return 0
 \end{lstlisting}
