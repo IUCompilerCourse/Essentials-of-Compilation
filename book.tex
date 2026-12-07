@@ -18750,7 +18750,7 @@ class InterpLarray(InterpLtup):
       case Subscript(tup, index, Load()):
         t = self.interp_exp(tup, env)
         n = self.interp_exp(index, env)
-        if n < len(t):
+        if 0 <= n < len(t):
           return t[n]
         else:
           raise TrappedError('array index out of bounds')
@@ -18762,7 +18762,7 @@ class InterpLarray(InterpLtup):
       case Assign([Subscript(tup, index)], value):
         t = self.interp_exp(tup, env)
         n = self.interp_exp(index, env)
-        if n < len(t):
+        if 0 <= n < len(t):
           t[n] = self.interp_exp(value, env)
         else:
           raise TrappedError('array index out of bounds')
@@ -25166,13 +25166,18 @@ expressions for the index, so the type checker for \LangAny{}
 (figure~\ref{fig:type-check-Lany}) cannot guarantee that the index is
 within bounds. Thus, we insert code to perform bounds checking at
 runtime. The translation for \code{any\_load} is as follows.
+The index must be at least zero and less than the length, and the
+test of the second \code{IfExp} checks both, in the form that
+\code{shrink} (section~\ref{sec:shrink-Lif}) gives to an \code{and}.
 
 \begin{lstlisting}
 Call(Name('any_load'), [|$e_1$|,|$e_2$|])
 |$\Rightarrow$|
 Block([Assign([|$t$|], |$e'_1$|), Assign([|$i$|], |$e'_2$|)],
       IfExp(Compare(TagOf(|$t$|), [Eq()], [Constant(2)]),
-            IfExp(Compare(|$i$|, [Lt()], [Call(Name('any_len'), [|$t$|])]),
+            IfExp(IfExp(Compare(|$i$|, [GtE()], [Constant(0)]),
+                        Compare(|$i$|, [Lt()], [Call(Name('any_len'), [|$t$|])]),
+                        Constant(False)),
                   Call(Name('any_load_unsafe'), [|$t$|, |$i$|]),
                   Call(Name('exit'), [])),
             Call(Name('exit'), [])))
