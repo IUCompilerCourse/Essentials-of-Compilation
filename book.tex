@@ -4618,7 +4618,10 @@ The list of variables can be obtained from the \code{locals-types}
 entry in the $\itm{info}$ of the \code{CProgram} node. The
 \code{locals-types} entry is an alist mapping all the variables in the
 program to their types (for now, just \code{Integer}). It is computed
-by \code{type-check-Cvar} in the support code.
+by \code{type-check-Cvar} in the support code, which builds it from a
+hash table, so its order is not the order of the program. The
+listings in this book number the stack locations in the order in
+which the variables first occur in the program.
 %
 The pass \code{prelude\_and\_conclusion} needs to know how much space
 the variables need on the stack, so store the number of variables
@@ -5279,12 +5282,12 @@ destination is not a register, the result is computed in a scratch
 register and then stored. For example, for
 \if\edition\racketEd
 \code{(let ([a (read)]) (let ([b (read)]) (let ([c (+ a b)]) c)))}, the
-instruction \code{add -16(fp), -8(fp), -24(fp)} becomes
+instruction \code{add -24(fp), -8(fp), -16(fp)} becomes
 \begin{lstlisting}
     ld t0, -8(fp)
-    ld t1, -24(fp)
+    ld t1, -16(fp)
     add t0, t0, t1
-    sd t0, -16(fp)
+    sd t0, -24(fp)
 \end{lstlisting}
 \fi
 \if\edition\pythonEd
@@ -8137,22 +8140,6 @@ chapter~\ref{ch:Lvec}.
 \begin{figure}[btp]
 \begin{tcolorbox}[colback=white]
   \centering
-{\if\edition\racketEd
-\begin{lstlisting}[basicstyle=\rmfamily,deletekeywords={for,from,with,is,not,in,find},morekeywords={while},columns=fullflexible]
-Algorithm: DSATUR
-Input: A graph |$G$|
-Output: An assignment |$\mathrm{color}[v]$| for each vertex |$v \in G$|
-
-|$W \gets \mathrm{vertices}(G)$|
-while |$W \neq \emptyset$| do
-    pick a vertex |$u$| from |$W$| with the highest saturation,
-        breaking ties randomly
-    find the lowest color |$c$| that is not in |$\{ \mathrm{color}[v] \;:\; v \in \mathrm{adjacent}(u)\}$|
-    |$\mathrm{color}[u] \gets c$|
-    |$W \gets W - \{u\}$|
-\end{lstlisting}
-\fi}
-{\if\edition\pythonEd
 \begin{lstlisting}[basicstyle=\rmfamily,deletekeywords={for,from,with,is,not,in,find},morekeywords={while},columns=fullflexible]
 Algorithm: DSATUR
 Input: A graph |$G$|
@@ -8166,7 +8153,6 @@ while |$W \neq \emptyset$| do
     |$\mathrm{color}[u] \gets c$|
     |$W \gets W - \{u\}$|
 \end{lstlisting}
-\fi}
 \end{tcolorbox}
 \caption{The saturation-based greedy graph coloring algorithm.}
   \label{fig:satur-algo}
@@ -8200,20 +8186,23 @@ this example.
 \end{tikzpicture}
 \]
 The algorithm says to select a maximally saturated vertex, but they
-are all equally saturated. Any rule for breaking ties gives a correct
-coloring. We use the priority queue of
-figure~\ref{fig:priority-queue}, which here returns \ttm{v.1} first.
-We color \ttm{v.1} with the first available integer, which is $0$,
-and mark $0$ as no longer available for \ttm{w.2}, because it
-interferes with \ttm{v.1}.
+are all equally saturated. We break ties in saturation by picking the
+vertex whose name comes first in string order, which compares names
+character by character as Racket's \code{symbol<?} does. Here it
+is alphabetical order, with \ttm{tmp.6} before \ttm{v.1}. Any rule
+for breaking ties gives a correct coloring; fixing one makes the
+compiler produce the same output every time it runs. So we pick
+\ttm{tmp.6}, and then we color it with the first available integer,
+which is $0$. We mark $0$ as no longer available for \ttm{z.5}
+because it interferes with \ttm{tmp.6}.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp6) at (0,2) {$\ttm{tmp.6}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z.5}: -, \{\}$};
+\node (tmp6) at (0,2) {$\ttm{tmp.6}: 0, \{\}$};
+\node (z) at (3,2) {$\ttm{z.5}: -, \{0\}$};
 \node (x) at (6,2) {$\ttm{x.3}: -, \{\}$};
 \node (y) at (3,0) {$\ttm{y.4}: -, \{\}$};
-\node (w) at (6,0) {$\ttm{w.2}: -, \{0\}$};
-\node (v) at (9,0) {$\ttm{v.1}: 0, \{\}$};
+\node (w) at (6,0) {$\ttm{w.2}: -, \{\}$};
+\node (v) at (9,0) {$\ttm{v.1}: -, \{\}$};
 
 \draw (tmp6) to (z);
 \draw (v) to (w);
@@ -8222,73 +8211,18 @@ interferes with \ttm{v.1}.
 \draw (y) to (z);
 \end{tikzpicture}
 \]
-The most saturated vertex is now \ttm{w.2}, so we color it with the
-first available number, which is $1$. We add $1$ to the saturation
-of the neighboring vertices \ttm{v.1}, \ttm{x.3}, and \ttm{y.4}.
+We repeat the process. The most saturated vertex is now \ttm{z.5},
+so we color it with the first available number, which is $1$. We add
+$1$ to the saturation for the neighboring vertices \ttm{tmp.6} and
+\ttm{y.4}.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp6) at (0,2) {$\ttm{tmp.6}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z.5}: -, \{\}$};
-\node (x) at (6,2) {$\ttm{x.3}: -, \{1\}$};
-\node (y) at (3,0) {$\ttm{y.4}: -, \{1\}$};
-\node (w) at (6,0) {$\ttm{w.2}: 1, \{0\}$};
-\node (v) at (9,0) {$\ttm{v.1}: 0, \{1\}$};
-
-\draw (tmp6) to (z);
-\draw (v) to (w);
-\draw (w) to (x);
-\draw (w) to (y);
-\draw (y) to (z);
-\end{tikzpicture}
-\]
-The most saturated vertices are \ttm{x.3} and \ttm{y.4}. The
-priority queue returns \ttm{y.4}, so we color it with $0$ and add $0$
-to the saturation of \ttm{z.5}.
-\[
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp6) at (0,2) {$\ttm{tmp.6}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z.5}: -, \{0\}$};
-\node (x) at (6,2) {$\ttm{x.3}: -, \{1\}$};
-\node (y) at (3,0) {$\ttm{y.4}: 0, \{1\}$};
-\node (w) at (6,0) {$\ttm{w.2}: 1, \{0\}$};
-\node (v) at (9,0) {$\ttm{v.1}: 0, \{1\}$};
-
-\draw (tmp6) to (z);
-\draw (v) to (w);
-\draw (w) to (x);
-\draw (w) to (y);
-\draw (y) to (z);
-\end{tikzpicture}
-\]
-The most saturated vertices are \ttm{x.3} and \ttm{z.5}. The
-priority queue returns \ttm{x.3}, so we color it with $0$. Its only
-neighbor, \ttm{w.2}, already has $0$ in its saturation.
-\[
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp6) at (0,2) {$\ttm{tmp.6}: -, \{\}$};
-\node (z) at (3,2) {$\ttm{z.5}: -, \{0\}$};
-\node (x) at (6,2) {$\ttm{x.3}: 0, \{1\}$};
-\node (y) at (3,0) {$\ttm{y.4}: 0, \{1\}$};
-\node (w) at (6,0) {$\ttm{w.2}: 1, \{0\}$};
-\node (v) at (9,0) {$\ttm{v.1}: 0, \{1\}$};
-
-\draw (tmp6) to (z);
-\draw (v) to (w);
-\draw (w) to (x);
-\draw (w) to (y);
-\draw (y) to (z);
-\end{tikzpicture}
-\]
-Now \ttm{z.5} is the most saturated, so we color it with $1$, and
-add $1$ to the saturation of \ttm{y.4} and \ttm{tmp.6}.
-\[
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
-\node (tmp6) at (0,2) {$\ttm{tmp.6}: -, \{1\}$};
+\node (tmp6) at (0,2) {$\ttm{tmp.6}: 0, \{1\}$};
 \node (z) at (3,2) {$\ttm{z.5}: 1, \{0\}$};
-\node (x) at (6,2) {$\ttm{x.3}: 0, \{1\}$};
-\node (y) at (3,0) {$\ttm{y.4}: 0, \{1\}$};
-\node (w) at (6,0) {$\ttm{w.2}: 1, \{0\}$};
-\node (v) at (9,0) {$\ttm{v.1}: 0, \{1\}$};
+\node (x) at (6,2) {$\ttm{x.3}: -, \{\}$};
+\node (y) at (3,0) {$\ttm{y.4}: -, \{1\}$};
+\node (w) at (6,0) {$\ttm{w.2}: -, \{\}$};
+\node (v) at (9,0) {$\ttm{v.1}: -, \{\}$};
 
 \draw (tmp6) to (z);
 \draw (v) to (w);
@@ -8297,7 +8231,46 @@ add $1$ to the saturation of \ttm{y.4} and \ttm{tmp.6}.
 \draw (y) to (z);
 \end{tikzpicture}
 \]
-In the last step of the algorithm, we color \ttm{tmp.6} with $0$.
+Now \ttm{y.4} is the most saturated, so we color it with $0$, and
+add $0$ to the saturation of \ttm{w.2}. (The saturation of
+\ttm{z.5} already contains $0$, the color of \ttm{tmp.6}.)
+\[
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
+\node (tmp6) at (0,2) {$\ttm{tmp.6}: 0, \{1\}$};
+\node (z) at (3,2) {$\ttm{z.5}: 1, \{0\}$};
+\node (x) at (6,2) {$\ttm{x.3}: -, \{\}$};
+\node (y) at (3,0) {$\ttm{y.4}: 0, \{1\}$};
+\node (w) at (6,0) {$\ttm{w.2}: -, \{0\}$};
+\node (v) at (9,0) {$\ttm{v.1}: -, \{\}$};
+
+\draw (tmp6) to (z);
+\draw (v) to (w);
+\draw (w) to (x);
+\draw (w) to (y);
+\draw (y) to (z);
+\end{tikzpicture}
+\]
+Now \ttm{w.2} is the most saturated, so we color it with $1$, and
+add $1$ to the saturation of \ttm{v.1} and \ttm{x.3}.
+\[
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
+\node (tmp6) at (0,2) {$\ttm{tmp.6}: 0, \{1\}$};
+\node (z) at (3,2) {$\ttm{z.5}: 1, \{0\}$};
+\node (x) at (6,2) {$\ttm{x.3}: -, \{1\}$};
+\node (y) at (3,0) {$\ttm{y.4}: 0, \{1\}$};
+\node (w) at (6,0) {$\ttm{w.2}: 1, \{0\}$};
+\node (v) at (9,0) {$\ttm{v.1}: -, \{1\}$};
+
+\draw (tmp6) to (z);
+\draw (v) to (w);
+\draw (w) to (x);
+\draw (w) to (y);
+\draw (y) to (z);
+\end{tikzpicture}
+\]
+In the last step of the algorithm, the most saturated vertices are
+\ttm{v.1} and \ttm{x.3}. The name \ttm{v.1} comes first, so we
+color \ttm{v.1} with $0$ and then \ttm{x.3} with $0$.
 \[
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.9]
 \node (tmp6) at (0,2) {$\ttm{tmp.6}: 0, \{1\}$};
@@ -8316,12 +8289,12 @@ In the last step of the algorithm, we color \ttm{tmp.6} with $0$.
 \]
 So, we obtain the following coloring:
 \[
-\{ \ttm{v.1} \mapsto 0,
-   \ttm{w.2} \mapsto 1,
-   \ttm{y.4} \mapsto 0,
-   \ttm{x.3} \mapsto 0,
+\{ \ttm{tmp.6} \mapsto 0,
    \ttm{z.5} \mapsto 1,
-   \ttm{tmp.6} \mapsto 0 \}
+   \ttm{y.4} \mapsto 0,
+   \ttm{w.2} \mapsto 1,
+   \ttm{v.1} \mapsto 0,
+   \ttm{x.3} \mapsto 0 \}
 \]
 Two colors suffice. Note that \ttm{z.5} and \ttm{w.2} received the same
 color, which they could not have if \ttm{z.5} interfered with \ttm{w.2}
@@ -8508,7 +8481,9 @@ To prioritize the processing of highly saturated nodes inside the
 data structure \racket{described in figure~\ref{fig:priority-queue}}\python{in the file \code{priority\_queue.py} of the support code}. \racket{In
 addition, you will need to maintain a mapping from variables to their
 handles in the priority queue so that you can notify the priority
-queue when their saturation changes.}
+queue when their saturation changes. To break ties in saturation by
+name, the comparison that you give to \code{make-pqueue} compares the
+names with \code{symbol<?} when the saturations are equal.}
 
 {\if\edition\racketEd      
 \begin{figure}[tp]
@@ -9142,19 +9117,29 @@ location. They include the callee-saved register \code{rbx}, so the
 example also shows how the prelude saves it and the conclusion
 restores it. Figure~\ref{fig:running-example-x86} shows the x86 code
 generated for this program.
-% Generated by course-compiler c89e320 (reg-int-passes of x86.rkt,
+% Generated by course-compiler c89e320 plus commit 0b2c7bd of
+% course-compiler #42 (reg-int-passes of x86.rkt,
 % use-minimal-set-of-registers!), without the .align 8 lines.
 
-The coloring gives \code{c.3} and \code{tmp.6} color $0$, so they are
-assigned to \code{rsi}. It gives \code{a.1} and \code{tmp.5} color
-$1$, which is \code{rdi}, and \code{d.4} color $2$, which is
-\code{rbx}. It gives \code{b.2} color $3$, so \code{b.2} is spilled.
+The variables \code{a.1}, \code{b.2}, \code{c.3}, and \code{d.4}
+interfere with each other. At each step the uncolored ones among them
+are the most saturated, and they are equally saturated, so the
+allocator colors them in order of name. The coloring gives
+\code{a.1} and \code{tmp.5} color $0$, so they are assigned to
+\code{rsi}. It gives \code{b.2} color $1$, which is \code{rdi}, and
+\code{c.3} and \code{tmp.6} color $2$, which is \code{rbx}. When
+\code{d.4} comes last, colors $0$, $1$, and $2$ are taken by the other
+three, so it gets color $3$ and is spilled. The lowest color
+available for \code{tmp.6} is $1$, but it gets color $2$ because the
+compiler that produced these listings implements move biasing
+(section~\ref{sec:move-biasing}) and \code{tmp.6} is move related
+to \code{c.3}.
 The prelude saves \code{rbx} at \code{-8(\%rbp)}, and the spilled
 variables must be placed lower on the stack than the saved
-callee-saved registers, so \code{b.2} is placed at
+callee-saved registers, so \code{d.4} is placed at
 \code{-16(\%rbp)}. For example, \code{a.1 = 1;} becomes
-\code{movq \$1, \%rdi} and \code{b.2 = 2;} becomes
-\code{movq \$2, -16(\%rbp)}.
+\code{movq \$1, \%rsi} and \code{d.4 = 4;} becomes
+\code{movq \$4, -16(\%rbp)}.
 \fi
 \if\edition\pythonEd
 Figure~\ref{fig:running-example-x86} shows the x86 code generated for
@@ -9214,14 +9199,14 @@ main:
 	jmp start
 
 start:
-	movq	$1, %rdi
-	movq	$2, -16(%rbp)
-	movq	$3, %rsi
-	movq	$4, %rbx
-	addq	-16(%rbp), %rdi
-	addq	%rbx, %rsi
-	movq	%rdi, %rax
-	addq	%rsi, %rax
+	movq	$1, %rsi
+	movq	$2, %rdi
+	movq	$3, %rbx
+	movq	$4, -16(%rbp)
+	addq	%rdi, %rsi
+	addq	-16(%rbp), %rbx
+	movq	%rsi, %rax
+	addq	%rbx, %rax
 	jmp conclusion
 
 conclusion:
@@ -9323,19 +9308,29 @@ location. They include the callee-saved register \code{s1}, so the
 example also shows how the prelude saves it and the conclusion
 restores it. Figure~\ref{riscv-fig:running-example-x86} shows the
 RISC-V code generated for this program.
-% Generated by course-compiler c89e320 (reg-int-passes of riscv.rkt,
+% Generated by course-compiler c89e320 plus commit 0b2c7bd of
+% course-compiler #42 (reg-int-passes of riscv.rkt,
 % use-minimal-set-of-registers!).
 
-The coloring gives \code{c.3} and \code{tmp.6} color $0$, so they are
-assigned to \code{a0}. It gives \code{a.1} and \code{tmp.5} color
-$1$, which is \code{a1}, and \code{d.4} color $2$, which is
-\code{s1}. It gives \code{b.2} color $3$, so \code{b.2} is spilled.
-The prelude saves \code{s1} at \code{-8(fp)}, and \code{b.2} is
+The variables \code{a.1}, \code{b.2}, \code{c.3}, and \code{d.4}
+interfere with each other. At each step the uncolored ones among them
+are the most saturated, and they are equally saturated, so the
+allocator colors them in order of name. The coloring gives
+\code{a.1} and \code{tmp.5} color $0$, so they are assigned to
+\code{a0}. It gives \code{b.2} color $1$, which is \code{a1}, and
+\code{c.3} and \code{tmp.6} color $2$, which is \code{s1}. When
+\code{d.4} comes last, colors $0$, $1$, and $2$ are taken by the other
+three, so it gets color $3$ and is spilled. The lowest color
+available for \code{tmp.6} is $1$, but it gets color $2$ because the
+compiler that produced these listings implements move biasing
+(section~\ref{sec:move-biasing}) and \code{tmp.6} is move related
+to \code{c.3}.
+The prelude saves \code{s1} at \code{-8(fp)}, and \code{d.4} is
 placed below it, at \code{-16(fp)}. Because only the load and store
 instructions of RISC-V access memory, the operations on the spilled
 variable go through the scratch register \code{t0}, which
 \code{patch\_instructions} loads from and stores to \code{-16(fp)}:
-\code{b.2 = 2;} becomes \code{li t0, 2} followed by
+\code{d.4 = 4;} becomes \code{li t0, 4} followed by
 \code{sd t0, -16(fp)}.
 \fi
 \if\edition\pythonEd
@@ -9398,15 +9393,15 @@ main:
 
 	.align 2
 start:
-	li	a1, 1
-	li	t0, 2
+	li	a0, 1
+	li	a1, 2
+	li	s1, 3
+	li	t0, 4
 	sd	t0, -16(fp)
-	li	a0, 3
-	li	s1, 4
+	add	a0, a0, a1
 	ld	t0, -16(fp)
-	add	a1, a1, t0
+	add	s1, s1, t0
 	add	a0, a0, s1
-	add	a0, a1, a0
 	j	conclusion
 
 	.align 2
