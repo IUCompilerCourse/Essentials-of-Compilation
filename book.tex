@@ -27,7 +27,6 @@
 
 % The architectures to typeset, as a comma-separated list:
 % {x86,riscv} for all of them, or {x86} or {riscv} for just one.
-% The Racket edition is x86 only.
 \def\architectures{x86,riscv}
 
 % Text for one architecture goes in an arch environment:
@@ -55,8 +54,13 @@
 % architecture is typeset, and "This section" otherwise, for a road map
 % at the start of a section whose architecture subsections carry
 % \label{label}.
+% \SetArchitectures{list} typesets the architectures of the list from
+% here on, and \SetArchitectures{\AllArchitectures} goes back to those
+% of \architectures. The Racket edition has RISC-V text only up to the
+% chapter on register allocation, so it sets {x86} for the later
+% chapters.
 \makeatletter
-\if\edition\racketEd\def\architectures{x86}\fi
+\edef\AllArchitectures{\architectures}
 \let\arch@list\architectures
 \@namedef{arch@name@x86}{x86}
 \@namedef{arch@name@riscv}{RISC-V}
@@ -92,6 +96,12 @@
 \newcommand{\ArchSubsectionRef}[1]{%
   \edef\arch@tmp{\noexpand\in@{,}{\architectures}}\arch@tmp
   \ifin@ Section~\ref{#1}\else This section\fi}
+\newcommand{\SetArchitectures}[1]{%
+  \edef\architectures{#1}%
+  \let\arch@list\architectures
+  \edef\curarch{\expandafter\arch@first\architectures,\@nil}%
+  \edef\arch@tmp{\noexpand\in@{,}{\architectures}}\arch@tmp
+  \ifin@\let\curlangarch\arch@any\else\let\curlangarch\curarch\fi}
 \newcommand{\archcitep}[2]{%
   \arch@in{x86}{\arch@list}%
   \ifin@\arch@in{riscv}{\arch@list}\ifin@\citep{#1,#2}\else\citep{#1}\fi
@@ -561,7 +571,7 @@ the following location:
 
 The compiler targets \TargetArchs{} assembly language~\archcitep{Intel:2015aa}{Waterman:2019aa}, so it
 is helpful but not necessary for the reader to have taken a computer
-systems course~\citep{Bryant:2010aa}. We introduce the parts of \racket{x86-64}\python{\TargetArchs{}}
+systems course~\citep{Bryant:2010aa}. We introduce the parts of \TargetArchs{}
 assembly language that are needed in the compiler.%
 \MultiArch{ The reader need not learn both assembly languages. Where the
 two differ, the book has a separate subsection for each, headed by the
@@ -1917,30 +1927,29 @@ appendix~\ref{appendix:utilities}.\\
 \setcounter{footnote}{0}
 
 This chapter covers compiling a subset of
-\racket{Racket}\python{Python} to \racket{x86-64}\python{\TargetArchs{}} assembly
+\racket{Racket}\python{Python} to \TargetArchs{} assembly
 code~\archcitep{Intel:2015aa}{Waterman:2019aa}. The subset, named \LangVar{}, includes
 integer arithmetic and local variables.
 \begin{arch}{x86}
-\racket{We often refer to x86-64
-simply as x86.}\python{By x86 we mean x86-64, the 64-bit version of the x86
-architecture.}
+By x86 we mean x86-64, the 64-bit version of the x86
+architecture.
 \end{arch}
 The chapter first describes the \LangVar{} language
 (section~\ref{sec:s0}) and then introduces
-\racket{\TargetArchs{} assembly}\python{assembly language}
+assembly language
 (section~\ref{sec:x86}). Because
-\racket{\TargetArchs{} assembly language is}\python{assembly languages are}
+assembly languages are
 large, we discuss only the instructions needed for compiling
-\LangVar{}. We introduce more \racket{\TargetArchs{} }instructions in
+\LangVar{}. We introduce more instructions in
 subsequent chapters.  After introducing \LangVar{} and
-\racket{\TargetArchs}\python{assembly}, we reflect on their differences and
+assembly, we reflect on their differences and
 create a plan to break down the translation from \LangVar{} to
-\racket{\TargetArchs{}}\python{assembly}
+assembly
 into a handful of steps (section~\ref{sec:plan-s0-x86}).  The rest of
 the chapter gives detailed hints regarding each step.  We aim to give
 enough hints that the well-prepared reader, together with a few
 friends, can implement a compiler from \LangVar{} to
-\racket{\TargetArchs{}}\python{assembly} in a short
+assembly in a short
 time.  To suggest the scale of this first compiler, we note that the
 instructor solution for the \LangVar{} compiler is approximately
 \racket{500}\python{300} lines of code.
@@ -2545,22 +2554,17 @@ criteria in the following diagram:
 
  \path[->] (p1) edge [above] node {\footnotesize compile} (p2);
  \path[->] (p1) edge [left]  node {\footnotesize\code{interp\_Lvar}} (o);
- \path[->] (p2) edge [right] node {\footnotesize\racket{\code{interp\_x86int}}\python{run}} (o);
+ \path[->] (p2) edge [right] node {\footnotesize run} (o);
 \end{tikzpicture}
 \]
 Next we introduce the assembly language subset that suffices for
 compiling \LangVar{}.
 
 
-\if\edition\racketEd
-\section{The \LangXInt{} Assembly Language}
-\else
 \section{Assembly Language}
-\fi
 \label{sec:x86}
 \index{subject}{x86}
 
-{\if\edition\pythonEd\pythonColor
 We begin with the concepts that assembly languages share.
 An assembly program is a sequence of \emph{instructions}%
 \index{subject}{instruction} that is stored in the computer's memory.
@@ -2612,15 +2616,18 @@ its variables at fixed offsets from that address.
 \begin{arch}{x86}
 \ArchSubsectionRef{sec:x86-x86} introduces x86-64 assembly language:
 its concrete syntax, how a program uses registers and memory, two
-example programs, one of which stores variables in a stack frame and
-calls a C function, and the abstract syntax \LangXInt{} that our
+example programs, one of which stores
+\python{variables in a stack frame and calls a C function}\racket{a
+  variable in a stack frame}, and the abstract syntax \LangXInt{} that our
 compiler uses for x86 programs.
 \end{arch}
 \begin{arch}{riscv}
 \ArchSubsectionRef{sec:x86-riscv} introduces RISC-V assembly language:
 its concrete syntax, how a program uses registers
 and memory (only loads and stores access memory), two example programs,
-one of which stores variables in a stack frame and calls a C function,
+one of which stores
+\python{variables in a stack frame and calls a C function}\racket{a
+  variable in a stack frame},
 and the abstract syntax \LangXInt{} that our compiler uses for RISC-V
 programs.
 \end{arch}
@@ -2632,7 +2639,6 @@ name the assembly languages of each chapter, such as
 {\def\curlangarch{x86}\LangXInt{}} and {\def\curlangarch{riscv}\LangXInt{}},
 but text that applies to both architectures calls them just
 assembly.}
-\fi}
 
 \newcommand{\allregisters}{\key{rsp} \MID \key{rbp} \MID \key{rax} \MID \key{rbx} \MID \key{rcx}
               \MID \key{rdx} \MID \key{rsi} \MID \key{rdi} \MID \\
@@ -2744,26 +2750,10 @@ Figure~\ref{fig:x86-int-concrete} defines the concrete syntax for
 \LangXInt{}.  We use the AT\&T syntax expected by the GNU
 assembler.
 %
-\racket{A program begins with a \code{main} label followed by a sequence of
-instructions. The \key{globl} directive makes the \key{main} procedure
-externally visible so that the operating system can call it.
+The x86 program counter is stored in the \code{rip}
+register. Most x86 instructions take two arguments.
 %
-An x86 program is stored in the computer's memory.  For our purposes,
-the computer's memory is a mapping of 64-bit addresses to 64-bit
-values.  The computer has a \emph{program counter}
-(PC)\index{subject}{program counter}\index{subject}{PC} stored in the
-\code{rip} register that points to the address of the next instruction
-to be executed.  For most instructions, the program counter is
-incremented after the instruction is executed so that it points to the
-next instruction in memory. Most x86 instructions take two operands,
-each of which is an integer constant (called an \emph{immediate
-  value}\index{subject}{immediate value}), a
-\emph{register}\index{subject}{register}, or a memory location.}%
-\python{The x86 program counter is stored in the \code{rip}
-register. Most x86 instructions take two arguments.}
-%
-\racket{A register is a special kind of variable that holds a 64-bit
-value. }There are 16 general-purpose registers in the computer; their
+There are 16 general-purpose registers in the computer; their
 names are given in figure~\ref{fig:x86-int-concrete}.  A register is
 written with a percent sign, \key{\%}, followed by its name,
 for example, \key{\%rax}.
@@ -2811,11 +2801,6 @@ puts the result, $42$, into \key{rax}.
 %
 The last instruction \key{retq} finishes the \key{main} function by
 returning the integer in \key{rax} to the operating system.
-\racket{The
-operating system interprets this integer as the program's exit
-code. By convention, an exit code of 0 indicates that a program has
-completed successfully, and all other exit codes indicate various
-errors.}
 %
 \racket{However, in this book we return the result of the program
   as the exit code.}
@@ -2841,9 +2826,19 @@ main:
 We exhibit the use of memory for storing intermediate results in the
 next example.
 {\if\edition\racketEd
-Figure~\ref{fig:p1-x86} lists an x86 program that
-computes \code{(+ 52 (- 10))}. This program
-uses a region of memory called the \emph{procedure call stack}
+Figure~\ref{fig:p1-x86} lists the x86 program that the compiler of
+this chapter produces for \code{(+ 52 (- 10))}.
+The compiler stores one variable in memory, a temporary variable that
+holds the value of \code{(- 10)}
+(section~\ref{sec:remove-complex-opera-Lvar} explains where it comes
+from). It is stored in the frame of \code{main} on the stack.
+The memory layout for an individual frame is shown in
+figure~\ref{fig:frame}. The register \key{rsp} is the stack pointer.
+The function call instruction, \code{callq}, pushes the return address
+onto the stack prior to jumping to the procedure. The register
+\key{rbp} is the frame pointer (also known as
+the \emph{base pointer}\index{subject}{base pointer}). The frame
+pointer of the caller is stored immediately after the return address.
 \fi}
 {\if\edition\pythonEd\pythonColor
 Figure~\ref{fig:p1-x86} lists the x86 program that the compiler of
@@ -2865,27 +2860,6 @@ onto the stack prior to jumping to the procedure. The register
 the \emph{base pointer}\index{subject}{base pointer}). The frame
 pointer of the caller is stored immediately after the return address.
 \fi}
-{\if\edition\racketEd
-(\emph{stack} for
-short). \index{subject}{stack}\index{subject}{procedure call stack}
-The stack consists of a separate \emph{frame}\index{subject}{frame}
-for each procedure call. The memory layout for an individual frame is
-shown in figure~\ref{fig:frame}.  The register \key{rsp} is called the
-\emph{stack pointer}\index{subject}{stack pointer} and contains the
-address of the item at the top of the stack.  In general, we use the
-term \emph{pointer}\index{subject}{pointer} for something that
-contains an address. The stack grows downward in memory, so we
-increase the size of the stack by subtracting from the stack pointer.
-In the context of a procedure call, the \emph{return
-  address}\index{subject}{return address} is the location of the
-instruction that immediately follows the call instruction on the
-caller side.  The function call instruction, \code{callq}, pushes the
-return address onto the stack prior to jumping to the procedure.  The
-register \key{rbp} is the \emph{base pointer}\index{subject}{base
-  pointer} and is used to access variables that are stored in the
-frame of the current procedure call.  The base pointer of the caller
-is stored immediately after the return address.
-\fi}
 Figure~\ref{fig:frame} shows the memory layout of a frame with storage
 for $n$ variables, which are numbered from $1$ to $n$. Variable $1$ is
 stored at address $-8\key{(\%rbp)}$, variable $2$ at
@@ -2896,19 +2870,20 @@ $-16\key{(\%rbp)}$, and so on.
     \begin{tcolorbox}[colback=white]
       {\if\edition\racketEd
 \begin{lstlisting}
-start:
-	movq	$10, -8(%rbp)
-	negq	-8(%rbp)
-	movq	-8(%rbp), %rax
-	addq	$52, %rax
-	jmp conclusion
-
 	.globl main
 main:
 	pushq	%rbp
 	movq	%rsp, %rbp
 	subq	$16, %rsp
 	jmp start
+
+start:
+	movq	$10, -8(%rbp)
+	negq	-8(%rbp)
+	movq	$52, %rax
+	addq	-8(%rbp), %rax
+	jmp conclusion
+
 conclusion:
 	addq	$16, %rsp
 	popq	%rbp
@@ -2935,11 +2910,13 @@ main:
 \fi}
   \end{tcolorbox}
   \end{minipage}
-  \caption{\racket{An x86 program that computes
-  \code{(+ 52 (- 10))}.}\python{The x86 program that the compiler of
+  \caption{\racket{The x86 program that the compiler of this chapter
+  produces for \code{(+ 52 (- 10))}.}\python{The x86 program that the compiler of
     this chapter produces for \code{x = -10; print(52 + x)}.}}
 \label{fig:p1-x86}
 \end{figure}
+% Racket edition: generated by course-compiler c89e320 (var-passes of
+% x86.rkt) from (+ 52 (- 10)), without the .align 8 lines.
 % Python edition: generated by python-compiler var_x86.VarX86 from
 % x = -10
 % print(52 + x)
@@ -3001,8 +2978,8 @@ The first instruction under the \code{start} label is
 The instruction \code{negq -8(\%rbp)} changes the contents of variable
 $1$ to $-10$.
 %
-The next instruction moves the $-10$ from variable $1$ into the
-\code{rax} register.  Finally, \code{addq \$52, \%rax} adds $52$ to
+The next instruction puts $52$ in the \code{rax} register.  Finally,
+\code{addq -8(\%rbp), \%rax} adds the $-10$ of variable $1$ to
 the value in \code{rax}, updating its contents to $42$.
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -3051,20 +3028,18 @@ The main difference between this and the concrete syntax of \LangXInt{}
 (figure~\ref{fig:x86-int-concrete}) is that labels are not allowed in
 front of every instruction. Instead instructions are grouped into
 \emph{basic blocks}\index{subject}{basic block} with a
-label associated with every basic block; this is why the \key{X86Program}
+label associated with every basic block; this is why the \key{AsmProgram}
 struct includes an alist mapping labels to basic blocks. The reason for this
 organization becomes apparent in chapter~\ref{ch:Lif} when we
 introduce conditional branching. The \code{Block} structure includes
-an $\itm{info}$ field that is not needed in this chapter but becomes
-useful in chapter~\ref{ch:register-allocation-Lvar}.  For now, the
-$\itm{info}$ field should contain an empty list.
+an $\itm{info}$ field, which our compiler does not use, so it
+should contain an empty list.
 \fi}
 %
 {\if\edition\racketEd
-Regarding the abstract syntax for \code{callq}, the \code{Callq} AST
+Regarding the abstract syntax for \code{callq}, the \code{DirectCall} AST
 node includes an integer for representing the arity of the function,
-that is, the number of arguments, which is helpful to know during
-register allocation (chapter~\ref{ch:register-allocation-Lvar}).
+that is, the number of arguments.
 \fi}
 
 
@@ -3139,6 +3114,40 @@ register allocation (chapter~\ref{ch:register-allocation-Lvar}).
 \Block &::= & \Instr^{+}
 \end{array}
 }%
+\newcommand{\RVGrammarXIntRacket}{
+\begin{array}{lcl}
+\Reg &::=& \RVallregisters{} \\
+  \Instr &::=&
+               \key{add} \; \Reg\key{,} \Reg\key{,} \Reg \MID
+               \key{addi} \; \Reg\key{,} \Reg\key{,} \Int \MID
+               \key{sub}  \; \Reg\key{,} \Reg\key{,} \Reg \\
+  &\MID&       \key{mv} \; \Reg\key{,} \Reg \MID
+               \key{li} \; \Reg\key{,} \Int \MID
+     \key{ld}\;\Reg\key{,}\Int\key{(}\Reg\key{)} \MID
+     \key{sd}\;\Reg\key{,}\Int\key{(}\Reg\key{)} \\
+  &\MID&  \key{call} \; \mathit{label} \MID \key{ret}
+     \MID \key{j}\;\itm{label} \MID
+     \key{.align 2}\;\itm{label}\key{:}\; \Instr
+\end{array}
+}%
+\newcommand{\RVASTXIntRacket}{
+\begin{array}{lcl}
+\Reg &::=& \RVallregisters{} \\
+\Arg &::=&  \IMM{\Int} \MID \REG{\Reg}
+   \MID \DEREF{\Reg}{\Int} \\
+\Instr &::=& \TERINSTR{\code{add}}{\Arg}{\Arg}{\Arg}
+       \MID \TERINSTR{\code{addi}}{\Arg}{\Arg}{\Arg}\\
+       &\MID& \TERINSTR{\code{sub}}{\Arg}{\Arg}{\Arg}
+       \MID \BININSTR{\code{mv}}{\Arg}{\Arg}\\
+       &\MID& \BININSTR{\code{li}}{\Arg}{\Arg}
+       \MID \BININSTR{\code{ld}}{\Arg}{\Arg}
+       \MID \BININSTR{\code{sd}}{\Arg}{\Arg}\\
+       &\MID& \CALLQ{\itm{label}}{\itm{int}}
+       \MID \RETQ{}
+       \MID \JMP{\itm{label}}  \\
+\Block &::= & \BLOCK{\itm{info}}{\LP\Instr\ldots\RP}
+\end{array}
+}%
 
 \begin{arch}[subsection]{riscv}
 \label{sec:x86-riscv}
@@ -3146,7 +3155,8 @@ Figure~\ref{riscv-fig:x86-int-concrete} defines the concrete syntax for
 \LangXInt{}.  We use the syntax expected by the GNU
 assembler.
 %
-The \key{.align 2} directive places \code{main} at an address that is
+The \key{.align 2} directive places \python{\code{main}}\racket{the
+  label that follows it, such as \code{main},} at an address that is
 a multiple of $4$ bytes. (For RISC-V, the GNU assembler reads the
 number $n$ in \key{.align} $n$ as an exponent, aligning to a multiple
 of $2^n$ bytes, and $2^2=4$.) The base RISC-V instruction set requires
@@ -3158,6 +3168,19 @@ values, and only the load and store instructions access memory.
 
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \RVGrammarXIntRacket \\
+\begin{array}{lcl}
+\LangXIntM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd\pythonColor
 \[
 \begin{array}{l}
   \RVGrammarXIntPython \\
@@ -3168,6 +3191,7 @@ values, and only the load and store instructions access memory.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 \caption{The syntax of the \LangXInt{} assembly language.}
 \label{riscv-fig:x86-int-concrete}
@@ -3208,7 +3232,9 @@ register $s$ to register $d$.
 %
 The $\key{call}\,\itm{label}$ instruction jumps to the procedure
 specified by the \itm{label}, and $\key{ret}$ returns from a procedure to
-its caller.
+its caller.\racket{ The instruction $\key{j}\,\itm{label}$ updates the
+  program counter to the address of the instruction immediately after
+  the specified label.}
 %
 We discuss procedure calls in more detail further in this chapter and
 in chapter~\ref{ch:Lfun}.
@@ -3217,7 +3243,7 @@ Appendix~\ref{riscv-sec:x86-quick-reference} contains a reference for
 all the RISC-V instructions used in this book.
 
 Figure~\ref{riscv-fig:p0-x86} depicts a RISC-V program that computes
-10 + 32. The instruction
+\racket{\code{(+ 10 32)}}\python{10 + 32}. The instruction
 \lstinline{li a0, 10}
 puts $10$ into register \key{a0}, and
 then
@@ -3226,7 +3252,9 @@ adds $32$ to the $10$ in \key{a0} and
 puts the result, $42$, into \key{a0}.
 %
 The last instruction \key{ret} finishes the \key{main} function by
-returning the integer in \key{a0} to the operating system.
+returning the integer in \key{a0} to the operating system.\racket{
+  However, in this book we return the result of the program as the
+  exit code.}
 
 \begin{figure}[tbp]
 \begin{minipage}{0.45\textwidth}
@@ -3243,12 +3271,12 @@ main:
 \end{minipage}
 
 \caption{A RISC-V program that computes
-  10 + 32.}
+  \racket{\code{(+ 10 32)}}\python{10 + 32}.}
 \label{riscv-fig:p0-x86}
 \end{figure}
 
 We exhibit the use of memory for storing intermediate results in the
-next example.  Figure~\ref{riscv-fig:p1-x86} lists the RISC-V program
+next example.  {\if\edition\pythonEd\pythonColor Figure~\ref{riscv-fig:p1-x86} lists the RISC-V program
 that the compiler of this chapter produces for the following program,
 which computes 52 + -10 and prints the result.
 \begin{lstlisting}
@@ -3259,6 +3287,15 @@ The compiler stores two variables in memory: \code{x}, and a temporary
 variable that holds the value of \code{52 + x}
 (section~\ref{sec:remove-complex-opera-Lvar} explains where it comes
 from). They are stored in the frame of \code{main} on the stack.
+\fi}%
+{\if\edition\racketEd
+Figure~\ref{riscv-fig:p1-x86} lists the RISC-V program that the
+compiler of this chapter produces for \code{(+ 52 (- 10))}.
+The compiler stores one variable in memory, a temporary variable that
+holds the value of \code{(- 10)}
+(section~\ref{sec:remove-complex-opera-Lvar} explains where it comes
+from). It is stored in the frame of \code{main} on the stack.
+\fi}%
 The memory layout for an individual frame is shown in
 figure~\ref{riscv-fig:frame}. The register \key{sp} is the stack
 pointer. The function call instruction, \code{call}, puts the return
@@ -3280,7 +3317,34 @@ the program is compiled, so an instruction can refer to it directly.
 \begin{figure}[tbp]
   \begin{minipage}{0.66\textwidth}
     \begin{tcolorbox}[colback=white]
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+	.globl main
+	.align 2
+main:
+	addi	sp, sp, -32
+	sd	ra, 24(sp)
+	sd	fp, 16(sp)
+	addi	fp, sp, 16
+	j	start
+
+	.align 2
+start:
+	addi	t0, zero, -10
+	sd	t0, -8(fp)
+	ld	t0, -8(fp)
+	addi	a0, t0, 52
+	j	conclusion
+
+	.align 2
+conclusion:
+	ld	ra, 24(sp)
+	ld	fp, 16(sp)
+	addi	sp, sp, 32
+	ret
+\end{lstlisting}
+\fi}%
+{\if\edition\pythonEd
 \begin{lstlisting}
     .globl main
     .align 2
@@ -3301,13 +3365,15 @@ main:
     addi sp, sp, 32
     ret
 \end{lstlisting}
-}
+\fi}
   \end{tcolorbox}
   \end{minipage}
   \caption{The RISC-V program that the compiler of this chapter
-    produces for \code{x = -10; print(52 + x)}.}
+    produces for \racket{\code{(+ 52 (- 10))}}\python{\code{x = -10; print(52 + x)}}.}
 \label{riscv-fig:p1-x86}
 \end{figure}
+% Racket edition: generated by course-compiler c89e320 (var-passes of
+% riscv.rkt) from (+ 52 (- 10)).
 % Generated by python-compiler var_riscv.VarRiscV from
 % x = -10
 % print(52 + x)
@@ -3331,6 +3397,55 @@ $0$(\key{sp}) & variable $n$\\ \hline
 \label{riscv-fig:frame}
 \end{figure}
 
+{\if\edition\racketEd
+In the program shown in figure~\ref{riscv-fig:p1-x86}, consider how control
+is transferred from the operating system to the \code{main} function.
+The operating system issues a \code{call main} instruction that
+stores the return address in register \key{ra} and then jumps to
+\code{main}. The RISC-V calling convention requires the stack pointer
+\code{sp} to be a multiple of 16 when a procedure is called, and the
+procedures of the C library that our programs call rely on it.
+The first four instructions are the typical
+\emph{prelude}\index{subject}{prelude} for a procedure.
+The instruction \code{addi sp, sp, -32} subtracts $32$ from the stack
+pointer \code{sp} to make room for a frame of 32 bytes: 16 bytes for
+the return address and the caller's frame pointer, and 8 bytes for the
+variable, rounded up to 16 so that \code{sp} stays a multiple of 16
+and the program is ready to make calls to other functions. The next
+instruction \code{sd ra, 24(sp)} saves the return address at the top
+of the frame. A procedure must save \key{ra} if it makes calls,
+because each call overwrites \key{ra}, and our compiler saves it in
+every \code{main}, even in this one, which makes no calls. The
+subsequent instruction \code{sd fp, 16(sp)} saves the caller's frame
+pointer right below, and \code{addi fp, sp, 16} points the frame
+pointer at the saved frame pointer, so that the return address is at
+\code{8(fp)} and the variable is at \code{-8(fp)}. The last
+instruction of the prelude, \code{j start}, transfers control to the
+instructions that were generated from the expression
+\code{(+ 52 (- 10))}.
+
+The first two instructions under the \code{start} label store $-10$
+in the temporary variable at \code{-8(fp)}. The instruction
+\code{addi t0, zero, -10} adds $-10$ to the register \code{zero},
+which puts $-10$ in \code{t0}, and \code{sd t0, -8(fp)} stores
+\code{t0} at \code{-8(fp)}. They go through the register \code{t0}
+because a store can only copy a value from a register to memory.
+Next, \code{ld t0, -8(fp)} loads the temporary variable into
+\code{t0}, and \code{addi a0, t0, 52} adds $52$ to it, giving $42$ in
+\code{a0}, the register that holds the return value. The load right
+after the store is redundant. Chapter~\ref{ch:register-allocation-Lvar}
+avoids most loads and stores by keeping variables in registers.
+
+The four instructions under the label \code{conclusion} are the
+typical \emph{conclusion}\index{subject}{conclusion} of a procedure.
+The first two instructions restore the return address to \key{ra} and
+the caller's frame pointer to \key{fp}. The instruction
+\code{addi sp, sp, 32} restores the stack pointer to its value on entry
+to the function. The last instruction \code{ret} jumps to the return
+address in \key{ra}, returning the $42$ in \key{a0} to the operating
+system.
+\fi}%
+{\if\edition\pythonEd\pythonColor
 In the program shown in figure~\ref{riscv-fig:p1-x86}, consider how control
 is transferred from the operating system to the \code{main} function.
 The operating system issues a \code{call main} instruction that
@@ -3378,30 +3493,58 @@ the caller's frame pointer to \key{fp}. The instruction
 to the function. The last instruction \code{ret} jumps to the return
 address in \key{ra}. (The output of this program is what it prints;
 \code{main} returns whatever value \code{print\_int} left in
-\key{a0}.)
+\key{a0}.)\fi}
 
 Our compiler needs a convenient representation for manipulating RISC-V
 programs, so we define an abstract syntax for RISC-V, shown in
 figure~\ref{riscv-fig:x86-int-ast}. We refer to this language as
 \LangXInt{}.
 %
-The main difference between this and the concrete syntax of \LangXInt{}
+{\if\edition\pythonEd\pythonColor The main difference between this and the concrete syntax of \LangXInt{}
 (figure~\ref{riscv-fig:x86-int-concrete}) is that labels, instruction
-names, and register names are explicitly represented by strings. The
+names, and register names are explicitly represented by strings. \fi}%
+{\if\edition\racketEd The main difference between this and the
+concrete syntax of \LangXInt{} (figure~\ref{riscv-fig:x86-int-concrete})
+is that labels are not allowed in front of every instruction. Instead
+instructions are grouped into \emph{basic blocks}\index{subject}{basic
+  block} with a label associated with every basic block; this is why
+the \key{AsmProgram} struct includes an alist mapping labels to basic
+blocks. The reason for this organization becomes apparent in
+chapter~\ref{ch:Lif} when we introduce conditional branching. The
+\code{Block} structure includes an $\itm{info}$ field, which our
+compiler does not use, so it should contain an empty list. \fi}%
+The
 operands of an \code{Instr} are in the order of the concrete syntax,
 destination first, except that the first operand of \code{sd} is the
 register it stores. The arguments of instructions in the abstract
-syntax may be any operand, such as $\DEREF{\skey{fp}}{-8}$ in an
+syntax may be any operand, such as
+\racket{$\DEREF{\code{fp}}{{-8}}$}\python{$\DEREF{\skey{fp}}{-8}$} in an
 \code{add}; we discuss in section~\ref{sec:patch-s0} how such
 instructions are turned into ones that RISC-V accepts.
 %
-The support code represents the programs of every architecture with
+{\if\edition\pythonEd\pythonColor The support code represents the programs of every architecture with
 the same classes, defined in the file \code{asm\_ast.py}: a program is
-an \code{AsmProgram}, and a call is a \code{DirectCall} node.
+an \code{AsmProgram}, and a call is a \code{DirectCall} node.\fi}%
+{\if\edition\racketEd The support code represents the programs of
+every architecture with the same structs, defined in the file
+\code{utilities.rkt}: a program is an \code{AsmProgram}, a call is a
+\code{DirectCall} node, and the \key{ret} instruction is a \code{Retq}
+node.\fi}
 
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
 \small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+ \RVASTXIntRacket \\
+\begin{array}{lcl}
+\LangXIntM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd\pythonColor
 \[
 \begin{array}{l}
  \RVASTXIntPython \\
@@ -3410,6 +3553,7 @@ an \code{AsmProgram}, and a call is a \code{DirectCall} node.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 \caption{The abstract syntax of \LangXInt{} assembly.}
 \label{riscv-fig:x86-int-ast}
@@ -3418,7 +3562,7 @@ an \code{AsmProgram}, and a call is a \code{DirectCall} node.
 
 \end{arch}
 
-\section{Planning the Trip to \racket{x86}\python{Assembly}}
+\section{Planning the Trip to Assembly}
 \label{sec:plan-s0-x86}
 
 To compile one language to another, it helps to focus on the
@@ -3467,8 +3611,19 @@ and \TargetArchs{} assembly? Here are some of the most important ones:
   expression, whereas RISC-V instructions restrict their arguments to be
   integer constants, registers, and memory locations.
 
+{\if\edition\racketEd
+\item The order of execution in RISC-V is explicit in the syntax, which
+  is a sequence of instructions and jumps to labeled positions,
+  whereas in \LangVar{} the order of evaluation is a left-to-right
+  depth-first traversal of the abstract syntax tree.  \fi}
+
 \item A program in \LangVar{} can have any number of variables,
   whereas RISC-V has 32 registers and the procedure call stack.
+{\if\edition\racketEd
+\item Variables in \LangVar{} can shadow other variables with the
+  same name. In RISC-V, registers have unique names, and memory locations
+  have unique addresses.
+\fi}%
 \end{enumerate}
 \end{arch}
 
@@ -9722,6 +9877,8 @@ be more appropriate.
 {\if\edition\racketEd
 \addtocontents{toc}{\newpage}
 \fi}
+% The Racket edition does not yet have RISC-V text from here on (#238).
+\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Booleans and Conditionals}
 \label{ch:Lif}
 \setcounter{footnote}{0}
@@ -29778,6 +29935,7 @@ triggered.  The alist may contain both immutable pairs (built with
 
 \fi} %\racketEd
 
+\if\edition\racketEd\SetArchitectures{\AllArchitectures}\fi
 \begin{arch}{x86}
 \section{x86 Instruction Set Quick Reference}
 \label{sec:x86-quick-reference}
