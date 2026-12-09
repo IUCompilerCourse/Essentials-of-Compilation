@@ -57,8 +57,7 @@
 % \SetArchitectures{list} typesets the architectures of the list from
 % here on, and \SetArchitectures{\AllArchitectures} goes back to those
 % of \architectures. The Racket edition has RISC-V text only up to the
-% chapter on register allocation, so it sets {x86} for the later
-% chapters.
+% chapter on Booleans, so it sets {x86} for the later chapters.
 \makeatletter
 \edef\AllArchitectures{\architectures}
 \let\arch@list\architectures
@@ -9864,8 +9863,6 @@ be more appropriate.
 {\if\edition\racketEd
 \addtocontents{toc}{\newpage}
 \fi}
-% The Racket edition does not yet have RISC-V text from here on (#238).
-\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Booleans and Conditionals}
 \label{ch:Lif}
 \setcounter{footnote}{0}
@@ -11096,6 +11093,28 @@ a \key{cmpq} instruction to set the EFLAGS register.
        &\MID& \JMP{\itm{label}} \MID  \BRANCH{\itm{cc}}{\Arg}{\Arg}{\itm{label}}
 \end{array}
 }%
+\newcommand{\RVGrammarXIfRacket}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \key{eq} \MID \key{ne} \MID \key{lt} \MID \key{ge} \\
+  \Instr &::=&
+               \key{xor}~\Reg\key{,}~\Reg\key{,}~\Reg \MID
+               \key{xori}~\Reg\key{,}~\Reg\key{,}~\Int \MID
+               \key{slt}~\Reg\key{,}~\Reg\key{,}~\Reg \\
+         &\MID& \key{slti}~\Reg\key{,}~\Reg\key{,}~\Int \MID
+               \key{sltu}~\Reg\key{,}~\Reg\key{,}~\Reg \MID
+               \key{sltiu}~\Reg\key{,}~\Reg\key{,}~\Int \\
+         &\MID& \key{b}cc~\Reg\key{,}~\Reg\key{,}~\itm{label}
+\end{array}
+}%
+\newcommand{\RVASTXIfRacket}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \key{eq} \MID \key{ne} \MID \key{lt} \MID \key{ge} \\
+  \Instr &::=& \TERINSTR{\itm{op}}{\Arg}{\Arg}{\Arg} \\
+  && \quad\text{where } \itm{op} \text{ is } \code{xor}, \code{xori},
+  \code{slt}, \code{slti}, \code{sltu}, \text{ or } \code{sltiu}\\
+       &\MID& \BRANCH{\itm{cc}}{\Arg}{\Arg}{\itm{label}}
+\end{array}
+}%
 
 \begin{arch}[subsection]{riscv}
 Figures~\ref{riscv-fig:x86-1-concrete} and \ref{riscv-fig:x86-1}
@@ -11122,6 +11141,20 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \gray{\RVGrammarXIntRacket} \\ \hline
+  \RVGrammarXIfRacket \\
+\begin{array}{lcl}
+\LangXIfM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
@@ -11132,6 +11165,7 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 \caption{The concrete syntax of \LangXIf{}  (extends \LangXInt{} of figure~\ref{riscv-fig:x86-int-concrete}).}
 \label{riscv-fig:x86-1-concrete}
@@ -11141,6 +11175,18 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
 \small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+  \gray{\RVASTXIntRacket} \\ \hline
+  \RVASTXIfRacket \\
+\begin{array}{lcl}
+\LangXIfM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVASTXIntPython} \\ \hline
@@ -11150,6 +11196,7 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 \caption{The abstract syntax of \LangXIf{} (extends \LangXInt{} shown in figure~\ref{riscv-fig:x86-int-ast}).}
 \label{riscv-fig:x86-1}
@@ -11163,7 +11210,7 @@ instruction. For example, \code{blt a0, a1, foo} jumps to \code{foo} if
 \code{a0} is less than \code{a1}. In its abstract syntax the condition
 code is separate from the instruction name:
 \BRANCH{\QUOTE{\code{lt}}}{\REG{\QUOTE{\code{a0}}}}{\REG{\QUOTE{\code{a1}}}}{\QUOTE{\code{foo}}}
-(the support code's class \code{Branch}). Unlike x86, RISC-V has no
+(the support code's \racket{struct}\python{class} \code{Branch}). Unlike x86, RISC-V has no
 condition flags, so each branch does its own comparison and no separate
 compare instruction is needed. RISC-V has branches only for the
 conditions \key{eq}, \key{ne}, \key{lt}, and \key{ge}, so a comparison
@@ -11196,9 +11243,8 @@ expressing subtraction in terms of addition and negation
   \CBINOP{\key{+}}{e_1}{ \CUNIOP{\key{-}}{e_2} }
 \]
 produces code with two \TargetArchs{} instructions
-\racket{(\code{negq} and \code{addq})
-instead of just one (\code{subq})}\python{(a negation and an addition)
-instead of just one (a subtraction)}. Thus, we do not recommend
+(a negation and an addition)
+instead of just one (a subtraction). Thus, we do not recommend
 translating subtraction into addition and negation.
 
 \begin{exercise}\normalfont\normalsize
@@ -11425,21 +11471,30 @@ redundant; the conditional jump could come immediately after the first
 \begin{arch}[paragraph]{riscv}
 As a motivating example, consider the following \LangIfANF{} program that has an
 \key{if} expression nested in the condition of another \key{if}:%
-\footnote{Programmers rarely write nested \code{if}
+\python{\footnote{Programmers rarely write nested \code{if}
     expressions, but they do write nested expressions involving
     logical \code{and}, which, as we have seen, translates to
-    \code{if}.}
+    \code{if}.}}
 % cond_test_41.rkt, if_lt_eq.py
 \begin{center}
 \begin{minipage}{0.96\textwidth}
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (if (if (< x 1) (eq? x 0)  (eq? x 2))
+        (+ y 2)
+        (+ y 10))))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
  x = input_int()
  y = input_int()
  tmp.0 = y + 2 if (x == 0 if x < 1 else x == 2) else y + 10
  print(tmp.0)
 \end{lstlisting}
-}
+\fi}
 \end{minipage}
 \end{center}
 %
@@ -11532,7 +11587,20 @@ One way to achieve this goal is to reorganize the code at the level of
 the following code:
 \begin{center}
 \begin{minipage}{0.96\textwidth}
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (if (< x 1)
+      (if (eq? x 0)
+        (+ y 2)
+        (+ y 10))
+      (if (eq? x 2)
+        (+ y 2)
+        (+ y 10)))))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
  x = input_int()
  y = input_int()
@@ -11541,7 +11609,7 @@ the following code:
          else ((y + 2) if (x == 2) else (y + 10))
  print(tmp.0)
 \end{lstlisting}
-}
+\fi}
 \end{minipage}
 \end{center}
 Unfortunately, this approach duplicates the two branches from the
@@ -12465,13 +12533,207 @@ do not interfere, since \code{tmp.0} is dead by the time \code{tmp.1}
 is assigned.
 \end{arch}
 \fi}
+{\if\edition\racketEd
+\section{Register Allocation}
+\label{sec:register-allocation-Lif}
+\index{subject}{register allocation}
+
+As in chapter~\ref{ch:register-allocation-Lvar}, registers are
+allocated before instructions are selected
+(section~\ref{sec:why-allocate-first}): \code{lower\_calls} makes the
+calling convention explicit in the \LangCIf{} program that
+\code{explicate\_control} produces, and \code{allocate\_registers}
+then replaces each variable by its home. The new statements of
+\LangCIf{} contain no calls, so \code{lower\_calls} passes them
+through unchanged. The changes required for compiling \LangIf{}
+affect liveness analysis, building the interference graph, and
+assigning homes, but the graph coloring algorithm itself does not
+change.
+
+\subsection{Liveness Analysis}
+\label{sec:liveness-analysis-Lif}
+\index{subject}{liveness analysis}
+
+Recall that for \LangVar{} we implemented liveness analysis for a
+single basic block (section~\ref{sec:liveness-analysis-Lvar}).  With
+the addition of \key{if} expressions to \LangIf{},
+\code{explicate\_control} produces many basic blocks.
+
+The first question is, in what order should we process the basic blocks?
+Recall that to perform liveness analysis on a basic block we need to
+know the live-after set for the last statement in the block. If a
+basic block has no successors (i.e., contains no jumps to other
+blocks), then it has an empty live-after set and we can immediately
+apply liveness analysis to it. If a basic block has some successors,
+then we need to complete liveness analysis on those blocks
+first. These ordering constraints are the reverse of a
+\emph{topological order}\index{subject}{topological order} on a graph
+representation of the program.  In particular, the \emph{control flow
+  graph} (CFG)\index{subject}{control-flow graph}~\citep{Allen:1970uq}
+of a program has a node for each basic block and an edge for each jump
+from one block to another.  It is straightforward to generate a CFG
+from the dictionary of basic blocks. One then transposes the CFG and
+applies the topological sort algorithm.
+%
+%
+We recommend using the \code{tsort} and \code{transpose}
+  functions of the Racket \code{graph} package to accomplish this.
+%
+As an aside, a topological ordering is only guaranteed to exist if the
+graph does not contain any cycles. This is the case for the
+control-flow graphs that we generate from \LangIf{} programs.
+However, in chapter~\ref{ch:Lwhile} we add loops to create \LangLoop{}
+and learn how to handle cycles in the control-flow graph.
+
+You need to construct a directed graph to represent the
+  control-flow graph. Do not use the \code{directed-graph} of the
+  \code{graph} package because that allows at most one edge
+  between each pair of vertices, whereas a control-flow graph may have
+  multiple edges between a pair of vertices. The \code{multigraph.rkt}
+  file in the support code implements a graph representation that
+  allows multiple edges between a pair of vertices.
+
+The next question is how to analyze the statements that jump. As in
+chapter~\ref{ch:register-allocation-Lvar}, we perform liveness
+analysis on the output of \code{lower\_calls}, which is \LangCIf{}
+with call registers. The locations that are live before a
+\code{goto} statement should be the locations in $L_{\mathsf{before}}$
+at the start of its target block. So we recommend
+maintaining an alist named \code{label->live} that maps each
+label to the $L_{\mathsf{before}}$ for the first statement in its
+block. After performing liveness analysis on each block, we take the
+live-before set of its first statement and associate that with the
+block's label in \code{label->live}.
+
+In \LangCIf{} we also have the \code{if} statement, which ends a block
+with a \code{goto} to one of two blocks, to deal with. Liveness
+analysis for this statement is particularly interesting because during
+compilation, we do not know which way it will go. So we use both
+blocks, by taking the union of their live-before sets from
+\code{label->live}, and add the locations read by the
+comparison.
+
+The auxiliary functions for computing the variables in an
+expression and for computing
+the variables read-from ($R$)
+or written-to ($W$) by a statement
+need to be updated to handle the
+new kinds of expressions and statements in \LangCIf{}.
+
+\begin{exercise}\normalfont\normalsize
+%
+Update the \code{uncover\_live} function to perform liveness analysis,
+in reverse topological order, on all the basic blocks in the
+program.
+%
+\end{exercise}
+
+\subsection{Build the Interference Graph}
+\label{sec:build-interference-Lif}
+
+The new statements of \LangCIf{} can be handled in the same
+  way as the statements of \LangCVarReg{}. For example, a comparison
+  \code{z = (< x y);} writes \code{z} and reads \code{x} and \code{y}.
+
+\begin{exercise}\normalfont\normalsize
+Update the \code{build\_interference} function for \LangCIf{}.
+%
+In the \code{run-tests.rkt} script, add the following entries to the
+list of \code{passes}, after the one for \code{explicate\_control},
+and then run the script to test your compiler.
+\begin{lstlisting}
+(list "lower calls" lower_calls
+      (interp-Creg interp-Cif-class (current-arch)))
+(list "allocate registers" allocate_registers
+      (interp-Creg interp-Cif-class (current-arch)))
+\end{lstlisting}
+\end{exercise}
+
+For example, consider the program \code{(if (eq? (read) 1) 42 0)}.
+The output of \code{lower\_calls} is shown on the left, and the output
+of \code{allocate\_registers} on the right.
+% Generated by course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (cond-passes of
+% x86.rkt and riscv.rkt) on cond_test_20.rkt.
+\begin{arch}[paragraph]{x86}
+\begin{transformation}
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %rax = (read);
+    tmp.1 = %rax;
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %rax = (read);
+    %rcx = %rax;
+    if (eq? %rcx 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\end{transformation}
+The variable \code{tmp.1} is moved from \code{rax}, but \code{rax} is
+not available for variables (section~\ref{sec:graph-coloring}), so
+\code{tmp.1} gets \code{rcx}, the register with the lowest color.
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+\begin{transformation}
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %a0 = (read);
+    tmp.1 = %a0;
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %a0 = (read);
+    %a0 = %a0;
+    if (eq? %a0 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\end{transformation}
+The variable \code{tmp.1} is placed in \code{a0}, because \code{a0} is
+the register with the lowest color and also the register that
+\code{tmp.1} is moved from.
+\end{arch}
+\fi}
 
 \section{Select Instructions}
 \label{sec:select-Lif}
 \index{subject}{select instructions}
 
 The \code{select\_instructions} pass translates \LangCIf{} to
-\racket{\LangXIfVar{}}\python{\LangXIf{}. Its input is the output of
+\racket{\LangXIf{}. Its input is the output of
+  register allocation (section~\ref{sec:register-allocation-Lif}), in
+  which each variable has been replaced by its home}\python{\LangXIf{}. Its input is the output of
   register allocation (section~\ref{sec:register-allocation-Lif}), in
   which each variable has been replaced by its home}.
 %
@@ -12561,6 +12823,35 @@ xorq $1, %rsi
 \end{lstlisting}
 % Generated by python-compiler cond_x86.ConditionalsX86 (job cmps.x86).
 \fi}
+{\if\edition\racketEd
+For example, in the program
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (let ([a (<= x y)])
+      (let ([b (eq? x y)])
+        (let ([c (not a)])
+          (if (if b a c) 1 0))))))
+\end{lstlisting}
+register allocation places \code{x.1} in \code{rbx}, \code{a.3} in
+\code{rcx}, \code{y.2} and \code{b.4} in \code{rdx}, and \code{c.5} in
+\code{rsi}, and \code{select\_instructions} translates the
+assignments to \code{a.3}, \code{b.4}, and \code{c.5} as follows.
+\begin{lstlisting}
+cmpq %rdx, %rbx
+setle %al
+movzbq %al, %rcx
+cmpq %rdx, %rbx
+sete %al
+movzbq %al, %rdx
+movq %rcx, %rsi
+xorq $1, %rsi
+\end{lstlisting}
+% Generated by course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (cond-passes of
+% x86.rkt).
+\fi}
 
 \racket{Regarding the $\Tail$ nonterminal, we have two new cases:
   \key{goto} and \key{if} statements. Both are straightforward to
@@ -12621,6 +12912,33 @@ instruction, and a greater-than comparison is a less-than with the
 operands swapped. A greater-or-equal comparison is the negation of a
 less-than, and an equality is a test that the exclusive-or of the two
 operands is $0$:\\
+{\if\edition\racketEd
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+|$\Var$| = (< |$\Atm_1$| |$\Atm_2$|);
+|$\Var$| = (> |$\Atm_1$| |$\Atm_2$|);
+|$\Var$| = (>= |$\Atm_1$| |$\Atm_2$|);
+
+|$\Var$| = (eq? |$\Atm_1$| |$\Atm_2$|);
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$
+&
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+slt |$\Var$|, |$\Arg_1$|, |$\Arg_2$|
+slt |$\Var$|, |$\Arg_2$|, |$\Arg_1$|
+slt t0, |$\Arg_1$|, |$\Arg_2$|
+xor |$\Var$|, t0, 1
+xor t0, |$\Arg_1$|, |$\Arg_2$|
+sltu |$\Var$|, t0, 1
+\end{lstlisting}
+\end{minipage}
+\end{tabular}  \\
+\fi}
+{\if\edition\pythonEd
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
@@ -12649,19 +12967,22 @@ sltu |$\Var$|, zero, t0
 \end{lstlisting}
 \end{minipage}
 \end{tabular}  \\
+\fi}
 A less-or-equal comparison is a greater-or-equal one with the operands
 swapped. The intermediate result goes in the scratch register
 \code{t0}, because register allocation has already happened, so there
 is no variable to hold it, and because the allocator never places a
 variable in \code{t0} (section~\ref{sec:graph-coloring}).
-For example, if \code{x} is in \code{s1} and \code{y} in \code{a1},
+\racket{For example, if \code{x.1} is in \code{s1} and \code{y.2} in \code{a1},
+then \code{a.3 = (<= x.1 y.2);} with \code{a.3} in \code{a0} becomes
+\code{slt t0, a1, s1} followed by \code{xor a0, t0, 1}.}\python{For example, if \code{x} is in \code{s1} and \code{y} in \code{a1},
 then \code{a = x <= y} with \code{a} in \code{a0} becomes
-\code{slt t0, a1, s1} followed by \code{xor a0, t0, 1}.
+\code{slt t0, a1, s1} followed by \code{xor a0, t0, 1}.}
 
 %
 A \key{goto} statement becomes a jump instruction.
 \[
-  \key{goto}\; \ell \quad \Rightarrow \quad
+  \key{goto}\; \ell\racket{\key{;}} \quad \Rightarrow \quad
   \key{j}\;\ell
 \]
 %
@@ -12687,9 +13008,11 @@ j |$\ell_2$|
 \end{lstlisting}
 \end{minipage}
 \end{tabular}  \\
-The comparisons \code{!=}, \code{<}, and \code{>=} use \key{bne},
+\racket{The comparisons \code{<} and \code{>=} use \key{blt} and
+\key{bge}; \code{>} and \code{<=} use \key{blt} and
+\key{bge} with the operands swapped.}\python{The comparisons \code{!=}, \code{<}, and \code{>=} use \key{bne},
 \key{blt}, and \key{bge}; \code{>} and \code{<=} use \key{blt} and
-\key{bge} with the operands swapped.
+\key{bge} with the operands swapped.}
 
 Regarding the \key{return} statement, we recommend treating it
 as an assignment to the \key{a0} register followed by a jump to the
@@ -12705,144 +13028,18 @@ features of the \LangCIf{} language.
 %
 {\if\edition\racketEd
 Add the following entry to the list of \code{passes} in
-\code{run-tests.rkt}
+\code{run-tests.rkt}, after the one for \code{allocate\_registers}.
 \begin{lstlisting}
-(list "select_instructions" select_instructions interp-pseudo-x86-1)
+(list "select_instructions" select_instructions interp-x86-1)
 \end{lstlisting}
+\begin{arch}{riscv}
+For RISC-V, put \code{\#f} in place of \code{interp-x86-1}, because
+the support code has no interpreter for RISC-V programs.
+\end{arch}
 \fi}
 %
 Run the script to test your compiler on all the test programs.
 \end{exercise}
-
-{\if\edition\racketEd
-\section{Register Allocation}
-\label{sec:register-allocation-Lif}
-\index{subject}{register allocation}
-
-The changes required for compiling \LangIf{} affect liveness analysis,
-building the interference graph, and assigning homes, but the graph
-coloring algorithm itself does not change.
-
-\subsection{Liveness Analysis}
-\label{sec:liveness-analysis-Lif}
-\index{subject}{liveness analysis}
-
-Recall that for \LangVar{} we implemented liveness analysis for a
-single basic block (section~\ref{sec:liveness-analysis-Lvar}).  With
-the addition of \key{if} expressions to \LangIf{},
-\code{explicate\_control} produces many basic blocks.
-
-%% We recommend that you create a new auxiliary function named
-%% \code{uncover\_live\_CFG} that applies liveness analysis to a
-%% control-flow graph.
-
-The first question is, in what order should we process the basic blocks?
-Recall that to perform liveness analysis on a basic block we need to
-know the live-after set for the last instruction in the block. If a
-basic block has no successors (i.e., contains no jumps to other
-blocks), then it has an empty live-after set and we can immediately
-apply liveness analysis to it. If a basic block has some successors,
-then we need to complete liveness analysis on those blocks
-first. These ordering constraints are the reverse of a
-\emph{topological order}\index{subject}{topological order} on a graph
-representation of the program.  In particular, the \emph{control flow
-  graph} (CFG)\index{subject}{control-flow graph}~\citep{Allen:1970uq}
-of a program has a node for each basic block and an edge for each jump
-from one block to another.  It is straightforward to generate a CFG
-from the dictionary of basic blocks. One then transposes the CFG and
-applies the topological sort algorithm.
-%
-%
-We recommend using the \code{tsort} and \code{transpose}
-  functions of the Racket \code{graph} package to accomplish this.
-%
-As an aside, a topological ordering is only guaranteed to exist if the
-graph does not contain any cycles. This is the case for the
-control-flow graphs that we generate from \LangIf{} programs.
-However, in chapter~\ref{ch:Lwhile} we add loops to create \LangLoop{}
-and learn how to handle cycles in the control-flow graph.
-
-You need to construct a directed graph to represent the
-  control-flow graph. Do not use the \code{directed-graph} of the
-  \code{graph} package because that allows at most one edge
-  between each pair of vertices, whereas a control-flow graph may have
-  multiple edges between a pair of vertices. The \code{multigraph.rkt}
-  file in the support code implements a graph representation that
-  allows multiple edges between a pair of vertices.
-
-The next question is how to analyze jump instructions.  Recall that in
-section~\ref{sec:liveness-analysis-Lvar} we maintain an alist named
-\code{label->live} that maps each label to the set of live locations
-at the beginning of its block. We use \code{label->live} to determine
-the live-before set for each $\JMP{\itm{label}}$ instruction.  Now
-that we have many basic blocks, \code{label->live} needs to be updated
-as we process the blocks. In particular, after performing liveness
-analysis on a block, we take the live-before set of its first
-instruction and associate that with the block's label in the
-\code{label->live} alist.
-
-In \LangXIfVar{} we also have the conditional jump
-$\JMPIF{\itm{cc}}{\itm{label}}$ to deal with.  Liveness analysis for
-this instruction is particularly interesting because during
-compilation, we do not know which way a conditional jump will go. Thus
-we do not know whether to use the live-before set for the block
-associated with the $\itm{label}$ or the live-before set for the
-following instruction. So we use both, by taking the union of the
-live-before sets from the following instruction and from the mapping
-for $\itm{label}$ in
-\code{label->live}.%
-
-The auxiliary functions for computing the variables in an
-instruction's argument and for computing
-the variables read-from ($R$)
-or written-to ($W$) by an instruction
-need to be updated to handle the
-new kinds of arguments and instructions in
-  \LangXIfVar{}.
-
-\begin{exercise}\normalfont\normalsize
-%
-Update the \code{uncover\_live} pass to apply liveness analysis to
-every basic block in the program.
-%
-Add the following entry to the list of \code{passes} in the
-\code{run-tests.rkt} script:
-\begin{lstlisting}
-(list "uncover_live" uncover_live interp-pseudo-x86-1)
-\end{lstlisting}
-% Check that the live-after sets that you generate for
-% example X matches the following... -Jeremy
-\end{exercise}
-
-\subsection{Build the Interference Graph}
-\label{sec:build-interference-Lif}
-
-Many of the new instructions in \LangXIfVar{} can be handled in the
-same way as the instructions in \LangXVar{}.
-% Thus, if your code was
-% already quite general, it will not need to be changed to handle the
-% new instructions. If your code is not general enough, we recommend that
-% you change your code to be more general. For example, you can factor
-% out the computing of the the read and write sets for each kind of
-% instruction into auxiliary functions.
-%
-Some instructions, such as the \key{movzbq} instruction, require special care,
-similar to the \key{movq} instruction. Refer to rule number 1 in
-section~\ref{sec:build-interference}.
-
-\begin{exercise}\normalfont\normalsize
-Update the \code{build\_interference} pass for
-\LangXIfVar{}.
-Add the following entries to the list of \code{passes} in the
-\code{run-tests.rkt} script:
-\begin{lstlisting}
-(list "build_interference" build_interference interp-pseudo-x86-1)
-(list "allocate_registers" allocate_registers interp-pseudo-x86-1)
-\end{lstlisting}
-% Check that the interference graph that you generate for
-% example X matches the following graph G... -Jeremy
-\end{exercise}
-\fi}
 
 \section{Patch Instructions}
 \label{sec:patch-Lif}
@@ -12874,33 +13071,38 @@ so \code{xor a0, t0, 1} becomes \code{xori a0, t0, 1} and
 The operands of a branch must both be registers, so an immediate
 operand is put in a scratch register, except that $0$ becomes the
 register \code{zero}. For example,
-\code{beq a0, 1, block.3} becomes \code{li t0, 1} followed by
+\racket{\code{beq a0, 1, block.2} becomes \code{li t0, 1} followed by
+\code{beq a0, t0, block.2}, and \code{beq a1, 0, block.8}
+becomes \code{beq a1, zero, block.8}.}\python{\code{beq a0, 1, block.3} becomes \code{li t0, 1} followed by
 \code{beq a0, t0, block.3}, and \code{beq a1, 0, block.4}
-becomes \code{beq a1, zero, block.4}. A patched instruction uses only
+becomes \code{beq a1, zero, block.4}.} A patched instruction uses only
 scratch registers that it does not mention, so that it never
 overwrites a value that selection placed in one. For example, if
 \code{a} is on the stack at \code{-16(fp)}, the second instruction for
-\code{a = x >= y}, \code{xor -16(fp), t0, 1}, becomes
+\racket{\code{a = (>= x y);}}\python{\code{a = x >= y}}, \code{xor -16(fp), t0, 1}, becomes
 \code{xori t1, t0, 1} and \code{sd t1, -16(fp)}.
 \end{arch}
 
 \begin{exercise}\normalfont\normalsize
 %
 Update \code{patch\_instructions} pass for
-\racket{\LangXIfVar{}}\python{\LangXIf{}}.
-%  
+\racket{\LangXIf{}}\python{\LangXIf{}}.
+%
 {\if\edition\racketEd
 Add the following entry to the list of \code{passes} in
 \code{run-tests.rkt}, and then run this script to test your compiler.
 \begin{lstlisting}
 (list "patch_instructions" patch_instructions interp-x86-1)
 \end{lstlisting}
+\begin{arch}{riscv}
+For RISC-V, put \code{\#f} in place of \code{interp-x86-1}.
+\end{arch}
 \fi}
 \end{exercise}
 
 
 {\if\edition\pythonEd\pythonColor
-  
+
 \section{Generate Prelude and Conclusion}
 \label{sec:prelude-conclusion-cond}
 
@@ -12910,6 +13112,51 @@ one or more basic blocks. After the prelude in \code{main}, jump to
 the \code{start} block. Place the conclusion in a basic block labeled
 with \code{conclusion}.
 
+\fi}
+{\if\edition\racketEd
+\section{Generate Prelude and Conclusion}
+\label{sec:prelude-conclusion-cond}
+
+The \code{prelude\_and\_conclusion} pass needs no change for
+\LangIf{}. The program already consists of basic blocks: as in
+chapter~\ref{ch:register-allocation-Lvar}, the prelude in \code{main}
+ends with a jump to the \code{start} block, and the conclusion is a
+basic block labeled \code{conclusion}, to which the instructions for
+each \code{return} statement jump.
+
+Figure~\ref{fig:Lif-passes} lists all the passes needed for the
+compilation of \LangIf{}.
+
+\begin{figure}[htbp]
+\begin{tcolorbox}[colback=white]
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
+\node (Lif-1) at (0,2)  {\large \LangIf{}};
+\node (Lif-2) at (3,2)  {\large \LangIf{}};
+\node (Lif-3) at (6,2)  {\large \LangIf{}};
+\node (Lif-4) at (10,2)  {\large \LangIfANF{}};
+\node (C-1) at (10,0)  {\large \LangCIf{}};
+\node (C-2) at (6,0)  {\large \LangCIf{}};
+\node (C-3) at (2,0)  {\large \LangCIf{}};
+
+\node (x86-1) at (2,-2)  {\large \LangXIf{}};
+\node (x86-2) at (6,-2)  {\large \LangXIf{}};
+\node (x86-3) at (10,-2) {\large \LangXIf{}};
+
+\path[->,bend left=15] (Lif-1) edge [above] node {\ttfamily\footnotesize shrink} (Lif-2);
+\path[->,bend left=15] (Lif-2) edge [above] node {\ttfamily\footnotesize uniquify} (Lif-3);
+\path[->,bend left=15] (Lif-3) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lif-4);
+\path[->,bend right=15] (Lif-4) edge [left] node {\ttfamily\footnotesize explicate\_control} (C-1);
+\path[->,bend left=15] (C-1) edge [below] node {\ttfamily\footnotesize lower\_calls} (C-2);
+\path[->,bend left=15] (C-2) edge [below] node {\ttfamily\footnotesize allocate\_registers} (C-3);
+\path[->,bend left=15] (C-3) edge [left] node {\ttfamily\footnotesize select\_instructions} (x86-1);
+\path[->,bend right=15] (x86-1) edge [below] node {\ttfamily\footnotesize patch\_instructions} (x86-2);
+\path[->,bend right=15] (x86-2) edge [below] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-3);
+\end{tikzpicture}
+\end{tcolorbox}
+
+\caption{Diagram of the passes for \LangIf{}, a language with conditionals.}
+ \label{fig:Lif-passes}
+\end{figure}
 \fi}
 
 
@@ -12958,74 +13205,74 @@ Figure~\archref{fig:if-example-x86} shows a simple example program in
     {\if\edition\racketEd
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
-% cond_test_20.rkt, eq_input.py
+% cond_test_20.rkt: the outputs of explicate-control,
+% select-instructions, and prelude-and-conclusion of course-compiler
+% c89e320 plus 0b2c7bd and b01ef9d of course-compiler #42, 955f865 of
+% #43, 70285b9 and a115629, with public-student-support-code 5790a2b
+% plus da8305b (cond-passes of x86.rkt), without the .align 8 lines.
 \begin{lstlisting}
 (if (eq? (read) 1) 42 0)
 \end{lstlisting}
 $\Downarrow$
 \begin{lstlisting}
-start:
-    tmp7951 = (read);
-    if (eq? tmp7951 1)
-       goto block7952;
-    else
-       goto block7953;
-block7952:
-    return 42;
-block7953:
+block.3:
     return 0;
+block.2:
+    return 42;
+start:
+    tmp.1 = (read);
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
 \end{lstlisting}
 $\Downarrow$
 \begin{lstlisting}
-start:
-    callq read_int
-    movq %rax, tmp7951
-    cmpq $1, tmp7951
-    je block7952
-    jmp block7953
-block7953:
+block.3:
     movq $0, %rax
     jmp conclusion
-block7952:
+block.2:
     movq $42, %rax
     jmp conclusion
+start:
+    callq read_int
+    movq %rax, %rax
+    movq %rax, %rcx
+    cmpq $1, %rcx
+    je block.2
+    jmp block.3
 \end{lstlisting}
 \end{minipage}
 &
 $\Rightarrow\qquad$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
-start:
-	callq	read_int
-	movq	%rax, %rcx
-	cmpq	$1, %rcx
-	je block7952
-	jmp block7953
-block7953:
-	movq	$0, %rax
-	jmp conclusion
-block7952:
-	movq	$42, %rax
-	jmp conclusion
-
-	.globl main
+    .globl main
 main:
-	pushq	%rbp
-	movq	%rsp, %rbp
-	pushq	%r13
-	pushq	%r12
-	pushq	%rbx
-	pushq	%r14
-	subq	$0, %rsp
-	jmp start
+    pushq %rbp
+    movq %rsp, %rbp
+    subq $0, %rsp
+    jmp start
+
+block.3:
+    movq $0, %rax
+    jmp conclusion
+
+block.2:
+    movq $42, %rax
+    jmp conclusion
+
+start:
+    callq read_int
+    movq %rax, %rcx
+    cmpq $1, %rcx
+    je block.2
+    jmp block.3
+
 conclusion:
-	addq	$0, %rsp
-	popq	%r14
-	popq	%rbx
-	popq	%r12
-	popq	%r13
-	popq	%rbp
-	retq
+    addq $0, %rsp
+    popq %rbp
+    retq
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
@@ -13129,7 +13376,8 @@ conclusion:
 
   \caption{Example compilation of an \key{if} expression to x86, showing
   the results of \code{explicate\_control},
-  \code{select\_instructions}\python{ (after register allocation has
+  \code{select\_instructions}\racket{ (after register allocation has
+    placed \code{tmp.1} in \code{rcx})}\python{ (after register allocation has
     placed \code{tmp.0} in \code{rcx} and \code{tmp.1} in
     \code{rdi})}, and the final x86 assembly code.  }
 \label{fig:if-example-x86}
@@ -13142,6 +13390,88 @@ Figure~\archref{fig:if-example-x86} shows a simple example program in
 \TargetArchs{} assembly.
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+% cond_test_20.rkt: the outputs of explicate-control,
+% select-instructions, and prelude-and-conclusion of course-compiler
+% c89e320 plus 0b2c7bd and b01ef9d of course-compiler #42, 955f865 of
+% #43, 70285b9 and a115629, with public-student-support-code 5790a2b
+% plus da8305b (cond-passes of riscv.rkt); the .align 2 lines of
+% select-instructions are omitted.
+\begin{lstlisting}
+(if (eq? (read) 1) 42 0)
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    tmp.1 = (read);
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}
+block.3:
+    mv a0, 0
+    j conclusion
+block.2:
+    mv a0, 42
+    j conclusion
+start:
+    call read_int
+    mv a0, a0
+    mv a0, a0
+    beq a0, 1, block.2
+    j block.3
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow\qquad$
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+    .globl main
+    .align 2
+main:
+    addi sp, sp, -16
+    sd ra, 8(sp)
+    sd fp, 0(sp)
+    addi fp, sp, 0
+    j start
+
+    .align 2
+block.3:
+    li a0, 0
+    j conclusion
+
+    .align 2
+block.2:
+    li a0, 42
+    j conclusion
+
+    .align 2
+start:
+    call read_int
+    li t0, 1
+    beq a0, t0, block.2
+    j block.3
+
+    .align 2
+conclusion:
+    ld ra, 8(sp)
+    ld fp, 0(sp)
+    addi sp, sp, 16
+    ret
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 % cond_test_20.rkt, eq_input.py
@@ -13235,57 +13565,18 @@ conclusion:
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
+\fi}
 \end{tcolorbox}
 
   \caption{Example compilation of an \key{if} expression to RISC-V, showing
   the results of \code{explicate\_control},
   \code{select\_instructions} (after register allocation has placed
-  \code{tmp.0} and \code{tmp.1} in \code{a0}), and the final RISC-V
+  \racket{\code{tmp.1}}\python{\code{tmp.0} and \code{tmp.1}} in \code{a0}), and the final RISC-V
   assembly code.}
 \label{riscv-fig:if-example-x86}
 \end{figure}
 
 \end{arch}
-
-{\if\edition\racketEd
-Figure~\ref{fig:Lif-passes} lists all the passes needed for the
-compilation of \LangIf{}.
-
-\begin{figure}[htbp]
-\begin{tcolorbox}[colback=white]  
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
-\node (Lif-2) at (0,2)  {\large \LangIf{}};
-\node (Lif-3) at (3,2)  {\large \LangIf{}};
-\node (Lif-4) at (6,2)  {\large \LangIf{}};
-\node (Lif-5) at (10,2)  {\large \LangIfANF{}};
-\node (C1-1) at (0,0)  {\large \LangCIf{}};
-
-\node (x86-2) at (0,-2)  {\large \LangXIfVar{}};
-\node (x86-2-1) at (0,-4)  {\large \LangXIfVar{}};
-\node (x86-2-2) at (4,-4)  {\large \LangXIfVar{}};
-\node (x86-3) at (4,-2)  {\large \LangXIfVar{}};
-\node (x86-4) at (8,-2) {\large \LangXIf{}};
-\node (x86-5) at (8,-4) {\large \LangXIf{}};
-
-\path[->,bend left=15] (Lif-2) edge [above] node {\ttfamily\footnotesize shrink} (Lif-3);
-\path[->,bend left=15] (Lif-3) edge [above] node {\ttfamily\footnotesize uniquify} (Lif-4);
-\path[->,bend left=15] (Lif-4) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lif-5);
-\path[->,bend left=10] (Lif-5) edge [right] node {\ttfamily\footnotesize \ \ \ explicate\_control} (C1-1);
-\path[->,bend right=15] (C1-1) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend left=15] (x86-2) edge [right] node {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=15] (x86-3) edge [above] node {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion } (x86-5);
-\end{tikzpicture}
-\end{tcolorbox}
-
-\caption{Diagram of the passes for \LangIf{}, a language with conditionals.}
- \label{fig:Lif-passes}
-\end{figure}
-\fi}
-
-
 
 \section{Challenge: Optimize Blocks and Remove Jumps}
 \label{sec:opt-jumps}
@@ -13529,15 +13820,18 @@ improved \code{explicate\_control} on this example.
 $\quad\Rightarrow\quad$
 &
 \begin{minipage}{0.4\textwidth}
+% The output of explicate-control of course-compiler (see
+% figure~\ref{fig:if-example-x86}) with the optimizations on
+% (run-tests.rkt -o).
 \begin{lstlisting}
+block.4:
+    return (+ y.2 2);
 start:
-    y = (read);
-    goto block_5;
-block_5:
-    return (+ y 2);
+    y.2 = (read);
+    goto block.4;
 \end{lstlisting}
 \end{minipage}
-\end{tabular} 
+\end{tabular}
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{tabular}{lll}
@@ -13694,32 +13988,39 @@ block.0:
 There is an opportunity for removing jumps that is apparent in the
 example of figure~\ref{fig:explicate-control-challenge}. The
 \code{start} block ends with a jump to
-\racket{\code{block\_5}}\python{\code{block.4}}, and there are no
-other jumps to \racket{\code{block\_5}}\python{\code{block.4}} in
+\code{block.4}, and there are no
+other jumps to \code{block.4} in
 the rest of the program.  In this situation we can avoid the runtime
 overhead of this jump by merging
-\racket{\code{block\_5}}\python{\code{block.4}} into the preceding
+\code{block.4} into the preceding
 block, which in this case is the \code{start} block.
-\begin{arch}[subsubsection]{x86}
-Figure~\archref{fig:remove-jumps} shows the output of
-\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
-on the left and the result of this
+{\if\edition\racketEd
+We do this on \LangCIf{}, right after \code{explicate\_control}: the
+\code{remove\_jumps} pass replaces a \code{goto} statement by the
+statements of its target block, if no other statement jumps to that
+block, and then deletes the block. In \LangCIf{} an \code{if} statement
+names both of its targets in \code{goto} statements, so control never
+falls through from one block into the next, and \code{remove\_jumps}
+merges only blocks that are the target of a \code{goto} statement that
+ends a block.
+Figure~\ref{fig:remove-jumps} shows the output of
+\code{explicate\_control} on the left and the result of this
 optimization on the right.
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd        
 \begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
-% cond_test_82.rkt
+\begin{minipage}{0.4\textwidth}
+% cond_test_82.rkt: the outputs of explicate-control and remove-jumps
+% of course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (cond-passes of
+% x86.rkt and riscv.rkt), with the optimizations on (run-tests.rkt -o).
 \begin{lstlisting}
+block.4:
+    return (+ y.2 2);
 start:
-    callq read_int
-    movq %rax, %rcx
-    jmp block_5
-block_5:
-    movq %rcx, %rax
-    addq $2, %rax
-    jmp conclusion
+    y.2 = (read);
+    goto block.4;
 \end{lstlisting}
 \end{minipage}
 &
@@ -13727,15 +14028,25 @@ $\Rightarrow\qquad$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
 start:
-    callq read_int
-    movq %rax, %rcx
-    movq %rcx, %rax
-    addq $2, %rax
-    jmp conclusion
+    y.2 = (read);
+    return (+ y.2 2);
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
+\end{tcolorbox}
+
+\caption{Merging basic blocks by removing unnecessary jumps.}
+\label{fig:remove-jumps}
+\end{figure}
 \fi}
+{\if\edition\pythonEd
+\begin{arch}[subsubsection]{x86}
+Figure~\archref{fig:remove-jumps} shows the output of
+\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
+on the left and the result of this
+optimization on the right.
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
 {\if\edition\pythonEd\pythonColor
 \begin{tabular}{lll}
 \begin{minipage}{0.5\textwidth}
@@ -13865,21 +14176,22 @@ start:
 \end{figure}
 
 \end{arch}
+\fi}
 
 \begin{exercise}\normalfont\normalsize
 %
 Implement a pass named \code{remove\_jumps} that merges basic blocks
 into their preceding basic block, when there is only one preceding
 block. The pass should translate from
-\racket{\LangXIfVar{} to \LangXIfVar{}}\python{\LangXIf{} to
+\racket{\LangCIf{} to \LangCIf{}, after \code{explicate\_control}}\python{\LangXIf{} to
   \LangXIf{}, after \code{select\_instructions}}.
 %
-{\if\edition\racketEd        
+{\if\edition\racketEd
 In the \code{run-tests.rkt} script, add the following entry to the
-list of \code{passes} between \code{allocate\_registers}
-and \code{patch\_instructions}:
+list of \code{passes} between \code{explicate\_control}
+and \code{lower\_calls}:
 \begin{lstlisting}
-(list "remove_jumps" remove_jumps interp-pseudo-x86-1)
+(list "remove_jumps" remove_jumps interp-Cif type-check-Cif)
 \end{lstlisting}
 \fi}
 %
@@ -13907,6 +14219,8 @@ evaluation~\citep{Logothetis:1981,Aho:2006wb,Clarke:1989,Danvy:2003fk}
 and the case-of-case transformation~\citep{PeytonJones:1998}.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% The Racket edition does not yet have RISC-V text from here on (#238).
+\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Loops and Dataflow Analysis}
 \label{ch:Lwhile}
 \setcounter{footnote}{0}
