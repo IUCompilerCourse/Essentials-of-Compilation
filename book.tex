@@ -57,7 +57,7 @@
 % \SetArchitectures{list} typesets the architectures of the list from
 % here on, and \SetArchitectures{\AllArchitectures} goes back to those
 % of \architectures. The Racket edition has RISC-V text only up to the
-% chapter on loops, so it sets {x86} for the later chapters.
+% chapter on tuples, so it sets {x86} for the later chapters.
 \makeatletter
 \edef\AllArchitectures{\architectures}
 \let\arch@list\architectures
@@ -15906,8 +15906,6 @@ of the spill costs of the variables that hold registers.
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% The Racket edition does not yet have RISC-V text from here on (#238).
-\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Tuples and Garbage Collection}
 \label{ch:Lvec}
 \index{subject}{tuple}
@@ -17138,10 +17136,63 @@ assignment to a tuple element.}
 The \code{explicate\_control} pass can treat these new forms much like
 the other forms that we've already encountered.  The output of the
 \code{explicate\_control} pass on the running example is shown
-\racket{on the
-left side of figure~\archref{fig:select-instr-output-gc} in the next
-section}\python{in figure~\ref{fig:explicate-control-output-gc}}.
+in figure~\ref{fig:explicate-control-output-gc}.
 
+{\if\edition\racketEd
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/vectors_test_17.rkt: the output of explicate-control of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt and riscv.rkt).
+\begin{minipage}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    (collect 16)
+    goto block.18;
+block.19:
+    _.3 = (void);
+    goto block.18;
+block.18:
+    alloc.1 = (allocate 1 (Vector Integer));
+    _.2 = (vector-set! alloc.1 0 42);
+    vecinit.5 = alloc.1;
+    tmp.11 = (global-value free_ptr);
+    tmp.12 = (+ tmp.11 16);
+    tmp.13 = (global-value fromspace_end);
+    if (< tmp.12 tmp.13)
+       goto block.16;
+    else
+       goto block.17;
+block.17:
+    (collect 16)
+    goto block.15;
+block.16:
+    _.7 = (void);
+    goto block.15;
+block.15:
+    alloc.4 = (allocate 1 (Vector (Vector Integer)));
+    _.6 = (vector-set! alloc.4 0 vecinit.5);
+    tmp.14 = (vector-ref alloc.4 0);
+    return (vector-ref tmp.14 0);
+start:
+    tmp.8 = (global-value free_ptr);
+    tmp.9 = (+ tmp.8 16);
+    tmp.10 = (global-value fromspace_end);
+    if (< tmp.9 tmp.10)
+       goto block.19;
+    else
+       goto block.20;
+\end{lstlisting}
+\end{minipage}
+\end{tcolorbox}
+
+\caption{Output of \code{explicate\_control} on the running example.}
+\label{fig:explicate-control-output-gc}
+\end{figure}
+\fi}
 {\if\edition\pythonEd\pythonColor
 \begin{figure}[tbp]
 \centering
@@ -17446,6 +17497,232 @@ during a call to \key{collect}.
 \fi}
 
 
+{\if\edition\racketEd
+\section{Register Allocation}
+\label{sec:reg-alloc-gc}
+\index{subject}{register allocation}
+
+As discussed previously in this chapter, the garbage collector needs to
+access all the pointers in the root set, that is, all variables that
+are tuples. It will be the responsibility of the register allocator
+to make sure that
+\begin{enumerate}
+\item the root stack is used for spilling tuple-typed variables, and
+\item if a tuple-typed variable is live during a call to the
+  collector, it must be spilled to ensure that it is visible to the
+  collector.
+\end{enumerate}
+
+The latter responsibility can be handled during construction of the
+interference graph, by adding interference edges between the call-live
+tuple-typed variables and all the callee-saved registers. (They
+already interfere with the caller-saved registers.)
+%
+The type information for variables is in the $\itm{info}$ of the
+\code{CProgram} form, under the key \code{locals-types}, so we
+recommend adding another parameter to the \code{build\_interference}
+function to communicate this alist.
+
+The spilling of tuple-typed variables to the root stack can be handled
+after graph coloring, in choosing how to assign the colors
+(integers) to registers and stack locations. The
+\code{CProgram} output of this pass
+changes to also record the number of spills to the root stack.
+The address of the top of the root stack is kept in a dedicated
+register, the \emph{root stack pointer}, so the allocator never
+places a variable in that register. The home of a tuple-typed variable
+spilled to the root stack is an offset from that register, $-8$ for
+the first spill. The
+offsets are negative because the prelude of \code{main} moves the
+register past the spills (section~\ref{sec:prelude-conclusion-x86-gc}).
+
+The only call in the running example is the call to the collector,
+which takes its arguments in no variable: \code{select\_instructions}
+puts them in the argument registers. So \code{lower\_calls} leaves the
+program of figure~\ref{fig:explicate-control-output-gc} as it is.
+
+\begin{arch}[paragraph]{x86}
+The root stack pointer is \code{r15}, so the home of the first spill
+is \code{-8(\%r15)}.
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/vectors_test_17.rkt: the output of allocate-registers of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt).
+\begin{minipage}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    (collect 16)
+    goto block.18;
+block.19:
+    %rcx = (void);
+    goto block.18;
+block.18:
+    %rdx = (allocate 1 (Vector Integer));
+    %rcx = (vector-set! %rdx 0 42);
+    -8(%r15) = %rdx;
+    %rcx = (global-value free_ptr);
+    %rcx = (+ %rcx 16);
+    %rdx = (global-value fromspace_end);
+    if (< %rcx %rdx)
+       goto block.16;
+    else
+       goto block.17;
+block.17:
+    (collect 16)
+    goto block.15;
+block.16:
+    %rcx = (void);
+    goto block.15;
+block.15:
+    %rcx = (allocate 1 (Vector (Vector Integer)));
+    %rdx = (vector-set! %rcx 0 -8(%r15));
+    %rcx = (vector-ref %rcx 0);
+    return (vector-ref %rcx 0);
+start:
+    %rdx = (global-value free_ptr);
+    %rdx = (+ %rdx 16);
+    %rcx = (global-value fromspace_end);
+    if (< %rdx %rcx)
+       goto block.19;
+    else
+       goto block.20;
+\end{lstlisting}
+\end{minipage}
+\end{tcolorbox}
+
+\caption{Output of \code{allocate\_registers} on the running example:
+  the output of \code{lower\_calls}, which is the
+  \code{explicate\_control} output of
+  figure~\ref{fig:explicate-control-output-gc}, with each variable
+  replaced by its home.}
+\label{fig:reg-alloc-output}
+\end{figure}
+
+Figure~\ref{fig:reg-alloc-output} shows the output of register
+allocation on the running example. The register allocator chose the
+below assignment of variables to locations. Each variable other than
+\key{vecinit.5} was assigned to \key{\%rcx} or \key{\%rdx}, the
+registers with colors 0 and 1. Two variables get different registers
+when one of them is live while the other is written. For example,
+\key{alloc.1} is live during \code{\_.2 = (vector-set! alloc.1 0 42);},
+because \code{vecinit.5 = alloc.1;} comes next, so \key{alloc.1} and
+\key{\_.2} interfere.
+Variable \key{vecinit.5} was spilled to the root stack because its
+type is \key{(Vector Integer)} and it is live during the call to
+\key{collect} in \key{block.17}, since \key{block.15} reads it.
+
+\begin{center}\small
+\begin{tabular}{ll}
+  \begin{minipage}{0.45\textwidth}
+    \[
+\begin{array}{l}
+  \key{\_.2} \mapsto \key{\%rcx} \\
+  \key{\_.3} \mapsto \key{\%rcx} \\
+  \key{\_.6} \mapsto \key{\%rdx} \\
+  \key{\_.7} \mapsto \key{\%rcx} \\
+  \key{alloc.1} \mapsto \key{\%rdx} \\
+  \key{alloc.4} \mapsto \key{\%rcx} \\
+  \key{vecinit.5} \mapsto \key{-8(\%r15)}
+\end{array}
+\]
+  \end{minipage}
+  &
+  \begin{minipage}{0.45\textwidth}
+    \[
+\begin{array}{l}
+  \key{tmp.8} \mapsto \key{\%rdx} \\
+  \key{tmp.9} \mapsto \key{\%rdx} \\
+  \key{tmp.10} \mapsto \key{\%rcx} \\
+  \key{tmp.11} \mapsto \key{\%rcx} \\
+  \key{tmp.12} \mapsto \key{\%rcx} \\
+  \key{tmp.13} \mapsto \key{\%rdx} \\
+  \key{tmp.14} \mapsto \key{\%rcx}
+\end{array}
+\]
+\end{minipage}
+\end{tabular}
+\end{center}
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+The root stack pointer is \code{s11}, so the home of the first spill
+is \code{-8(\%s11)}.
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/vectors_test_17.rkt: the output of allocate-registers of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% riscv.rkt).
+\begin{minipage}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    (collect 16)
+    goto block.18;
+block.19:
+    %a0 = (void);
+    goto block.18;
+block.18:
+    %a1 = (allocate 1 (Vector Integer));
+    %a0 = (vector-set! %a1 0 42);
+    -8(%s11) = %a1;
+    %a0 = (global-value free_ptr);
+    %a0 = (+ %a0 16);
+    %a1 = (global-value fromspace_end);
+    if (< %a0 %a1)
+       goto block.16;
+    else
+       goto block.17;
+block.17:
+    (collect 16)
+    goto block.15;
+block.16:
+    %a0 = (void);
+    goto block.15;
+block.15:
+    %a0 = (allocate 1 (Vector (Vector Integer)));
+    %a1 = (vector-set! %a0 0 -8(%s11));
+    %a0 = (vector-ref %a0 0);
+    return (vector-ref %a0 0);
+start:
+    %a1 = (global-value free_ptr);
+    %a1 = (+ %a1 16);
+    %a0 = (global-value fromspace_end);
+    if (< %a1 %a0)
+       goto block.19;
+    else
+       goto block.20;
+\end{lstlisting}
+\end{minipage}
+\end{tcolorbox}
+
+\caption{Output of \code{allocate\_registers} on the running example:
+  the output of \code{lower\_calls}, which is the
+  \code{explicate\_control} output of
+  figure~\ref{fig:explicate-control-output-gc}, with each variable
+  replaced by its home.}
+\label{riscv-fig:reg-alloc-output}
+\end{figure}
+
+Figure~\ref{riscv-fig:reg-alloc-output} shows the output of register
+allocation on the running example. Each variable other than
+\key{vecinit.5} was assigned to \key{a0} or \key{a1}, the registers
+with colors 0 and 1. Two variables get different registers when one
+of them is live while the other is written. For example, \key{alloc.1}
+is live during \code{\_.2 = (vector-set! alloc.1 0 42);}, because
+\code{vecinit.5 = alloc.1;} comes next, so \key{alloc.1} (in
+\key{a1}) and \key{\_.2} (in \key{a0}) interfere.
+Variable \key{vecinit.5} was spilled to the root stack, at
+\code{-8(\%s11)}, because its type is \key{(Vector Integer)} and it is
+live during the call to \key{collect} in \key{block.17}, since
+\key{block.15} reads it.
+\end{arch}
+\fi}
+
 \section{Select Instructions\racket{ and the \LangXGlobal{} Language}}
 \label{sec:select-instructions-gc}
 \index{subject}{select instructions}
@@ -17519,8 +17796,16 @@ beginning of the tuple representation.)
 \fi}
 \end{minipage}
 \end{center}
-\racket{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$
-are obtained by translating from \LangCVec{} to x86.}
+\racket{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$ are the x86
+  operands for the homes that register allocation gave to the
+  variables. For example, register allocation turned
+  \code{tmp.14 = (vector-ref alloc.4 0);} into
+  \code{\%rcx = (vector-ref \%rcx 0);}
+  (figure~\ref{fig:reg-alloc-output}), because \code{alloc.4} and
+  \code{tmp.14} are both in \code{rcx}, and \code{select\_instructions}
+  translates that into \code{movq \%rcx, \%r11} and
+  \code{movq 8(\%r11), \%rcx}
+  (figure~\ref{fig:select-instr-output-gc}).}
 \python{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$ are the x86
   operands for the homes that register allocation gave to the
   variables. For example, register allocation turned
@@ -17618,11 +17903,9 @@ moment and then changes the \code{free\_ptr(\%rip)} argument to
 The \code{collect} form is compiled to a call to the \code{collect}
 function in the runtime. The arguments to \code{collect} are (1) the
 top of the root stack, and (2) the number of bytes that need to be
-allocated.  \racket{We use another dedicated register, \code{r15}, to store
-the pointer to the top of the root stack. Therefore \code{r15} is not
-available for use by the register allocator.}\python{The top of the
+allocated.  The top of the
 root stack is in the dedicated register \code{r15}
-(section~\ref{sec:reg-alloc-gc}).}
+(section~\ref{sec:reg-alloc-gc}).
 %
 {\if\edition\racketEd
 \begin{lstlisting}
@@ -17747,105 +18030,71 @@ Figure~\ref{fig:select-instr-output-gc} shows the output of the
 \begin{figure}[tbp]
 \centering
 \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd    
-% tests/s2_17.rkt
-\begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of select-instructions of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt), without the .align 8 lines.
+\begin{tabular}{@{}ll@{}}
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-  tmp9 = (global-value free_ptr);
-  tmp0 = (+ tmp9 16);
-  tmp1 = (global-value fromspace_end);
-  if (< tmp0 tmp1)
-     goto block0;
-  else
-     goto block1;
-block0:
-  _4 = (void);
-  goto block9;
-block1:
-  (collect 16)
-  goto block9;
-block9:
-  alloc2 = (allocate 1 (Vector Integer));
-  _3 = (vector-set! alloc2 0 42);
-  vecinit6 = alloc2;
-  tmp2 = (global-value free_ptr);
-  tmp3 = (+ tmp2 16);
-  tmp4 = (global-value fromspace_end);
-  if (< tmp3 tmp4)
-     goto block7;
-  else
-     goto block8;
-block7:
-  _8 = (void);
-  goto block6;
-block8:
-  (collect 16)
-  goto block6;
-block6:
-  alloc5 = (allocate 1 (Vector (Vector Integer)));
-  _7 = (vector-set! alloc5 0 vecinit6);
-  tmp5 = (vector-ref alloc5 0);
-  return (vector-ref tmp5 0);
-\end{lstlisting}
-\end{minipage}
-&$\Rightarrow$&
-\begin{minipage}{0.4\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    movq free_ptr(%rip), tmp9
-    movq tmp9, tmp0
-    addq $16, tmp0
-    movq fromspace_end(%rip), tmp1
-    cmpq tmp1, tmp0
-    jl block0
-    jmp block1
-block0:
-    movq $0, _4
-    jmp block9
-block1:
+block.20:
     movq %r15, %rdi
     movq $16, %rsi
     callq collect
-    jmp block9
-block9:
+    jmp block.18
+block.19:
+    movq $0, %rcx
+    jmp block.18
+block.18:
     movq free_ptr(%rip), %r11
     addq $16, free_ptr(%rip)
     movq $3, 0(%r11)
-    movq %r11, alloc2
-    movq alloc2, %r11
+    movq %r11, %rdx
+    movq %rdx, %r11
     movq $42, 8(%r11)
-    movq $0, _3
-    movq alloc2, vecinit6
-    movq free_ptr(%rip), tmp2
-    movq tmp2, tmp3
-    addq $16, tmp3
-    movq fromspace_end(%rip), tmp4
-    cmpq tmp4, tmp3
-    jl block7
-    jmp block8
-block7:
-    movq $0, _8
-    jmp block6
-block8:
+    movq $0, %rcx
+    movq %rdx, -8(%r15)
+    movq free_ptr(%rip), %rcx
+    addq $16, %rcx
+    movq fromspace_end(%rip), %rdx
+    cmpq %rdx, %rcx
+    jl block.16
+    jmp block.17
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.17:
     movq %r15, %rdi
     movq $16, %rsi
     callq collect
-    jmp block6
-block6:
+    jmp block.15
+block.16:
+    movq $0, %rcx
+    jmp block.15
+block.15:
     movq free_ptr(%rip), %r11
     addq $16, free_ptr(%rip)
     movq $131, 0(%r11)
-    movq %r11, alloc5
-    movq alloc5, %r11
-    movq vecinit6, 8(%r11)
-    movq $0, _7
-    movq alloc5, %r11
-    movq 8(%r11), tmp5
-    movq tmp5, %r11
+    movq %r11, %rcx
+    movq %rcx, %r11
+    movq -8(%r15), 8(%r11)
+    movq $0, %rdx
+    movq %rcx, %r11
+    movq 8(%r11), %rcx
+    movq %rcx, %r11
     movq 8(%r11), %rax
     jmp conclusion
+start:
+    movq free_ptr(%rip), %rdx
+    addq $16, %rdx
+    movq fromspace_end(%rip), %rcx
+    cmpq %rcx, %rdx
+    jl block.19
+    jmp block.20
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
@@ -17916,11 +18165,9 @@ start:
 \fi}
 \end{tcolorbox}
 
-\caption{\racket{Output of \code{explicate\_control} (\emph{left}) and
-  \code{select\_instructions} (\emph{right}) on the running
-  example.}\python{Output of \code{select\_instructions} on the
+\caption{Output of \code{select\_instructions} on the
     running example, from the output of \code{allocate\_registers} in
-    figure~\ref{fig:reg-alloc-output}.}}
+    figure~\ref{fig:reg-alloc-output}.}
 \label{fig:select-instr-output-gc}
 \end{figure}
 \end{arch}
@@ -17953,6 +18200,19 @@ $\itm{lhs}'$, and $\itm{rhs}'$ be the homes of the variables, and let
 $r$ be $\itm{tup}'$ if that is a register.
 \begin{center}
 \begin{minipage}{\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (vector-ref |$\itm{tup}$| |$n$|);
+   |$\Longrightarrow$|
+   ld |$\itm{lhs}'$|, |$8(n+1)$|(|$r$|)
+
+   |$\itm{lhs}$| = (vector-set! |$\itm{tup}$| |$n$| |$\itm{rhs}$|);
+   |$\Longrightarrow$|
+   sd |$\itm{rhs}'$|, |$8(n+1)$|(|$r$|)
+   mv |$\itm{lhs}'$|, 0
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    |$\itm{lhs}$| = |$\itm{tup}$|[|$n$|]
    |$\Longrightarrow$|
@@ -17962,13 +18222,20 @@ $r$ be $\itm{tup}'$ if that is a register.
    |$\Longrightarrow$|
    sd |$\itm{rhs}'$|, |$8(n+1)$|(|$r$|)
 \end{lstlisting}
+\fi}
 \end{minipage}
 \end{center}
-For example, register allocation turned \code{tmp.6 = v2[0]} into
+\racket{For example, register allocation turned
+\code{tmp.14 = (vector-ref alloc.4 0);} into
+\code{\%a0 = (vector-ref \%a0 0);}
+(figure~\ref{riscv-fig:reg-alloc-output}),
+because \code{alloc.4} and \code{tmp.14} are both in \code{a0}, and
+selection translates that into \code{ld a0, 8(a0)}
+(figure~\ref{riscv-fig:select-instr-output-gc}).}\python{For example, register allocation turned \code{tmp.6 = v2[0]} into
 \code{\%a0 = \%a0[0]} (figure~\ref{riscv-fig:reg-alloc-output}),
 because \code{v2} and \code{tmp.6} are both in \code{a0}, and
 selection translates that into \code{ld a0, 8(a0)}
-(figure~\ref{riscv-fig:select-instr-output-gc}).
+(figure~\ref{riscv-fig:select-instr-output-gc}).}
 The base of a memory operand must be a register. If $\itm{tup}'$ is a
 stack location, we first move it into the scratch register \code{t0}
 and use \code{t0} as $r$. We use \code{t0} because register allocation
@@ -17985,15 +18252,25 @@ other than \code{t0}, which holds the address. That is why a patched
 instruction uses only scratch registers that it does not mention
 (section~\ref{sec:patch-Lif}). Therefore the store becomes
 \code{ld t1, -24(fp)} followed by \code{sd t1, 8(t0)}. In the running
-example, the spilled \code{init.3} is stored with
+example, the spilled \racket{\code{vecinit.5}}\python{\code{init.3}} is stored with
 \code{ld t0, -8(s11)} and \code{sd t0, 8(a0)}.
 
-The \code{len} operation should
+The \racket{\code{vector-length}}\python{\code{len}} operation should
 be translated into a sequence of instructions that read the tag of the
 tuple and extract the 6 bits that represent the tuple length, which
 are the bits starting at index 1 and going up to and including bit 6.
 The RISC-V instructions \code{and} (for bitwise-and) and \code{sra}
 (shift right) can accomplish this:
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (vector-length |$\itm{tup}$|);
+   |$\Longrightarrow$|
+   ld t0, 0(|$r$|)
+   and t0, t0, 126
+   sra |$\itm{lhs}'$|, t0, 1
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    |$\itm{lhs}$| = len(|$\itm{tup}$|)
    |$\Longrightarrow$|
@@ -18001,6 +18278,7 @@ The RISC-V instructions \code{and} (for bitwise-and) and \code{sra}
    and t0, t0, 126
    sra |$\itm{lhs}'$|, t0, 1
 \end{lstlisting}
+\fi}
 The mask $126$ is $1111110$ in binary, which keeps bits 1 to 6, and
 \code{patch\_instructions} turns the instructions with immediates into
 \code{andi} and \code{srai}.
@@ -18020,12 +18298,27 @@ $\itm{lhs}'$ if that is a register (and then the last move is
 omitted), and otherwise \code{t0}.
 Refer to figure~\ref{fig:tuple-rep} to see how the tag is organized.
 %
-We recommend using the bitwise-or operator \code{|} and the
+\racket{We recommend using the Racket operations
+\code{bitwise-ior} and \code{arithmetic-shift} to compute the tag
+during compilation.}\python{We recommend using the bitwise-or operator \code{|} and the
   shift-left operator \code{<<} to compute the tag during
-  compilation.
+  compilation.}
 %
 The type annotation in the \code{allocate} form is used to determine
 the pointer mask region of the tag.
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (allocate |$\itm{len}$| (Vector |$\itm{type} \ldots$|));
+   |$\Longrightarrow$|
+   mv |$p$|, free_ptr
+   add t1, |$p$|, |$8(\itm{len}+1)$|
+   sd t1, free_ptr, t2
+   mv t1, |$\itm{tag}$|
+   sd t1, 0(|$p$|)
+   mv |$\itm{lhs}'$|, |$p$|
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    |$\itm{lhs}$| = allocate(|$\itm{len}$|, TupleType([|$\itm{type}, \ldots$])|)
    |$\Longrightarrow$|
@@ -18036,6 +18329,7 @@ the pointer mask region of the tag.
    sd t1, 0(|$p$|)
    mv |$\itm{lhs}'$|, |$p$|
 \end{lstlisting}
+\fi}
 The global variable \code{free\_ptr} is an operand
 $\GLOBAL{\QUOTE{\code{free\_ptr}}}$ of the abstract syntax, written
 with just its name in the concrete syntax. \code{patch\_instructions}
@@ -18057,7 +18351,17 @@ top of the root stack, and (2) the number of bytes that need to be
 allocated.  The top of the root stack is in the dedicated register
 \code{s11} (section~\ref{sec:reg-alloc-gc}). Because \code{s11} is a
 callee-saved register, the functions of the runtime, such as
-\code{print\_int}, preserve it.
+\racket{\code{read\_int}}\python{\code{print\_int}}, preserve it.
+{\if\edition\racketEd
+\begin{lstlisting}
+   (collect |$\itm{bytes}$|)
+   |$\Longrightarrow$|
+   mv a0, s11
+   mv a1, |$\itm{bytes}$|
+   call collect
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    collect(|$\itm{bytes}$|)
    |$\Longrightarrow$|
@@ -18065,14 +18369,32 @@ callee-saved register, the functions of the runtime, such as
    mv a1, |$\itm{bytes}$|
    call collect
 \end{lstlisting}
+\fi}
 
-The \code{is} comparison is compiled like \code{==}
+\racket{Because the value of a tuple is its address, \code{eq?} on
+tuples is compiled like \code{eq?} on integers
+(section~\ref{sec:select-Lif}).}\python{The \code{is} comparison is compiled like \code{==}
 (section~\ref{sec:select-Lif}). Because the value of a
 tuple is its address, \code{is} is a simple check
-for equality.
+for equality.}
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \gray{\RVGrammarXIntRacket} \\ \hline
+  \gray{\RVGrammarXIfRacket} \\ \hline
+  \RVGrammarXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
@@ -18084,6 +18406,7 @@ for equality.
 \end{array}
 \end{array}
 \]
+\fi}
   \end{tcolorbox}
 \caption{The concrete syntax of \LangXGlobal{}  (extends \LangXIf{} shown in figure~\ref{riscv-fig:x86-1-concrete}).}
 \label{riscv-fig:x86-2-concrete}
@@ -18092,6 +18415,19 @@ for equality.
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
     \small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+  \gray{\RVASTXIntRacket} \\ \hline
+  \gray{\RVASTXIfRacket} \\ \hline
+  \RVASTXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVASTXIntPython} \\ \hline
@@ -18102,6 +18438,7 @@ for equality.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 
 \caption{The abstract syntax of \LangXGlobal{} (extends \LangXIf{} shown in figure~\ref{riscv-fig:x86-1}).}
@@ -18120,6 +18457,72 @@ Figure~\ref{riscv-fig:select-instr-output-gc} shows the output of the
 \begin{figure}[tbp]
 \centering
 \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of select-instructions of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% riscv.rkt), without the .align 2 lines.
+\begin{tabular}{@{}ll@{}}
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    mv a0, s11
+    mv a1, 16
+    call collect
+    j block.18
+block.19:
+    mv a0, 0
+    j block.18
+block.18:
+    mv a1, free_ptr
+    add t1, a1, 16
+    sd t1, free_ptr, t2
+    mv t1, 3
+    sd t1, 0(a1)
+    sd 42, 8(a1)
+    mv a0, 0
+    mv -8(s11), a1
+    mv a0, free_ptr
+    add a0, a0, 16
+    mv a1, fromspace_end
+    blt a0, a1, block.16
+    j block.17
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.17:
+    mv a0, s11
+    mv a1, 16
+    call collect
+    j block.15
+block.16:
+    mv a0, 0
+    j block.15
+block.15:
+    mv a0, free_ptr
+    add t1, a0, 16
+    sd t1, free_ptr, t2
+    mv t1, 131
+    sd t1, 0(a0)
+    sd -8(s11), 8(a0)
+    mv a1, 0
+    ld a0, 8(a0)
+    ld a0, 8(a0)
+    j conclusion
+start:
+    mv a1, free_ptr
+    add a1, a1, 16
+    mv a0, fromspace_end
+    blt a1, a0, block.19
+    j block.20
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
 % tests/tuple/get_get.py, compiled by python-compiler
 % tuples_riscv.TuplesRiscV: the output of select_instructions, without
 % the .align 2 directives.
@@ -18179,6 +18582,7 @@ start:
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
+\fi}
 \end{tcolorbox}
 
 \caption{Output of \code{select\_instructions} on the running
@@ -18189,192 +18593,6 @@ start:
 
 \end{arch}
 
-{\if\edition\racketEd
-\clearpage
-
-\section{Register Allocation}
-\label{sec:reg-alloc-gc}
-\index{subject}{register allocation}
-
-As discussed previously in this chapter, the garbage collector needs to
-access all the pointers in the root set, that is, all variables that
-are tuples. It will be the responsibility of the register allocator
-to make sure that
-\begin{enumerate}
-\item the root stack is used for spilling tuple-typed variables, and
-\item if a tuple-typed variable is live during a call to the
-  collector, it must be spilled to ensure that it is visible to the
-  collector.
-\end{enumerate}
-
-The latter responsibility can be handled during construction of the
-interference graph, by adding interference edges between the call-live
-tuple-typed variables and all the callee-saved registers. (They
-already interfere with the caller-saved registers.)
-%
-The type information for variables is in the \code{Program}
-form, so we recommend adding another parameter to the
-\code{build\_interference} function to communicate this alist.
-
-The spilling of tuple-typed variables to the root stack can be handled
-after graph coloring, in choosing how to assign the colors
-(integers) to registers and stack locations. The
-\code{Program} output of this pass
-changes to also record the number of spills to the root stack.
-
-\begin{figure}[tbp]
-\centering
-\begin{tcolorbox}[colback=white]
-% tests/vectors_test_17.rkt
-\begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    movq free_ptr(%rip), %rcx
-    movq %rcx, %rdx
-    addq $16, %rdx
-    movq fromspace_end(%rip), %rcx
-    cmpq %rcx, %rdx
-    jl block0
-    jmp block1
-    
-block0:
-    movq $0, %rcx
-    jmp block9
-    
-block1:
-    movq %r15, %rdi
-    movq $16, %rsi
-    callq collect
-    jmp block9
-    
-block9:
-    movq free_ptr(%rip), %r11
-    addq $16, free_ptr(%rip)
-    movq $3, 0(%r11)
-    movq %r11, %rcx
-    movq %rcx, %r11
-    movq $42, 8(%r11)
-    movq $0, %rdx
-    movq %rcx, -8(%r15)
-    movq free_ptr(%rip), %rcx
-    movq %rcx, %rcx
-    addq $16, %rcx
-    movq fromspace_end(%rip), %rdx
-    cmpq %rdx, %rcx
-    jl block7
-    jmp block8
-\end{lstlisting}
-\end{minipage}
-&
-\begin{minipage}{0.5\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-block7:
-    movq $0, %rcx
-    jmp block6
-    
-block8:
-    movq %r15, %rdi
-    movq $16, %rsi
-    callq collect
-    jmp block6
-    
-block6:
-    movq free_ptr(%rip), %r11
-    addq $16, free_ptr(%rip)
-    movq $131, 0(%r11)
-    movq %r11, %rcx
-    movq %rcx, %r11
-    movq -8(%r15), 8(%r11)
-    movq $0, %rdx
-    movq %rcx, %r11
-    movq 8(%r11), %rcx
-    movq %rcx, %r11
-    movq 8(%r11), %rax
-    jmp conclusion    
-\end{lstlisting}
-\end{minipage}
-\end{tabular}
-
-\end{tcolorbox}
-
-\caption{Output of register allocation for the running
-  example.}
-\label{fig:reg-alloc-output}
-\end{figure}
-
-Figure~\ref{fig:reg-alloc-output} shows the output of register
-allocation on the running example. The register allocator chose the
-below assignment of variables to locations. Many of the variables were
-assigned to register \key{\%rcx}. Variables \key{\_3}, \key{\_7}, \key{tmp0},
-and \key{tmp4} were instead
-assigned to \key{\%rdx} because they conflict with variables
-that were assigned to \key{\%rcx}.
-Variable \key{vecinit6} was spilled to the root stack because its
-type is \key{(Vector Integer)} and it is live during a call to \key{collect}.
-
-\begin{center}\small
-\begin{tabular}{ll}
-  \begin{minipage}{0.45\textwidth}
-    \[
-\begin{array}{l}
-  \key{alloc2} \mapsto \key{\%rcx} \\
-  \key{alloc5} \mapsto \key{\%rcx} \\
-  \key{\_3} \mapsto \key{\%rdx} \\
-  \key{\_4} \mapsto \key{\%rcx} \\
-  \key{\_7} \mapsto \key{\%rdx} \\
-  \key{\_8} \mapsto \key{\%rcx} \\
-  \key{vecinit6} \mapsto \key{-8(\%r15)} 
-\end{array}
-\]
-  \end{minipage}
-  &
-  \begin{minipage}{0.45\textwidth}
-    \[
-\begin{array}{l}
-  \key{tmp0} \mapsto \key{\%rdx} \\
-  \key{tmp1} \mapsto \key{\%rcx} \\
-  \key{tmp2} \mapsto \key{\%rcx} \\
-  \key{tmp3} \mapsto \key{\%rcx} \\
-  \key{tmp4} \mapsto \key{\%rdx} \\
-  \key{tmp5} \mapsto \key{\%rcx} \\
-  \key{tmp9} \mapsto \key{\%rcx}
-\end{array}
-\]
-\end{minipage}
-\end{tabular}
-\end{center}
-
-%% homes:
-%%  alloc2 %rcx
-%%  alloc5 %rcx
-%%  _3 %rdx
-%%  _4 %rcx
-%%  _7 %rdx
-%%  _8 %rcx
-%%  vecinit6 -8(%r15)
-
-%%  tmp0 %rdx
-%%  tmp1 %rcx
-%%  tmp2 %rcx
-%%  tmp3 %rcx
-%%  tmp4 %rdx
-%%  tmp5 %rcx
-%%  tmp9 %rcx
-
-
-% build-interference
-%
-% callq
-%   extra parameter for var->type assoc. list
-% update 'program' and 'if'
-
-% allocate-registers
-%    allocate spilled vectors to the rootstack
-
-% don't change color-graph
-
-\fi}
 
 % TODO:
 %\section{Patch Instructions}
@@ -18465,18 +18683,39 @@ aligned for the calls. No variable is spilled to the regular stack
 ($S = 0$) and one callee-saved register is saved ($C = 1$), so
 $A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:print-x86-reg-alloc}).
 \fi}
+{\if\edition\racketEd
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{rdi} and the size
+of the heap (also $65536$ bytes) in \code{rsi}. Then
+\code{movq rootstack\_begin(\%rip), \%r15} loads the address of the
+root stack, which \code{initialize} stored in the global variable
+\code{rootstack\_begin}. Because \code{main} changes \code{r15}, a
+callee-saved register, the prelude pushes \code{r15}, and the
+conclusion pops it, as if the register allocator had assigned
+\code{r15} to a variable. The prelude also subtracts $8$ from
+\code{rsp} so that \code{rsp} stays 16-byte aligned for the calls. No
+variable is spilled to the regular stack ($S = 0$) and one
+callee-saved register is saved ($C = 1$), so
+$A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:print-x86-reg-alloc}).
+\fi}
 
 \begin{figure}[htbp]
   \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd    
-\begin{tabular}{ll}
-\begin{minipage}[t]{0.45\textwidth}
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of prelude-and-conclusion of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt), the main and conclusion blocks.
+\begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-	.globl main
+    .globl main
+    .align 8
 main:
     pushq %rbp
     movq %rsp, %rbp
-    subq $0, %rsp
+    pushq %r15
+    subq $8, %rsp
     movq $65536, %rdi
     movq $65536, %rsi
     callq initialize
@@ -18484,19 +18723,16 @@ main:
     movq $0, 0(%r15)
     addq $8, %r15
     jmp start
-\end{lstlisting}
-\end{minipage}
-&
-\begin{minipage}[t]{0.45\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+
+    .align 8
 conclusion:
     subq $8, %r15
-    addq $0, %rsp
+    addq $8, %rsp
+    popq %r15
     popq %rbp
     retq
 \end{lstlisting}
 \end{minipage}
-\end{tabular}
 \fi}
 {\if\edition\pythonEd    
 \begin{minipage}[t]{0.5\textwidth}
@@ -18556,6 +18792,20 @@ In general, we have to clear as many words as there are spills of
 tuple-typed variables. The garbage collector tests each root to see
 if it is null prior to dereferencing it.
 
+{\if\edition\racketEd
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{a0} and the size
+of the heap (also $65536$ bytes) in \code{a1}. Then
+\code{ld s11, rootstack\_begin} loads the address of the root stack,
+which \code{initialize} stored in the global variable
+\code{rootstack\_begin}. Because \code{main} changes \code{s11}, a
+callee-saved register, the prelude saves \code{s11} at \code{-8(fp)}
+and the conclusion restores it, as if the register allocator had
+assigned \code{s11} to a variable. So the frame is
+$A = 16 + \itm{align}(8) = 32$ bytes
+(section~\ref{sec:print-x86-reg-alloc}).
+\fi}
+{\if\edition\pythonEd
 Before that, the prelude calls \code{initialize} in the runtime with
 the size of the root stack ($65536$ bytes) in \code{a0} and the size
 of the heap in \code{a1}. Our compiler uses a heap of only 16 bytes in
@@ -18564,9 +18814,46 @@ collector. Then \code{ld s11, rootstack\_begin} loads the address of
 the root stack, which \code{initialize} stored in the global variable
 \code{rootstack\_begin}. The prelude also saves \code{s1}, which the
 register allocator assigned to \code{init.1}, at \code{-8(fp)}.
+\fi}
 
 \begin{figure}[htbp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of prelude-and-conclusion of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% riscv.rkt), the main and conclusion blocks.
+\begin{minipage}[t]{0.5\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .globl main
+    .align 2
+main:
+    addi sp, sp, -32
+    sd ra, 24(sp)
+    sd fp, 16(sp)
+    addi fp, sp, 16
+    sd s11, -8(fp)
+    li a0, 65536
+    li a1, 65536
+    call initialize
+    ld s11, rootstack_begin
+    sd zero, 0(s11)
+    addi s11, s11, 8
+    j start
+
+    .align 2
+conclusion:
+    addi s11, s11, -8
+    ld s11, -8(fp)
+    ld ra, 24(sp)
+    ld fp, 16(sp)
+    addi sp, sp, 32
+    ret
+\end{lstlisting}
+\end{minipage}
+\fi}
+{\if\edition\pythonEd
 % tests/tuple/get_get.py, compiled by python-compiler tuples_riscv.TuplesRiscV
 \begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
@@ -18596,6 +18883,7 @@ conclusion:
     ret
 \end{lstlisting}
 \end{minipage}
+\fi}
   \end{tcolorbox}
 
   \caption{The prelude and conclusion for the running example.}
@@ -18617,26 +18905,29 @@ conclusion:
 \node (Lvec-6) at (5,0)  {\large \LangAllocANF{}};
 \node (C2-4) at (0,0)  {\large \LangCVec{}};
 
-\node (x86-2) at (0,-2)  {\large \LangXGlobalVar{}};
-\node (x86-2-1) at (0,-4)  {\large \LangXGlobalVar{}};
-\node (x86-2-2) at (4,-4)  {\large \LangXGlobalVar{}};
-\node (x86-3) at (4,-2)  {\large \LangXGlobalVar{}};
-\node (x86-4) at (8,-2) {\large \LangXGlobal{}};
-\node (x86-5) at (8,-4) {\large \LangXGlobal{}};
+\node (C-reg) at (0,-2)  {\large \LangCVec{}};
+\node (C-home) at (3.5,-2)  {\large \LangCVec{}};
+\node (x86-2) at (7,-2)  {\large \LangXGlobal{}};
+\node (x86-3) at (10.5,-2) {\large \LangXGlobal{}};
+\node (x86-4) at (10.5,-4.5) {\large \LangXGlobal{}};
 
 \path[->,bend left=15] (Lvec) edge [above] node {\ttfamily\footnotesize shrink} (Lvec-2);
 \path[->,bend left=15] (Lvec-2) edge [above] node {\ttfamily\footnotesize uniquify} (Lvec-3);
 \path[->,bend left=15] (Lvec-3) edge [above] node {\ttfamily\footnotesize expose\_allocation} (Lvec-4);
-\path[->,bend left=15] (Lvec-4) edge [right] node
+\path[->,bend right=15] (Lvec-4) edge [left] node
      {\ttfamily\footnotesize uncover\_get!} (Lvec-5);
 \path[->,bend left=10] (Lvec-5) edge [below] node {\ttfamily\footnotesize remove\_complex\_operands} (Lvec-6);
 \path[->,bend right=10] (Lvec-6) edge [above] node {\ttfamily\footnotesize explicate\_control} (C2-4);
-\path[->,bend left=15] (C2-4) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [right] node {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=10] (x86-3) edge [above] node {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
+\path[->,bend right=15] (C2-4) edge [right] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [below] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
+     {\ttfamily\footnotesize select\_instructions} (x86-2);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
 \end{tikzpicture}
   \end{tcolorbox}
 
@@ -19445,6 +19736,17 @@ complex, and its subexpression must be atomic.
 Add cases for \code{AllocateArray} to \code{explicate\_tail} and
 \code{explicate\_assign}.
 
+{\if\edition\racketEd
+\subsection{Register Allocation}
+
+The \code{exit} function never returns, so no location is live after
+a statement that calls it, whatever statements follow it. In
+\code{uncover\_live}, use the empty set as the live-after set of such
+a statement. Otherwise the variables that the program uses after a
+successful bounds check would appear to be live in the block that
+calls \code{exit}, and they would interfere with more variables than
+they need to.
+\fi}
 {\if\edition\pythonEd\pythonColor
 \subsection{Register Allocation}
 
@@ -19648,6 +19950,8 @@ present these findings.
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% The Racket edition does not yet have RISC-V text from here on (#238).
+\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Functions}
 \label{ch:Lfun}
 \index{subject}{function}
