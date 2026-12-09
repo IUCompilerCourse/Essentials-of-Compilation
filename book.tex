@@ -57,7 +57,7 @@
 % \SetArchitectures{list} typesets the architectures of the list from
 % here on, and \SetArchitectures{\AllArchitectures} goes back to those
 % of \architectures. The Racket edition has RISC-V text only up to the
-% chapter on Booleans, so it sets {x86} for the later chapters.
+% chapter on loops, so it sets {x86} for the later chapters.
 \makeatletter
 \edef\AllArchitectures{\architectures}
 \let\arch@list\architectures
@@ -14219,8 +14219,6 @@ evaluation~\citep{Logothetis:1981,Aho:2006wb,Clarke:1989,Danvy:2003fk}
 and the case-of-case transformation~\citep{PeytonJones:1998}.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% The Racket edition does not yet have RISC-V text from here on (#238).
-\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Loops and Dataflow Analysis}
 \label{ch:Lwhile}
 \setcounter{footnote}{0}
@@ -14584,7 +14582,7 @@ class TypeCheckLwhile(TypeCheckLif):
 
 {\if\edition\racketEd    
 %  
-At first glance, the translation of these language features to x86
+At first glance, the translation of these language features to \TargetArchs{}
 seems straightforward because the \LangCIf{} intermediate language
 already supports all the ingredients that we need: assignment,
 \code{goto}, conditional branching, and sequencing. However, 
@@ -14617,52 +14615,54 @@ in reverse topological order
 (section~\ref{sec:liveness-analysis-Lif}), but topological order is
 well defined only for acyclic graphs.
 
-\begin{arch}[paragraph]{x86}
 {\if\edition\racketEd
 Let us return to the example of computing the sum of the first five
-positive integers. Here is the program after instruction
-selection\index{subject}{instruction selection} but before register
-allocation.
+positive integers. Here is the program after \code{lower\_calls},
+which is the program that the register allocator analyzes
+(section~\ref{sec:register-allocation-Lif}). The program contains no
+calls, so it is the same on every target architecture.
 \begin{center}
-  \begin{minipage}{0.45\textwidth}
+% The sum example at the start of this chapter: the output of
+% lower-calls of course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (loop-passes of
+% x86.rkt and riscv.rkt).
+\begin{minipage}{0.45\textwidth}
 \begin{lstlisting}
-(define (main) : Integer
-   mainstart:
-       movq $0, sum
-       movq $5, i
-       jmp block5
-   block5:
-       movq i, tmp3
-       cmpq tmp3, $0
-       jl block7
-       jmp block8
+loop.8:
+    tmp.3 = i.2;
+    if (> tmp.3 0)
+       goto block.10;
+    else
+       goto block.9;
+block.10:
+    tmp.4 = sum.1;
+    tmp.5 = i.2;
+    sum.1 = (+ tmp.4 tmp.5);
+    tmp.6 = i.2;
+    i.2 = (- tmp.6 1);
+    goto loop.8;
 \end{lstlisting}
 \end{minipage}
 \begin{minipage}{0.45\textwidth}
-  \begin{lstlisting}
-
-    
-block7:
-    addq i, sum
-    movq $1, tmp4
-    negq tmp4
-    addq tmp4, i
-    jmp block5
-block8:
-    movq $27, %rax
-    addq sum, %rax
-    jmp mainconclusion)
+\begin{lstlisting}
+block.9:
+    tmp.7 = sum.1;
+    return (+ 27 tmp.7);
+start:
+    sum.1 = 0;
+    i.2 = 5;
+    goto loop.8;
 \end{lstlisting}
-  \end{minipage}
+\end{minipage}
 \end{center}
 Recall that liveness analysis works backward, starting at the end
-of each function. For this example we could start with \code{block8}
-because we know what is live at the beginning of the conclusion:
-only \code{rax} and \code{rsp}. So the live-before set
-for \code{block8} is \code{\{rsp,sum\}}.
+of each function. For this example we could start with \code{block.9}
+because it does not jump to another block, so nothing is live after
+its \code{return}. Its live-before set is therefore \code{\{sum.1\}}.
 %
-Next we might try to analyze \code{block5} or \code{block7}, but
-\code{block5} jumps to \code{block7} and vice versa, so it seems that
+Next we might try to analyze \code{loop.8} or \code{block.10}, but
+\code{loop.8} jumps to \code{block.10} and vice versa, so it seems that
 we are stuck.
 
 The way out of this impasse is to realize that we can compute an
@@ -14688,7 +14688,7 @@ $m_0$ be the following mapping from label names to sets of locations
 (variables and registers):
 \begin{center}
 \begin{lstlisting}
-mainstart: {}, block5: {}, block7: {}, block8: {}
+start: {}, loop.8: {}, block.10: {}, block.9: {}
 \end{lstlisting}
 \end{center}
 Using the above live-before approximations, we determine the
@@ -14697,40 +14697,36 @@ block.  This produces our next approximation $m_1$ of the live-before
 sets.
 \begin{center}
   \begin{lstlisting}
-mainstart: {}, block5: {i}, block7: {i, sum}, block8: {rsp, sum}
+start: {}, loop.8: {i.2}, block.10: {i.2, sum.1}, block.9: {sum.1}
 \end{lstlisting}
 \end{center}
 
-For the second round, the live-after for \code{mainstart} is the
-current live-before for \code{block5}, which is \code{\{i\}}.  Therefore
-the liveness analysis for \code{mainstart} computes the empty set. The
-live-after for \code{block5} is the union of the live-before sets for
-\code{block7} and \code{block8}, which is \code{\{i, rsp, sum\}}.
-So the liveness analysis for \code{block5} computes \code{\{i, rsp,
-  sum\}}.  The live-after for \code{block7} is the live-before for
-\code{block5} (from the previous iteration), which is \code{\{i\}}.
-So the liveness analysis for \code{block7} remains \code{\{i, sum\}}.
+For the second round, the live-after for \code{start} is the
+current live-before for \code{loop.8}, which is \code{\{i.2\}}.  Therefore
+the liveness analysis for \code{start} computes the empty set. The
+live-after for \code{loop.8} is the union of the live-before sets for
+\code{block.10} and \code{block.9}, which is \code{\{i.2, sum.1\}}.
+So the liveness analysis for \code{loop.8} computes \code{\{i.2, sum.1\}}.
+The live-after for \code{block.10} is the live-before for
+\code{loop.8} (from the previous iteration), which is \code{\{i.2\}}.
+So the liveness analysis for \code{block.10} remains \code{\{i.2, sum.1\}}.
 Together these yield the following approximation $m_2$ of
 the live-before sets:
 \begin{center}
   \begin{lstlisting}
-mainstart: {}, block5: {i, rsp, sum}, block7: {i, sum}, block8: {rsp, sum}
+start: {}, loop.8: {i.2, sum.1}, block.10: {i.2, sum.1}, block.9: {sum.1}
 \end{lstlisting}
 \end{center}
-In the preceding iteration, only \code{block5} changed, so we can
-limit our attention to \code{mainstart} and \code{block7}, the two
-blocks that jump to \code{block5}.  As a result, the live-before sets
-for \code{mainstart} and \code{block7} are updated to include
-\code{rsp}, yielding the following approximation $m_3$:
-\begin{center}
-  \begin{lstlisting}
-mainstart: {rsp}, block5: {i,rsp,sum}, block7: {i,rsp,sum}, block8: {rsp,sum}
-\end{lstlisting}
-\end{center}
-Because \code{block7} changed, we analyze \code{block5} once more, but
-its live-before set remains \code{\{i,rsp,sum\}}.  At this point
-our approximations have converged, so $m_3$ is the solution.
+In the preceding iteration, only \code{loop.8} changed, so we can
+limit our attention to \code{start} and \code{block.10}, the two
+blocks that jump to \code{loop.8}. Analyzing them again with the
+live-after set \code{\{i.2, sum.1\}} does not change their live-before
+sets, because \code{start} assigns both variables and \code{block.10}
+reads both. At this point our approximations have converged, so $m_2$ is the
+solution.
 \fi}
+{\if\edition\pythonEd
+\begin{arch}[paragraph]{x86}
 {\if\edition\pythonEd\pythonColor
 Let us return to the example of computing the sum of the first five
 positive integers. Here is the program after \code{lower\_calls},
@@ -14943,6 +14939,7 @@ reads both. At this point our approximations have converged, so $m_2$ is the
 solution.
 
 \end{arch}
+\fi}
 
 This iteration process is guaranteed to converge to a solution by the
 Kleene fixed-point theorem, a general theorem about functions on
@@ -15470,22 +15467,6 @@ the condition expression.
 %
 \fi}
 
-{\if\edition\racketEd
-  
-\section{Select Instructions}
-\label{sec:select-instructions-loop}
-\index{subject}{select instructions}
-
-Only two small additions are needed in the \code{select\_instructions}
-pass to handle the changes to \LangCLoop{}. First, to handle the
-addition of \VOID{} we simply translate it to \code{0}.  Second,
-\code{read} may appear as a stand-alone statement instead of 
-appearing only on the right-hand side of an assignment statement. The code
-generation is nearly identical to the one for assignment; just leave
-off the instruction for moving the result into the left-hand side.
-
-\fi}
-
 \section{Register Allocation}
 \label{sec:register-allocation-loop}
 
@@ -15511,7 +15492,7 @@ The \code{analyze\_dataflow} function has the following four parameters.
   live-before set for the block.
   %
   \racket{Also, as a side effect, it should update the block's
-    $\itm{info}$ with the liveness information for each instruction.}
+    $\itm{info}$ with the liveness information for each statement.}
   %
   \python{Also, as a side effect, it should update the live-before and
     live-after sets for each instruction.}
@@ -15525,23 +15506,40 @@ The \code{analyze\_dataflow} function has the following four parameters.
 \end{enumerate}
 
 
+{\if\edition\racketEd
+\section{Select Instructions}
+\label{sec:select-instructions-loop}
+\index{subject}{select instructions}
+
+The input of \code{select\_instructions} is the output of register
+allocation, as in chapter~\ref{ch:Lif}. Only two small additions are
+needed to handle the changes to \LangCLoop{}. First, to handle the
+addition of \VOID{} we simply translate it to \code{0}.  Second,
+\code{read} may appear as a stand-alone statement instead of
+appearing only on the right-hand side of an assignment statement. The
+\code{lower\_calls} pass leaves such a statement as it is, because the
+result of the call is not used. Translate it to a call to
+\code{read\_int}, like the right-hand side of an assignment, but leave
+off the instruction for moving the result into the left-hand side.
+
+\fi}
+
 \begin{figure}[tp]
-\begin{tcolorbox}[colback=white]      
+\begin{tcolorbox}[colback=white]
 {\if\edition\racketEd
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
 \node (Lfun) at (0,2)  {\large \LangLoop{}};
 \node (Lfun-2) at (3,2)  {\large \LangLoop{}};
 \node (F1-4) at (6,2)  {\large \LangLoop{}};
-\node (F1-5) at (9,2)  {\large \LangLoop{}};
-\node (F1-6) at (9,0)  {\large \LangLoopANF{}};
-\node (C3-2) at (0,0)  {\large \LangCLoop{}};
+\node (F1-5) at (10,2)  {\large \LangLoop{}};
+\node (F1-6) at (10,0)  {\large \LangLoopANF{}};
+\node (C3-2) at (6,0)  {\large \LangCLoop{}};
+\node (C-reg) at (2,0)  {\large \LangCLoop{}};
+\node (C-home) at (2,-2)  {\large \LangCLoop{}};
 
-\node (x86-2) at (0,-2)  {\large \LangXIfVar{}};
-\node (x86-2-1) at (0,-4)  {\large \LangXIfVar{}};
-\node (x86-2-2) at (4,-4)  {\large \LangXIfVar{}};
-\node (x86-3) at (4,-2)  {\large \LangXIfVar{}};
-\node (x86-4) at (8,-2) {\large \LangXIf{}};
-\node (x86-5) at (8,-4) {\large \LangXIf{}};
+\node (x86-2) at (6,-2)  {\large \LangXIf{}};
+\node (x86-3) at (10,-2) {\large \LangXIf{}};
+\node (x86-4) at (10,-4) {\large \LangXIf{}};
 
 \path[->,bend left=15] (Lfun) edge [above] node
      {\ttfamily\footnotesize shrink} (Lfun-2);
@@ -15551,20 +15549,18 @@ The \code{analyze\_dataflow} function has the following four parameters.
      {\ttfamily\footnotesize uncover\_get!} (F1-5);
 \path[->,bend left=15] (F1-5) edge [left] node
      {\ttfamily\footnotesize remove\_complex\_operands} (F1-6);
-\path[->,bend left=10] (F1-6) edge [above] node
+\path[->,bend left=15] (F1-6) edge [below] node
      {\ttfamily\footnotesize explicate\_control} (C3-2);
-\path[->,bend left=15] (C3-2) edge [right] node
+\path[->,bend left=15] (C3-2) edge [below] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [left] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
      {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [right] node
-     {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node 
-     {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node
-     {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=15] (x86-3) edge [above] node
-     {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [right] node
-     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
 \end{tikzpicture}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -15910,6 +15906,8 @@ of the spill costs of the variables that hold registers.
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% The Racket edition does not yet have RISC-V text from here on (#238).
+\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Tuples and Garbage Collection}
 \label{ch:Lvec}
 \index{subject}{tuple}
