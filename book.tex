@@ -27413,7 +27413,6 @@ for the compilation of \LangDyn{}.
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Gradual Typing}
 \label{ch:Lgrad}
 \index{subject}{gradual typing}
@@ -28714,7 +28713,7 @@ tuples of type \CANYTY{}: \code{any-vector-length},
 \section{Lower Casts }
 \label{sec:lower_casts}
 
-The next step in the journey toward \racket{x86}\python{assembly} is the \code{lower\_casts}
+The next step in the journey toward assembly is the \code{lower\_casts}
 pass that translates the casts in \LangCast{} to the lower-level
 \code{Inject} and \code{Project} operators and new operators for
 proxies, extending the \LangLam{} language to \LangProxy{}.
@@ -29270,115 +29269,58 @@ AST nodes.
 \label{sec:select-instructions-gradual}
 \index{subject}{select instructions}
 
-{\if\edition\racketEd
-% In this text for Racket, each {} keeps the double space that it had
-% when it was shared with the Python edition.
+\if\edition\racketEd
 Recall that the \code{select\_instructions} pass is responsible for
-lowering the primitive operations into x86 instructions.  So, we need
-to translate the new operations on \PTUPLETYNAME{} {}
-to x86.  To do so, the first question we need to answer is how to
-differentiate between tuple and tuple proxies.  We need just one bit to accomplish this;
-we use the bit in position $63$ of the 64-bit tag at the front of
-every tuple (see figure~\ref{fig:tuple-rep}). So far, this bit has been set to $0$,
-so for \code{inject-vector} we leave
-it that way.
-\begin{lstlisting}
-(Assign |$\itm{lhs}$| (Prim 'inject-vector (list |$e_1$|)))
-|$\Rightarrow$|
-movq |$e'_1$|, |$\itm{lhs'}$|
-\end{lstlisting}
-\noindent On the other hand,
-\code{inject-proxy} sets bit
-$63$ to $1$.
-%
-\begin{lstlisting}
-(Assign |$\itm{lhs}$| (Prim 'inject-proxy (list |$e_1$|)))
-|$\Rightarrow$|
-movq |$e'_1$|, %r11
-movq |$(1 << 63)$|, %rax
-orq 0(%r11), %rax
-movq %rax, 0(%r11)
-movq %r11, |$\itm{lhs'}$|
-\end{lstlisting}
+lowering the primitive operations into instructions. So, we need to
+translate the new operations on \PTUPLETYNAME{}. To do so, the first
+question we need to answer is how to differentiate between tuples and
+tuple proxies. We need just one bit to accomplish this. We use the bit
+in position $63$ of the 64-bit tag at the front of every tuple (see
+figure~\ref{fig:tuple-rep}). So far, this bit has been set to $0$, so
+\code{inject-vector} leaves it that way and is just a move. On the
+other hand, \code{inject-proxy} sets bit $63$ to $1$. The
+\code{proxy?} operation consumes the information so carefully stashed
+away by the injections. It isolates bit $63$ of the tag, by shifting
+the tag to the right by $63$ bits and taking the bitwise-and with $1$,
+to tell whether the value is a proxy. The \code{project-vector}
+operation is applied only to a value that is not a proxy, whose
+representation does not change, so it is also just a move.
 
-The \code{proxy?} operation consumes
-the information so carefully stashed away by the injections.  It
-isolates bit $63$ to tell whether the value is a proxy.
-%
-\begin{lstlisting}
-(Assign |$\itm{lhs}$| (Prim 'proxy? (list |$e_1$|)))
-|$\Rightarrow$|
-movq |$e_1'$|, %r11
-movq 0(%r11), %rax
-sarq $63, %rax
-andq $1, %rax
-movq %rax, |$\itm{lhs'}$|
-\end{lstlisting}
-
-The \code{project-vector} operation is
-{}
-straightforward to translate, so we leave that to the reader.
-
-Regarding the element access operations for tuples, the
-runtime provides procedures that implement them (they are recursive
-functions!), so here we simply need to translate these tuple
-operations into the appropriate function call. For example, here is
-the translation for
-\code{proxy-vector-ref}.
-
-\begin{minipage}{0.96\textwidth}
-\begin{lstlisting}
-(Assign |$\itm{lhs}$| (Prim 'proxy-vector-ref (list |$e_1$| |$e_2$|)))
-|$\Rightarrow$|
-movq |$e_1'$|, %rdi
-movq |$e_2'$|, %rsi
-callq proxy_vector_ref
-movq %rax, |$\itm{lhs'}$|
-\end{lstlisting}
-\end{minipage}
+Regarding the element access operations for tuples, the runtime
+provides functions that implement them (they are recursive
+functions!), so here we simply need to translate these operations
+into calls of the appropriate functions: \code{proxy-vector-ref},
+\code{proxy-vector-set!}, and \code{proxy-vector-length} call
+\code{proxy\_vector\_ref}, \code{proxy\_vector\_set}, and
+\code{proxy\_vector\_length}. These operations are not expanded
+inline, so \code{lower\_calls} has already lowered them like the calls
+of chapter~\ref{ch:Lfun} (section~\ref{sec:lower-calls-r4}). It moved
+the arguments into the argument-passing registers and moved the
+result out of the return register. Therefore the translation of such
+a call is just a call of the runtime function followed by a move of
+the result from the return register.
 
 We have another batch of operations to deal with: those for the
-\CANYTY{} type. Recall that we generate an
-\code{any-vector-ref} when
-there is a element access on something of type \CANYTY{}, and
-similarly for
-\code{any-vector-set!} and
-\code{any-vector-length}. In
+\CANYTY{} type. Recall that we generate an \code{any-vector-ref} when
+there is an element access on something of type \CANYTY{}, and
+similarly for \code{any-vector-set!} and \code{any-vector-length}. In
 section~\ref{sec:select-Lany} we selected instructions for these
-operations on the basis of the idea that the underlying value was a tuple or
-array. But in the current setting, the underlying value is of type
-\PTUPLETYNAME{}.
-%
-The runtime functions
-\code{proxy\_vector\_ref},
-\code{proxy\_vector\_set}, and
-\code{proxy\_vector\_length} deal with this: they inspect bit $63$ of
-the tag to determine whether the value is a proxy, and then dispatch
-to the appropriate code.
-{}
-So \code{any-vector-ref}
-can be translated as follows.
-We begin by projecting the underlying value out of the tagged value and
-then call the
-\code{proxy\_vector\_ref}
-procedure in the runtime.
-\begin{lstlisting}
-(Assign |$\itm{lhs}$| (Prim 'any-vector-ref (list |$e_1$| |$e_2$|)))
-|$\Rightarrow$|
-movq |$\neg 111$|, %rdi
-andq |$e_1'$|, %rdi
-movq |$e_2'$|, %rsi
-callq proxy_vector_ref
-movq %rax, |$\itm{lhs'}$|
-\end{lstlisting}
-\noindent The \code{any-vector-set!}
-and \code{any-vector-length} operators
-are translated in a similar way. Alternatively, you could generate
-instructions to open-code
-the \code{proxy\_vector\_ref}, \code{proxy\_vector\_set},
+operations on the basis of the idea that the underlying value was a
+tuple. But in the current setting, the underlying value may also be a
+tuple proxy. The runtime functions \code{proxy\_vector\_ref},
+\code{proxy\_vector\_set}, and \code{proxy\_vector\_length} deal with
+this: they inspect bit $63$ of the tag to determine whether the value
+is a proxy, and then dispatch to the appropriate code. So these three
+operations on \CANYTY{} call the same runtime functions, and
+\code{lower\_calls} lowers them as calls too. Their first argument is
+a value of type \CANYTY{}, so before the call we remove its tag, as
+\code{ValueOf} does, by the bitwise-and of the first argument-passing
+register with $-8$. Alternatively, you could generate instructions to
+open-code the \code{proxy\_vector\_ref}, \code{proxy\_vector\_set},
 and \code{proxy\_vector\_length} functions.
-\fi}
-{\if\edition\pythonEd\pythonColor
+
+\fi
+\if\edition\pythonEd
 Recall that the \code{select\_instructions} pass is responsible for
 lowering the primitive operations into instructions. So, we need to
 translate the new operations on \PTUPLETYNAME{} and \PARRAYTYNAME{}.
@@ -29459,17 +29401,38 @@ tag of the tuple. Alternatively, you could generate instructions to
 open-code the \code{proxy\_vec\_ref}, \code{proxy\_vecof\_set}, and
 \code{proxy\_vec\_length} functions.
 
+\fi
 \begin{arch}[subsection]{x86}
-Injecting a tuple, or an array, is a move.
+Injecting a tuple\python{, or an array,} is a move.
+\if\edition\racketEd
+\begin{lstlisting}
+(Assign |$\itm{lhs}$| (Prim 'inject-vector (list |$e_1$|)))
+|$\Rightarrow$|
+movq |$e'_1$|, |$\itm{lhs'}$|
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 Assign([|$\itm{lhs}$|], InjectTuple(|$e_1$|))
 |$\Rightarrow$|
 movq |$e'_1$|, |$\itm{lhs'}$|
 \end{lstlisting}
+\fi
 Injecting a tuple proxy sets bit $63$ of the tag. The scratch register
 \code{r11} holds the address of the tuple. The bit is put in
 \code{rax} first, because the immediate operand of \code{orq} has only
 32 bits.
+\if\edition\racketEd
+\begin{lstlisting}
+(Assign |$\itm{lhs}$| (Prim 'inject-proxy (list |$e_1$|)))
+|$\Rightarrow$|
+movq |$e'_1$|, %r11
+movq $|$(1 << 63)$|, %rax
+orq %rax, 0(%r11)
+movq %r11, |$\itm{lhs'}$|
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 Assign([|$\itm{lhs}$|], InjectTupleProxy(|$e_1$|))
 |$\Rightarrow$|
@@ -29479,6 +29442,20 @@ orq 0(%r11), %rax
 movq %rax, 0(%r11)
 movq %r11, |$\itm{lhs'}$|
 \end{lstlisting}
+\fi
+\if\edition\racketEd
+The translation of \code{proxy?} isolates bit $63$ of the tag:
+\begin{lstlisting}
+(Assign |$\itm{lhs}$| (Prim 'proxy? (list |$e_1$|)))
+|$\Rightarrow$|
+movq |$e_1'$|, %r11
+movq 0(%r11), %rax
+sarq $63, %rax
+andq $1, %rax
+movq %rax, |$\itm{lhs'}$|
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 The translation of \code{InjectListProxy} is the same, except that it
 moves $(1 \ll 63) \mid (1 \ll 62)$ into \code{rax}, to set both bits.
 The translation of \code{is\_array\_proxy} is the same as that of
@@ -29492,6 +29469,8 @@ sarq $63, %rax
 andq $1, %rax
 movq %rax, |$\itm{lhs'}$|
 \end{lstlisting}
+\fi
+\if\edition\pythonEd
 The \code{any\_is\_array} operation of section~\ref{sec:reveal-casts-gradual}
 is similar, except that its argument has type \CANYTY{}, so it first
 removes the tag in \code{r11}, and it isolates bit $62$ instead of
@@ -29506,21 +29485,42 @@ sarq $62, %rax
 andq $1, %rax
 movq %rax, |$\itm{lhs'}$|
 \end{lstlisting}
+\fi
 For a call of a runtime function, \code{lower\_calls} has put the
 arguments in \code{rdi}, \code{rsi}, and so on, and the call on the
 right-hand side of an assignment to \code{\%rax}, as in the following
-translation of \code{proxy\_tuple\_load}.
+translation of \racket{\code{proxy-vector-ref}}\python{\code{proxy\_tuple\_load}}.
+\if\edition\racketEd
+\begin{lstlisting}
+%rax = (proxy-vector-ref %rdi %rsi);
+|$\Rightarrow$|
+callq proxy_vector_ref
+movq %rax, %rax
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 %rax = proxy_tuple_load(%rdi, %rsi)
 |$\Rightarrow$|
 callq proxy_vector_ref
 movq %rax, %rax
 \end{lstlisting}
+\fi
 (\code{patch\_instructions} removes the trivial \code{movq}.) A call
 that is not assigned to anything, such as a call of
-\code{proxy\_array\_store}, is just the \code{callq}. For the three
+\racket{\code{proxy-vector-set!}}\python{\code{proxy\_array\_store}}, is just the \code{callq}. For the\python{ three}
 operations on \CANYTY{}, an \code{andq} first removes the tag from
 \code{rdi}.
+\if\edition\racketEd
+\begin{lstlisting}
+%rax = (any-vector-ref %rdi %rsi);
+|$\Rightarrow$|
+andq $|$-8$|, %rdi
+callq proxy_vector_ref
+movq %rax, %rax
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 %rax = any_load_unsafe(%rdi, %rsi)
 |$\Rightarrow$|
@@ -29528,10 +29528,39 @@ andq $|$-8$|, %rdi
 callq proxy_vec_ref
 movq %rax, %rax
 \end{lstlisting}
+\fi
 Figure~\ref{fig:any-len-gradual} shows an example.
 
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
+\if\edition\racketEd
+% Generated by course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9, a115629 and 71c2c2c,
+% with public-student-support-code 5790a2b plus da8305b
+% (gradual-passes of x86.rkt) on the program below: block.104 of
+% len.2 in the output of allocate-registers, and the instructions that
+% select-instructions produces for it.
+\begin{lstlisting}
+(define (len [a : Any]) : Integer
+  (vector-length a))
+
+(+ (len (vector 1 2)) 40)
+\end{lstlisting}
+\begin{lstlisting}
+%rdi = %rsi;
+%rax = (any-vector-length %rdi);
+return %rax;
+\end{lstlisting}
+\begin{lstlisting}
+movq %rsi, %rdi
+andq $-8, %rdi
+callq proxy_vector_length
+movq %rax, %rax
+movq %rax, %rax
+jmp len.2_conclusion
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 % tests/gradual/any_len.py, compiled by python-compiler
 % gradual_x86.GradualX86: four statements of main in the output of
 % allocate_registers, and the instructions that
@@ -29557,7 +29586,22 @@ movq %rax, %rax
 movq %rax, %rcx
 \end{lstlisting}
 \end{transformation}
+\fi
 \end{tcolorbox}
+\if\edition\racketEd
+\caption{A program (top) whose function \code{len} applies
+  \code{vector-length} to a parameter of type \CANYTY{}, so that it
+  calls \code{proxy\_vector\_length}. The parameter \code{a.3} arrives
+  in \code{rsi}, after the closure in \code{rdi}, and
+  register allocation gives \code{a.3} and its copy \code{vec.8} the
+  home \code{rsi}. So the statement that \code{lower\_calls} added
+  to move \code{vec.8} into \code{rdi}, the first argument-passing
+  register, becomes \code{\%rdi = \%rsi;} (middle). The
+  translation by \code{select\_instructions} removes the tag in
+  \code{rdi} before the call (bottom).}
+\label{fig:any-len-gradual}
+\fi
+\if\edition\pythonEd
 \caption{A program (top) whose list, cast to \CANYTY{}, is an array
   proxy, so that \code{len(a)} calls \code{proxy\_vec\_length}. Register
   allocation places \code{a} in \code{rdi}, the register into which
@@ -29566,6 +29610,7 @@ movq %rax, %rcx
   \code{select\_instructions} adds the tag $2$ to \code{a} and removes
   it again before the call (right).}
 \label{fig:any-len-gradual}
+\fi
 \end{figure}
 \end{arch}
 
@@ -29573,16 +29618,37 @@ movq %rax, %rcx
 As in section~\ref{sec:select-instructions-gc}, let $r$ be $e'_1$ if
 that is a register. If $e'_1$ is a stack location, we first move it
 into the scratch register \code{t0} and use \code{t0} as $r$.
-Injecting a tuple, or an array, is a move.
+Injecting a tuple\python{, or an array,} is a move.
+\if\edition\racketEd
+\begin{lstlisting}
+(Assign |$\itm{lhs}$| (Prim 'inject-vector (list |$e_1$|)))
+|$\Rightarrow$|
+mv |$\itm{lhs}'$|, |$e'_1$|
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 Assign([|$\itm{lhs}$|], InjectTuple(|$e_1$|))
 |$\Rightarrow$|
 mv |$\itm{lhs}'$|, |$e'_1$|
 \end{lstlisting}
+\fi
 Injecting a tuple proxy sets bit $63$ of the tag. The bit does not fit
 in the 12-bit immediate of \code{ori}, so it goes into the scratch
 register \code{t2}, and \code{patch\_instructions} turns the
 \code{mv} of the bit into \code{li}.
+\if\edition\racketEd
+\begin{lstlisting}
+(Assign |$\itm{lhs}$| (Prim 'inject-proxy (list |$e_1$|)))
+|$\Rightarrow$|
+ld t1, 0(|$r$|)
+mv t2, |$(1 << 63)$|
+or t1, t1, t2
+sd t1, 0(|$r$|)
+mv |$\itm{lhs}'$|, |$r$|
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 Assign([|$\itm{lhs}$|], InjectTupleProxy(|$e_1$|))
 |$\Rightarrow$|
@@ -29592,6 +29658,18 @@ or t1, t1, t2
 sd t1, 0(|$r$|)
 mv |$\itm{lhs}'$|, |$r$|
 \end{lstlisting}
+\fi
+\if\edition\racketEd
+The translation of \code{proxy?} isolates bit $63$ of the tag:
+\begin{lstlisting}
+(Assign |$\itm{lhs}$| (Prim 'proxy? (list |$e_1$|)))
+|$\Rightarrow$|
+ld t0, 0(|$r$|)
+sra t0, t0, 63
+and |$\itm{lhs}'$|, t0, 1
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 The translation of \code{InjectListProxy} is the same, except that it
 moves $(1 \ll 63) \mid (1 \ll 62)$ into \code{t2}, to set both bits.
 The translation of \code{is\_array\_proxy} is the same as that of
@@ -29603,6 +29681,8 @@ ld t0, 0(|$r$|)
 sra t0, t0, 63
 and |$\itm{lhs}'$|, t0, 1
 \end{lstlisting}
+\fi
+\if\edition\pythonEd
 The \code{any\_is\_array} operation of section~\ref{sec:reveal-casts-gradual}
 is similar, except that its argument has type \CANYTY{}, so it first
 removes the tag in \code{t0}, and it isolates bit $62$ instead of
@@ -29615,21 +29695,42 @@ ld t0, 0(t0)
 sra t0, t0, 62
 and |$\itm{lhs}'$|, t0, 1
 \end{lstlisting}
+\fi
 For a call of a runtime function, \code{lower\_calls} has put the
 arguments in \code{a0}, \code{a1}, and so on, and the call on the
 right-hand side of an assignment to \code{\%a0}, as in the following
-translation of \code{proxy\_tuple\_load}.
+translation of \racket{\code{proxy-vector-ref}}\python{\code{proxy\_tuple\_load}}.
+\if\edition\racketEd
+\begin{lstlisting}
+%a0 = (proxy-vector-ref %a0 %a1);
+|$\Rightarrow$|
+call proxy_vector_ref
+mv a0, a0
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 %a0 = proxy_tuple_load(%a0, %a1)
 |$\Rightarrow$|
 call proxy_vector_ref
 mv a0, a0
 \end{lstlisting}
+\fi
 (\code{patch\_instructions} removes the trivial \code{mv}.) A call
 that is not assigned to anything, such as a call of
-\code{proxy\_array\_store}, is just the \code{call}. For the three
+\racket{\code{proxy-vector-set!}}\python{\code{proxy\_array\_store}}, is just the \code{call}. For the\python{ three}
 operations on \CANYTY{}, an \code{and} first removes the tag from
 \code{a0}.
+\if\edition\racketEd
+\begin{lstlisting}
+%a0 = (any-vector-ref %a0 %a1);
+|$\Rightarrow$|
+and a0, a0, -8
+call proxy_vector_ref
+mv a0, a0
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 %a0 = any_load_unsafe(%a0, %a1)
 |$\Rightarrow$|
@@ -29637,10 +29738,39 @@ and a0, a0, -8
 call proxy_vec_ref
 mv a0, a0
 \end{lstlisting}
+\fi
 Figure~\ref{riscv-fig:any-len-gradual} shows an example.
 
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
+\if\edition\racketEd
+% Generated by course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9, a115629 and 71c2c2c,
+% with public-student-support-code 5790a2b plus da8305b
+% (gradual-passes of riscv.rkt) on the program below: block.104 of
+% len.2 in the output of allocate-registers, and the instructions that
+% select-instructions produces for it.
+\begin{lstlisting}
+(define (len [a : Any]) : Integer
+  (vector-length a))
+
+(+ (len (vector 1 2)) 40)
+\end{lstlisting}
+\begin{lstlisting}
+%a0 = %a1;
+%a0 = (any-vector-length %a0);
+return %a0;
+\end{lstlisting}
+\begin{lstlisting}
+mv a0, a1
+and a0, a0, -8
+call proxy_vector_length
+mv a0, a0
+mv a0, a0
+j len.2_conclusion
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 % tests/gradual/any_len.py, compiled by python-compiler
 % gradual_riscv.GradualRiscV: four statements of main in the output of
 % allocate_registers, and the instructions that
@@ -29666,7 +29796,22 @@ mv a0, a0
 mv a0, a0
 \end{lstlisting}
 \end{transformation}
+\fi
 \end{tcolorbox}
+\if\edition\racketEd
+\caption{A program (top) whose function \code{len} applies
+  \code{vector-length} to a parameter of type \CANYTY{}, so that it
+  calls \code{proxy\_vector\_length}. The parameter \code{a.3} arrives
+  in \code{a1}, after the closure in \code{a0}, and
+  register allocation gives \code{a.3} and its copy \code{vec.8} the
+  home \code{a1}. So the statement that \code{lower\_calls} added
+  to move \code{vec.8} into \code{a0}, the first argument-passing
+  register, becomes \code{\%a0 = \%a1;} (middle). The
+  translation by \code{select\_instructions} removes the tag in
+  \code{a0} before the call (bottom).}
+\label{riscv-fig:any-len-gradual}
+\fi
+\if\edition\pythonEd
 \caption{A program (top) whose list, cast to \CANYTY{}, is an array
   proxy, so that \code{len(a)} calls \code{proxy\_vec\_length}. Register
   allocation places \code{a} in \code{a0}, which is also the register
@@ -29674,9 +29819,9 @@ mv a0, a0
   \code{select\_instructions} adds the tag $2$ to \code{a} and removes
   it again before the call (right).}
 \label{riscv-fig:any-len-gradual}
+\fi
 \end{figure}
 \end{arch}
-\fi}
 
 \begin{exercise}\normalfont\normalsize
   Implement a compiler for the gradually typed \LangGrad{} language by
@@ -29719,12 +29864,11 @@ mv a0, a0
 \node (F1-6) at (4,-2)  {\large \LangPVecAlloc{}};
 \node (C3-2) at (0,-2)  {\large \LangCLoopPVec{}};
 
-\node (x86-2) at (0,-4)  {\large \LangXIndCallVar{}};
-\node (x86-2-1) at (0,-6)  {\large \LangXIndCallVar{}};
-\node (x86-2-2) at (4,-6)  {\large \LangXIndCallVar{}};
-\node (x86-3) at (4,-4)  {\large \LangXIndCallVar{}};
-\node (x86-4) at (8,-4) {\large \LangXIndCall{}};
-\node (x86-5) at (8,-6) {\large \LangXIndCall{}};
+\node (C-reg) at (0,-4)  {\large \LangCLoopPVec{}};
+\node (C-home) at (4,-4)  {\large \LangCLoopPVec{}};
+\node (x86-2) at (8,-4)  {\large \LangXIndCall{}};
+\node (x86-3) at (11.5,-4) {\large \LangXIndCall{}};
+\node (x86-4) at (11.5,-6.5) {\large \LangXIndCall{}};
 
 
 \path[->,bend left=15] (Lgradual) edge [above] node
@@ -29758,16 +29902,15 @@ mv a0, a0
 \path[->,bend right=15] (F1-6) edge [above] node
      {\ttfamily\footnotesize explicate\_control} (C3-2);
 \path[->,bend right=15] (C3-2) edge [right] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [below] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
      {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [right] node
-     {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node 
-     {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node
-     {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=15] (x86-3) edge [above] node
-     {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
 \end{tikzpicture}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -29890,6 +30033,7 @@ online gradual typing bibliography for more material:
 %   coercions?
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Generics}
 \label{ch:Lpoly}
 \setcounter{footnote}{0}
