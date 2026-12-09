@@ -3672,6 +3672,9 @@ Our compiler for \LangVar{} consists of the following passes:
   program explicit. It converts the abstract syntax tree
   representation into a graph in which each node is a labeled sequence
   of statements and the edges are \code{goto} statements.
+
+\item[\key{assign\_homes}] replaces variables with registers or stack
+  locations, which we call their \emph{homes}.
 \fi}
 
 {\if\edition\pythonEd\pythonColor
@@ -3684,11 +3687,6 @@ Our compiler for \LangVar{} consists of the following passes:
   \LangVar{} operations and \TargetArchs{} instructions. This pass converts each
   \LangVar{} operation to a short sequence of instructions that
   accomplishes the same task.
-
-{\if\edition\racketEd
-\item[\key{assign\_homes}] replaces variables with registers or stack
-  locations.
-\fi}
 \end{description}
 %
 {\if\edition\racketEd
@@ -3724,27 +3722,28 @@ use \key{let} in the output of \key{remove\_complex\_operands}.}
 \key{uniquify} to come first.}
 
 {\if\edition\racketEd
-The \key{select\_instructions} and \key{assign\_homes} passes are
-intertwined.
+The \key{assign\_homes} and \key{select\_instructions} passes
+are intertwined. The instructions that \key{select\_instructions}
+should choose depend on where the variables live, and the homes that
+\key{assign\_homes} should choose depend on which variables are
+in use at the same time, which is easiest to see in \LangCVar{}
+programs. Therefore we place
+\key{assign\_homes} after \key{explicate\_control}, so that it works on
+\LangCVar{} programs and so that \key{select\_instructions} knows the
+homes. The \key{assign\_homes} pass replaces each variable by its home,
+and then \key{select\_instructions} translates each statement into
+instructions that use those homes. In this chapter every home is
+a location on the stack. Chapter~\ref{ch:register-allocation-Lvar}
+puts variables in registers and explains in more detail why this
+order works well (section~\ref{sec:why-allocate-first}).
 %
-In chapter~\ref{ch:Lfun} we learn that in \TargetArchs, registers are used for
-passing arguments to functions and that it is preferable to assign
-parameters to their corresponding registers.  This suggests that it
-would be better to start with the \key{select\_instructions} pass,
-which generates the instructions for argument passing, before
-performing register allocation.
+The instructions selected for the homes may still break the rules of
+\TargetArchs, because each home is a stack location but the
+architecture limits which arguments of an instruction may be memory
+accesses.
 %
-On the other hand, by selecting instructions first we may run into a
-dead end in \key{assign\_homes}.
-Recall that only one argument of an
-x86 instruction may be a memory access, but \key{assign\_homes} might
-be forced to assign both arguments to memory locations.
-%
-A sophisticated approach is to repeat the two passes until a solution
-is found. However, to reduce implementation complexity we recommend
-placing \key{select\_instructions} first, followed by the
-\key{assign\_homes}, and then a third pass named \key{patch\_instructions}
-that uses a reserved register to fix outstanding problems.
+So a third pass, named \key{patch\_instructions}, uses a reserved
+register to fix these problems (section~\ref{sec:patch-s0}).
 \fi}
 {\if\edition\pythonEd\pythonColor
 The \key{allocate\_registers} and \key{select\_instructions} passes
@@ -3774,25 +3773,23 @@ register to fix these problems (section~\ref{sec:patch-s0}).
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
 {\if\edition\racketEd  
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.85]
 \node (Lvar) at (0,2)  {\large \LangVar{}};
-\node (Lvar-2) at (3,2)  {\large \LangVar{}};
-\node (Lvar-3) at (7,2)  {\large \LangVarANF{}};
-%\node (Cvar-1) at (6,0)  {\large \LangCVar{}};
-\node (Cvar-2) at (0,0)  {\large \LangCVar{}};
-
-\node (x86-2) at (0,-2)  {\large \LangXVar{}};
-\node (x86-3) at (3,-2)  {\large \LangXVar{}};
-\node (x86-4) at (7,-2) {\large \LangXInt{}};
-\node (x86-5) at (11,-2) {\large \LangXInt{}};
+\node (Lvar-2) at (4,2)  {\large \LangVar{}};
+\node (Lvar-3) at (8,2)  {\large \LangVarANF{}};
+\node (Cvar-1) at (8,0)  {\large \LangCVar{}};
+\node (Cvar-2) at (4,0)  {\large \LangCVarHome{}};
+\node (x86-1) at (0,0)  {\large \LangXInt{}};
+\node (x86-2) at (0,-2) {\large \LangXInt{}};
+\node (x86-3) at (4,-2) {\large \LangXInt{}};
 
 \path[->,bend left=15] (Lvar) edge [above] node {\ttfamily\footnotesize uniquify} (Lvar-2);
 \path[->,bend left=15] (Lvar-2) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lvar-3);
-\path[->,bend left=15] (Lvar-3) edge [right] node {\ttfamily\footnotesize\ \ explicate\_control} (Cvar-2);
-\path[->,bend right=15] (Cvar-2) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [below] node {\ttfamily\footnotesize assign\_homes} (x86-3);
-\path[->,bend left=15] (x86-3) edge [above] node {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [above] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
+\path[->,bend left=15] (Lvar-3) edge [right] node {\ttfamily\footnotesize explicate\_control} (Cvar-1);
+\path[->,bend left=15] (Cvar-1) edge [below] node {\ttfamily\footnotesize assign\_homes} (Cvar-2);
+\path[->,bend right=15] (Cvar-2) edge [above] node {\ttfamily\footnotesize select\_instructions} (x86-1);
+\path[->,bend left=15] (x86-1) edge [right] node {\ttfamily\footnotesize patch\_instructions} (x86-2);
+\path[->,bend right=15] (x86-2) edge [below] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-3);
 \end{tikzpicture}
 \fi}
 
@@ -3821,10 +3818,12 @@ Figure~\ref{fig:Lvar-passes} presents the ordering of the compiler
 passes and identifies the input and output language of each pass.
 %
 {\if\edition\racketEd
-The output of the \key{select\_instructions} pass is the \LangXVar{}
-language, which extends \LangXInt{} with an unbounded number of
-program-scope variables and removes the restrictions regarding
-instruction arguments.
+The output of the \key{assign\_homes} pass is the \LangCVarHome{}
+language, which is \LangCVar{} with each variable replaced by its
+home. The output of the \key{select\_instructions} pass is an
+\LangXInt{} program, except that its instructions may break the
+restrictions regarding instruction arguments, which
+\key{patch\_instructions} then repairs.
 \fi}
 {\if\edition\pythonEd\pythonColor
 The output of the \key{allocate\_registers} pass is the \LangVarHome{}
@@ -4216,6 +4215,21 @@ things: an atomic expression and an alist mapping temporary variables to
 complex subexpressions. You can return multiple things from a function
 using Racket's \key{values} form, and you can receive multiple things
 from a function call using the \key{define-values} form.
+%
+An integer constant is atomic, except one that does not fit in an
+immediate operand of the target's arithmetic instructions
+(section~\ref{sec:patch-s0} gives the size of an immediate). Because such a constant
+cannot be an operand of an arithmetic instruction, it is assigned to a
+temporary variable, like a complex expression, where an atomic
+expression is required. The \code{fits-in-immediate?} field of the
+\code{arch} struct returned by \code{(current-arch)} tells whether an
+integer fits. For example, \code{(+ (read) 3000000000)} becomes the
+following program.
+\begin{lstlisting}
+(let ([tmp.1 (read)])
+  (let ([tmp.2 3000000000])
+    (+ tmp.1 tmp.2)))
+\end{lstlisting}
 \fi}
 %
 {\if\edition\pythonEd\pythonColor
@@ -4529,6 +4543,107 @@ list of \code{passes} and then run the script to test your compiler.
 \end{exercise}
 \fi}
 
+{\if\edition\racketEd
+\section{Assign Homes}
+\label{sec:assign-Lvar}
+
+The \code{assign\_homes} pass compiles \LangCVar{} programs to
+\LangCVarHome{} programs, which no longer use program variables. It
+places each variable in a register or on the stack, which we call the
+variable's \emph{home}, and replaces each variable by its home. For
+runtime efficiency, it is better to place variables in registers, but
+because there are only a fixed number of registers, some programs must
+necessarily resort to placing some variables on the
+stack. In this chapter we focus on the mechanics of placing variables
+on the stack, so for now \code{assign\_homes} gives every
+variable a home on the stack. We study an algorithm for placing
+variables in registers in chapter~\ref{ch:register-allocation-Lvar}.
+
+A home is an operand of the abstract syntax of \TargetArchs{}, a
+\code{Reg} or \code{Deref} node, and it takes the place of the
+$\VAR{\Var}$ node of the variable. The listings of \LangCVarHome{}
+programs print a home \code{(Deref $r$ $n$)} as \code{$n$(\%$r$)}.
+
+Consider again the following \LangVar{} program from
+section~\ref{sec:remove-complex-opera-Lvar}:\\
+% var_test_20.rkt
+\begin{minipage}{0.96\textwidth}
+\begin{lstlisting}
+(let ([a 42])
+  (let ([b a])
+    b))
+\end{lstlisting}
+\end{minipage}\\
+%
+The output of \code{explicate\_control} is shown next, on the left,
+and the output of \code{assign\_homes} is on the right.
+In this example, we assign variable \code{a.1} to the stack location at
+offset $-8$ from the frame pointer and variable \code{b.2} to the one at
+offset $-16$.
+\begin{arch}[paragraph]{x86}
+\begin{transformation}
+\begin{lstlisting}[language=C]
+start:
+  a.1 = 42;
+  b.2 = a.1;
+  return b.2;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+start:
+  -8(%rbp) = 42;
+  -16(%rbp) = -8(%rbp);
+  return -16(%rbp);
+\end{lstlisting}
+\end{transformation}
+The home of \code{a.1} is \code{(Deref 'rbp -8)}.
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+\begin{transformation}
+\begin{lstlisting}[language=C]
+start:
+  a.1 = 42;
+  b.2 = a.1;
+  return b.2;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+start:
+  -8(%fp) = 42;
+  -16(%fp) = -8(%fp);
+  return -16(%fp);
+\end{lstlisting}
+\end{transformation}
+The home of \code{a.1} is \code{(Deref 'fp -8)}.
+\end{arch}
+
+The list of variables can be obtained from the \code{locals-types}
+entry in the $\itm{info}$ of the \code{CProgram} node. The
+\code{locals-types} entry is an alist mapping all the variables in the
+program to their types (for now, just \code{Integer}). It is computed
+by \code{type-check-Cvar} in the support code.
+%
+The pass \code{prelude\_and\_conclusion} needs to know how much space
+the variables need on the stack, so store the number of variables
+placed on the stack in the $\itm{info}$ of the \code{CProgram} node,
+with the key \code{num-spills}.\index{subject}{frame}
+
+\begin{exercise}\normalfont\normalsize
+Implement the \code{assign\_homes} pass in \code{compiler.rkt}. We
+recommend that the auxiliary functions take an extra parameter that
+maps variable names to homes (stack locations for now).
+%
+In the \code{run-tests.rkt} script, add the following entry to the
+list of \code{passes} and then run the script to test your compiler.
+\begin{lstlisting}
+(list "assign homes" assign_homes
+      (interp-Creg interp-Cvar-class (current-arch)))
+\end{lstlisting}
+The interpreter \code{interp-Creg} runs \LangCVar{} programs in which
+some variables have been replaced by registers or stack locations.
+\end{exercise}
+\fi}
+
 {\if\edition\pythonEd\pythonColor
 \section{Assign Homes}
 \label{sec:assign-Lvar}
@@ -4619,11 +4734,12 @@ programs.
 
 {\if\edition\racketEd
 In the \code{select\_instructions} pass we begin the work of
-translating from \LangCVar{} to \LangXVar{}. The target
-language of this pass, \LangXVar{}, is a variant of \TargetArchs{} that still
-uses variables, so we add an AST node of the form $\XVAR{\itm{var}}$
-to the \Dst{} nonterminal of the \LangXInt{} abstract syntax
-(figure~\archref{fig:x86-int-ast})\index{subject}{x86var@\LangXVar{}}.
+translating to \TargetArchs{}, from \LangCVarHome{} to the \LangXInt{}
+abstract syntax (figure~\archref{fig:x86-int-ast}). The variables
+have already been replaced by their homes, so each home translates to
+the corresponding operand. The instructions produced may break some
+restrictions on their arguments, which \code{patch\_instructions}
+repairs (section~\ref{sec:patch-s0}).
 \fi}%
 {\if\edition\pythonEd\pythonColor
 In the \code{select\_instructions} pass we begin the work of
@@ -4640,8 +4756,8 @@ repairs (section~\ref{sec:patch-s0}).
   implementing an auxiliary function named \code{select\_stmt} for the
   $\Stmt$ nonterminal.}
 
-\racket{The cases for $\Atm$ are straightforward; variables stay the
-  same and integer constants change to immediates; that is, $\INT{n}$
+\racket{The cases for $\Atm$ are straightforward. Homes stay the
+  same and integer constants change to immediates, that is, $\INT{n}$
   changes to $\IMM{n}$.}
 
 \begin{arch}[subsection]{x86}
@@ -4674,7 +4790,7 @@ movq %rax, |$\itm{var}$|
 %
 However, with some care we can generate shorter sequences of
 instructions. Suppose that one or more of the arguments of the
-addition is the same \racket{variable}\python{home} as the left-hand
+addition is the same home as the left-hand
 side of the assignment.
 Then the assignment statement can be translated into a single
 \key{addq} instruction, as follows.
@@ -4696,7 +4812,7 @@ addq |$\Src_1$|, |$\itm{var}$|
 \end{transformation}
 %
 On the other hand, if $\Atm_2$ is not the same
-\racket{variable}\python{home} as the
+home as the
 left-hand side, then we can move $\Src_1$ into the left-hand \itm{var}
 and then add $\Src_2$ to \itm{var}.
 %
@@ -4777,7 +4893,7 @@ There are two cases for the $\Tail$ nonterminal: \key{Return} and
 assignment to the \key{rax} register followed by a jump to
 the label \key{conclusion}. Later, in Section~\ref{sec:print-x86},
 we discuss the generation of the \key{conclusion} block.
-In the meantime, the interpreter for \LangXVar{} recognizes a jump
+In the meantime, the interpreter for \LangXInt{} recognizes a jump
 to \key{conclusion} as the end of the program.
 For $\SEQ{s}{t}$, you can translate the statement $s$ and tail $t$
 recursively and then append the resulting instructions.
@@ -4801,7 +4917,7 @@ designed to exercise all the interesting cases in this pass.
 In the \code{run-tests.rkt} script, add the following entry to the
 list of \code{passes} and then run the script to test your compiler.
 \begin{lstlisting}
-(list "instruction selection" select_instructions interp_pseudo-x86-0)
+(list "instruction selection" select_instructions interp-x86-0)
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -4823,9 +4939,16 @@ $\itm{home}$ be the operand for the home on the left.)
 There is a suitable \key{add} instruction in RISC-V that writes its
 result to a third operand, so one instruction suffices:
 \begin{transformation}
+{\if\edition\racketEd
+\begin{lstlisting}
+|$\itm{home}$| = (+ |$\Atm_1$| |$\Atm_2$|);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
 |$\itm{home}$| = |$\Atm_1$| + |$\Atm_2$|
 \end{lstlisting}
+\fi}
 \compilesto
 \begin{lstlisting}
 add |$\itm{home}$|, |$\Arg_1$|, |$\Arg_2$|
@@ -4843,21 +4966,28 @@ registers.
 %
 Subtraction is translated in the same way, to \key{sub}.
 In an addition whose first operand is an integer, such as
-\code{52 + x}, we swap the operands, as in
-\code{add -16(fp), -8(fp), 52}, because only the second operand of
+\racket{\code{(+ 52 x)}}\python{\code{52 + x}}, we swap the operands, as in
+\racket{\code{add a0, -8(fp), 52}}\python{\code{add -16(fp), -8(fp), 52}}, because only the second operand of
 an addition can become an immediate operand (of \key{addi}).
 RISC-V has no negation instruction, so we compute $-\Atm$ by
 subtracting from the \key{zero} register:
 \begin{transformation}
+{\if\edition\racketEd
+\begin{lstlisting}
+|$\itm{home}$| = (- |$\Atm$|);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
 |$\itm{home}$| = -|$\Atm$|
 \end{lstlisting}
+\fi}
 \compilesto
 \begin{lstlisting}
 sub |$\itm{home}$|, zero, |$\Arg$|
 \end{lstlisting}
 \end{transformation}
-An assignment of an atom, $\itm{home}$ \code{=} $\Atm$, becomes
+An assignment of an atom, $\itm{home}$ \code{=} $\Atm$\racket{\code{;}}, becomes
 \code{mv} $\itm{home}$\code{,} $\Arg$.
 
 The \READOP{} operation does not have a direct counterpart in RISC-V
@@ -4866,8 +4996,9 @@ assembly, so we provide this functionality with the function
 C~\citep{Kernighan:1988nx}. In general, we refer to all the
 functionality in this file as the \emph{runtime system}\index{subject}{runtime
   system}, or simply the \emph{runtime} for short. When the
-\code{run-tests.py} script runs your generated RISC-V assembly code, it
-compiles it together with \code{runtime.c} using \code{clang} with the
+\racket{\code{run-tests.rkt}}\python{\code{run-tests.py}} script runs your generated RISC-V assembly code, it
+\racket{links it with \code{runtime-riscv.o}, which
+  \code{make runtime-riscv.o} compiles from \code{runtime.c},}\python{compiles it together with \code{runtime.c}} using \code{clang} with the
 option \code{--target=riscv64-linux-gnu}, and runs the resulting
 executable with the RISC-V emulator \code{qemu-riscv64}, so that it runs
 on any machine, not only on RISC-V hardware. For our purposes of code
@@ -4876,9 +5007,16 @@ generation, all you need to do is translate an assignment of
 move from \code{a0} to the left-hand side.  (The
 return value of a function is placed in \code{a0}.)
 \begin{transformation}
+{\if\edition\racketEd
+\begin{lstlisting}
+|$\itm{home}$| = (read);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
 |$\itm{home}$| = input_int()
 \end{lstlisting}
+\fi}
 \compilesto
 \begin{lstlisting}
 call read_int
@@ -4886,6 +5024,7 @@ mv |$\itm{home}$|, a0
 \end{lstlisting}
 \end{transformation}
 
+{\if\edition\pythonEd\pythonColor
 Similarly, we translate the \code{print} operation, shown below, into
 a call to the \code{print\_int} function defined in \code{runtime.c}.
 In RISC-V, the first eight arguments to functions are passed in registers
@@ -4903,109 +5042,56 @@ mv a0, |$\Arg$|
 call print_int
 \end{lstlisting}
 \end{transformation}
+\fi}
+
+{\if\edition\racketEd
+There are two cases for the $\Tail$ nonterminal: \key{Return} and
+\key{Seq}. Regarding \key{Return}, we recommend treating it as an
+assignment to the \key{a0} register followed by a jump to the label
+\key{conclusion}, \code{j conclusion}. Later, in
+Section~\ref{sec:print-x86}, we discuss the generation of the
+\key{conclusion} block.
+For $\SEQ{s}{t}$, you can translate the statement $s$ and tail $t$
+recursively and then append the resulting instructions.
+\fi}
 
 \begin{exercise}
   \normalfont\normalsize
+{\if\edition\racketEd
+Implement the \code{select\_instructions} pass in
+\code{compiler.rkt}. Create three new example programs that are
+designed to exercise all the interesting cases in this pass.
+%
+In the \code{run-tests.rkt} script, add the following entry to the
+list of \code{passes} and then run the script to test your compiler.
+\begin{lstlisting}
+(list "instruction selection" select_instructions #f)
+\end{lstlisting}
+The support code has no interpreter for RISC-V programs, so the
+\code{\#f} in place of an interpreter tells the script not to run the
+output of this pass. The script still tests your compiler by running
+the final RISC-V program.
+\fi}
+{\if\edition\pythonEd\pythonColor
 Implement the \key{select\_instructions} pass in
 \code{compiler.py}. Create three new example programs that are
 designed to exercise all the interesting cases in this pass.
 Run the \code{run-tests.py} script to check
 whether the output programs produce the same result as the input
 programs.
+\fi}
 \end{exercise}
 
 \end{arch}
 
 
-{\if\edition\racketEd
-\section{Assign Homes}
-\label{sec:assign-Lvar}
-
-The \code{assign\_homes} pass compiles \LangXVar{} programs to
-\LangXVar{} programs that no longer use program variables.  Thus, the
-\code{assign\_homes} pass is responsible for placing all the program
-variables in registers or on the stack. For runtime efficiency, it is
-better to place variables in registers, but because there are only
-sixteen registers, some programs must necessarily resort to placing
-some variables on the stack. In this chapter we focus on the mechanics
-of placing variables on the stack. We study an algorithm for placing
-variables in registers in chapter~\ref{ch:register-allocation-Lvar}.
-
-Consider again the following \LangVar{} program from
-section~\ref{sec:remove-complex-opera-Lvar}:\\
-% var_test_20.rkt
-\begin{minipage}{0.96\textwidth}
-\begin{lstlisting}
-(let ([a 42])
-  (let ([b a])
-    b))
-\end{lstlisting}
-\end{minipage}\\
-%
-The output of \code{select\_instructions} is shown next, on the left,
-and the output of \code{assign\_homes} is on the right.
-In this example, we assign variable \code{a} to stack location
-  \code{-8(\%rbp)} and variable \code{b} to location \code{-16(\%rbp)}.
-
-\begin{transformation}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-movq $42, a
-movq a, b
-movq b, %rax
-\end{lstlisting}
-\compilesto
-%stack-space: 16
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-movq $42, -8(%rbp)
-movq -8(%rbp), -16(%rbp)
-movq -16(%rbp), %rax
-\end{lstlisting}
-\end{transformation}
-
-  The \code{assign\_homes} pass should replace all variables
-  with stack locations.
-  The list of variables can be obtained from
-  the \code{locals-types} entry in the $\itm{info}$ of the
-  \code{X86Program} node. The \code{locals-types} entry is an alist
-  mapping all the variables in the program to their types
-  (for now, just \code{Integer}).
-  As an aside, the \code{locals-types} entry is
-  computed by \code{type-check-Cvar} in the support code, which
-  installs it in the $\itm{info}$ field of the \code{CProgram} node,
-  which you should propagate to the \code{X86Program} node.
-%
-In the process of assigning variables to stack locations, it is
-convenient for you to compute and store the size of the frame (in
-bytes) in
-the $\itm{info}$ field of the \key{X86Program} node, with the key \code{stack-space},
-%
-which is needed later to generate the conclusion of the \code{main}
-procedure. The x86-64 standard requires the frame size to be a
-multiple of 16 bytes.\index{subject}{frame}
-
-% TODO: store the number of variables instead? -Jeremy
-
-\begin{exercise}\normalfont\normalsize
-Implement the \code{assign\_homes} pass in
-\code{compiler.rkt}, defining
-auxiliary functions for each of the nonterminals in the \LangXVar{}
-grammar.  We recommend that the auxiliary functions take an extra
-parameter that maps variable names to homes (stack locations for now).
-%
-In the \code{run-tests.rkt} script, add the following entry to the
-list of \code{passes} and then run the script to test your compiler.
-\begin{lstlisting}
-(list "assign homes" assign-homes interp_x86-0)
-\end{lstlisting}
-\end{exercise}
-\fi}
 
 
 \section{Patch Instructions}
 \label{sec:patch-s0}
 
 \begin{arch}[subsection]{x86}
-The \code{patch\_instructions} pass compiles\racket{ from \LangXVar{}} to
+The \code{patch\_instructions} pass compiles to
 \LangXInt{} by making sure that each instruction adheres to the
 restriction that at most one argument of an instruction may be a
 memory reference.
@@ -5028,14 +5114,15 @@ We return to the following example.\\
 \end{lstlisting}
 \fi}
 \end{minipage}\\
-The \racket{\code{assign\_homes}}\python{\code{select\_instructions}}
+The \code{select\_instructions}
 pass produces the following translation. \\
 \begin{minipage}{0.5\textwidth}
 {\if\edition\racketEd
 \begin{lstlisting}
-    movq $42, -8(%rbp)
-    movq -8(%rbp), -16(%rbp)
-    movq -16(%rbp), %rax
+   movq $42, -8(%rbp)
+   movq -8(%rbp), -16(%rbp)
+   movq -16(%rbp), %rax
+   jmp conclusion
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -5061,17 +5148,21 @@ immediate integer that does not fit in $32$ bits (that is, greater
 than or equal to $2^{31}$ or less than $-2^{31}$) is allowed only as
 the source of a \key{movq} whose destination is a register.
 {\if\edition\racketEd
-For
-example, the assembler rejects both of the following instructions.
+Because \code{remove\_complex\_operands} already assigned such
+constants to temporary variables where they are operands of an
+arithmetic operation (section~\ref{sec:remove-complex-opera-Lvar}), the
+case that remains is a \key{movq} of such a constant to memory. For
+example, \code{(let ([y 3000000000]) y)} becomes the following
+instructions, and the assembler rejects the first one.
 \begin{lstlisting}
-   addq $3000000000, %rcx
    movq $3000000000, -8(%rbp)
+   movq -8(%rbp), %rax
 \end{lstlisting}
 One can fix this by first moving the immediate integer into
-\key{rax} and then using \key{rax} in place of the integer.
+\key{rax}, as follows.
 \begin{lstlisting}
    movq $3000000000, %rax
-   addq %rax, %rcx
+   movq %rax, -8(%rbp)
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -5109,20 +5200,39 @@ not already mention.
 
 We return to the following example.\\
 \begin{minipage}{0.5\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+   (let ([a 42])
+     (let ([b a])
+       b))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
    a = 42
    b = a
    print(b)
 \end{lstlisting}
+\fi}
 \end{minipage}\\
 The \code{select\_instructions} pass produces the following translation. \\
 \begin{minipage}{0.5\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+    mv -8(fp), 42
+    mv -16(fp), -8(fp)
+    mv a0, -16(fp)
+    j conclusion
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
 \begin{lstlisting}
     mv -8(fp), 42
     mv -16(fp), -8(fp)
     mv a0, -16(fp)
     call print_int
 \end{lstlisting}
+\fi}
 \end{minipage}\\
 None of the \code{mv} instructions is acceptable as generated.
 The last one copies from memory to a register, which is what a load
@@ -5141,6 +5251,17 @@ from a register, so we put the immediate in \key{t0} first.
     sd t0, -8(fp)
 \end{lstlisting}
 The result is the following legal RISC-V program.
+\if\edition\racketEd
+\begin{lstlisting}
+    li t0, 42
+    sd t0, -8(fp)
+    ld t0, -8(fp)
+    sd t0, -16(fp)
+    ld a0, -16(fp)
+    j conclusion
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
     li t0, 42
     sd t0, -8(fp)
@@ -5149,6 +5270,7 @@ The result is the following legal RISC-V program.
     ld a0, -16(fp)
     call print_int
 \end{lstlisting}
+\fi
 The load \code{ld t0, -8(fp)} is redundant, because \code{t0} already
 holds $42$. We do not remove it here, because register allocation
 (chapter~\ref{ch:register-allocation-Lvar}) avoids most of these loads
@@ -5158,6 +5280,17 @@ An arithmetic instruction is patched in the same way: its operands
 that are not registers are loaded into scratch registers, and if its
 destination is not a register, the result is computed in a scratch
 register and then stored. For example, for
+\if\edition\racketEd
+\code{(let ([a (read)]) (let ([b (read)]) (let ([c (+ a b)]) c)))}, the
+instruction \code{add -16(fp), -8(fp), -24(fp)} becomes
+\begin{lstlisting}
+    ld t0, -8(fp)
+    ld t1, -24(fp)
+    add t0, t0, t1
+    sd t0, -16(fp)
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
 \code{a = input\_int(); b = input\_int(); print(a + b)}, the
 instruction \code{add -24(fp), -8(fp), -16(fp)} becomes
 \begin{lstlisting}
@@ -5166,11 +5299,14 @@ instruction \code{add -24(fp), -8(fp), -16(fp)} becomes
     add t0, t0, t1
     sd t0, -24(fp)
 \end{lstlisting}
+\fi
 If the second operand of an \code{add} is an immediate that fits in
 12 bits, we use \code{addi} instead of loading it: in
-figure~\ref{riscv-fig:p1-x86}, \code{add -16(fp), -8(fp), 52} became
+figure~\ref{riscv-fig:p1-x86},
+\racket{\code{add a0, -8(fp), 52} became
+\code{ld t0, -8(fp)} and \code{addi a0, t0, 52}.}\python{\code{add -16(fp), -8(fp), 52} became
 \code{ld t0, -8(fp)}, \code{addi t0, t0, 52}, and
-\code{sd t0, -16(fp)}. RISC-V has no \code{subi}, so a subtraction
+\code{sd t0, -16(fp)}.} RISC-V has no \code{subi}, so a subtraction
 of an immediate $n$ becomes an \code{addi} of $-n$. Other immediates,
 such as the first operand of \code{sub -24(fp), 10, -8(fp)}, are put
 in a scratch register with \code{li}, except $0$, for which we use the
@@ -5190,9 +5326,18 @@ designed to exercise all the interesting cases in this pass.
 {\if\edition\racketEd
 In the \code{run-tests.rkt} script, add the following entry to the
 list of \code{passes} and then run the script to test your compiler.
+\begin{arch}{x86}
+\MultiArch{For x86, the entry is as follows.}
 \begin{lstlisting}
-(list "patch instructions" patch_instructions interp_x86-0)
+(list "patch instructions" patch_instructions interp-x86-0)
 \end{lstlisting}
+\end{arch}
+\begin{arch}{riscv}
+\MultiArch{For RISC-V, the entry is as follows.}
+\begin{lstlisting}
+(list "patch instructions" patch_instructions #f)
+\end{lstlisting}
+\end{arch}
 \fi}
 {\if\edition\pythonEd\pythonColor
 Run the \code{run-tests.py} script to check
@@ -5219,17 +5364,35 @@ Implement the \key{prelude\_and\_conclusion} pass in
 {\if\edition\racketEd
 In the \code{run-tests.rkt} script, add the following entry to the
 list of \code{passes} and then run the script to test your compiler.
+\begin{arch}{x86}
+\MultiArch{For x86, the entry is as follows.}
 \begin{lstlisting}
-(list "prelude and conclusion" prelude-and-conclusion interp_x86-0)
+(list "prelude and conclusion" prelude_and_conclusion interp-x86-0)
 \end{lstlisting}
-%  
+\end{arch}
+\begin{arch}{riscv}
+\MultiArch{For RISC-V, the entry is as follows.}
+\begin{lstlisting}
+(list "prelude and conclusion" prelude_and_conclusion #f)
+\end{lstlisting}
+\end{arch}
+%
 Uncomment the call to the \key{compiler-tests} function
 (appendix~\ref{appendix:utilities}), which tests your complete
-compiler by executing the generated x86 code. It translates the x86
-AST that you produce into a string by invoking the \code{print-x86}
-method of the \code{print-x86-class} in \code{utilities.rkt}. Compile
-the provided \key{runtime.c} file to \key{runtime.o} using
-\key{gcc}. Run the script to test your compiler.
+compiler by executing the generated assembly code. It translates the
+\TargetArchs{} AST that you produce into a string with the printer for
+the architecture named by the parameter \code{target-arch}, either
+\code{'x86} or \code{'riscv} (\code{'x86} unless you set it, as in
+\code{(target-arch 'riscv)}).
+\begin{arch}{x86}
+Compile the provided \key{runtime.c} file to \key{runtime.o} with
+\code{make runtime.o}\MultiArch{ for x86}.
+\end{arch}
+\begin{arch}{riscv}
+Compile the provided \key{runtime.c} file to \key{runtime-riscv.o} with
+\code{make runtime-riscv.o}\MultiArch{ for RISC-V}.
+\end{arch}
+Run the script to test your compiler.
 %
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -6219,7 +6382,7 @@ execution, and in those cases we can map multiple variables to the
 same register.
 
 {\if\edition\racketEd
-The program shown in figure~\archref{fig:reg-eg} serves as a running
+The program shown in figure~\ref{fig:reg-eg} serves as a running
 example. The source program is on the left and the output of
 instruction selection\index{subject}{instruction selection}
 is on the right. The program is almost
