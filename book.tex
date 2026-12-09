@@ -66,8 +66,7 @@
 % \SetArchitectures{list} typesets the architectures of the list from
 % here on, and \SetArchitectures{\AllArchitectures} goes back to those
 % of \architectures. The Racket edition has RISC-V text only up to the
-% chapter on register allocation, so it sets {x86} for the later
-% chapters.
+% chapter on functions, so it sets {x86} for the later chapters.
 \makeatletter
 \edef\AllArchitectures{\architectures}
 \let\arch@list\architectures
@@ -2695,7 +2694,7 @@ assembly.}
        \MID \BININSTR{\code{movq}}{\Src}{\Dst}\\
        &\MID& \PUSHQ{\Dst}
        \MID \POPQ{\Dst} \\
-      &\MID& \CALLQ{\itm{label}}{\itm{int}}
+      &\MID& \CALLQ{\itm{label}}
        \MID \RETQ{}
        \MID \JMP{\itm{label}}  \\
 \Block &::= & \BLOCK{\itm{info}}{\LP\Instr\ldots\RP} 
@@ -3042,11 +3041,6 @@ an $\itm{info}$ field, which our compiler does not use, so it
 should contain an empty list.
 \fi}
 %
-{\if\edition\racketEd
-Regarding the abstract syntax for \code{callq}, the \code{DirectCall} AST
-node includes an integer for representing the arity of the function,
-that is, the number of arguments.
-\fi}
 
 
 
@@ -3148,7 +3142,7 @@ that is, the number of arguments.
        &\MID& \BININSTR{\code{li}}{\Arg}{\Arg}
        \MID \BININSTR{\code{ld}}{\Arg}{\Arg}
        \MID \BININSTR{\code{sd}}{\Arg}{\Arg}\\
-       &\MID& \CALLQ{\itm{label}}{\itm{int}}
+       &\MID& \CALLQ{\itm{label}}
        \MID \RETQ{}
        \MID \JMP{\itm{label}}  \\
 \Block &::= & \BLOCK{\itm{info}}{\LP\Instr\ldots\RP}
@@ -6943,7 +6937,7 @@ Figure~\ref{fig:reg-alloc-passes} shows the passes.
 \label{fig:reg-alloc-passes}
 \end{figure}
 
-\subsection{Lowering Calls}
+\section{Lower Calls}
 \label{sec:lower-calls}
 \index{subject}{lower calls}
 
@@ -9873,8 +9867,6 @@ be more appropriate.
 {\if\edition\racketEd
 \addtocontents{toc}{\newpage}
 \fi}
-% The Racket edition does not yet have RISC-V text from here on (#238).
-\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Booleans and Conditionals}
 \label{ch:Lif}
 \setcounter{footnote}{0}
@@ -11105,6 +11097,28 @@ a \key{cmpq} instruction to set the EFLAGS register.
        &\MID& \JMP{\itm{label}} \MID  \BRANCH{\itm{cc}}{\Arg}{\Arg}{\itm{label}}
 \end{array}
 }%
+\newcommand{\RVGrammarXIfRacket}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \key{eq} \MID \key{ne} \MID \key{lt} \MID \key{ge} \\
+  \Instr &::=&
+               \key{xor}~\Reg\key{,}~\Reg\key{,}~\Reg \MID
+               \key{xori}~\Reg\key{,}~\Reg\key{,}~\Int \MID
+               \key{slt}~\Reg\key{,}~\Reg\key{,}~\Reg \\
+         &\MID& \key{slti}~\Reg\key{,}~\Reg\key{,}~\Int \MID
+               \key{sltu}~\Reg\key{,}~\Reg\key{,}~\Reg \MID
+               \key{sltiu}~\Reg\key{,}~\Reg\key{,}~\Int \\
+         &\MID& \key{b}cc~\Reg\key{,}~\Reg\key{,}~\itm{label}
+\end{array}
+}%
+\newcommand{\RVASTXIfRacket}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \key{eq} \MID \key{ne} \MID \key{lt} \MID \key{ge} \\
+  \Instr &::=& \TERINSTR{\itm{op}}{\Arg}{\Arg}{\Arg} \\
+  && \quad\text{where } \itm{op} \text{ is } \code{xor}, \code{xori},
+  \code{slt}, \code{slti}, \code{sltu}, \text{ or } \code{sltiu}\\
+       &\MID& \BRANCH{\itm{cc}}{\Arg}{\Arg}{\itm{label}}
+\end{array}
+}%
 
 \begin{arch}[subsection]{riscv}
 Figures~\ref{riscv-fig:x86-1-concrete} and \ref{riscv-fig:x86-1}
@@ -11131,6 +11145,20 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \gray{\RVGrammarXIntRacket} \\ \hline
+  \RVGrammarXIfRacket \\
+\begin{array}{lcl}
+\LangXIfM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
@@ -11141,6 +11169,7 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 \caption{The concrete syntax of \LangXIf{}  (extends \LangXInt{} of figure~\ref{riscv-fig:x86-int-concrete}).}
 \label{riscv-fig:x86-1-concrete}
@@ -11150,6 +11179,18 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
 \small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+  \gray{\RVASTXIntRacket} \\ \hline
+  \RVASTXIfRacket \\
+\begin{array}{lcl}
+\LangXIfM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVASTXIntPython} \\ \hline
@@ -11159,6 +11200,7 @@ and \code{sltu d, zero, s} puts $1$ in $d$ exactly if $s$ is not $0$.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 \caption{The abstract syntax of \LangXIf{} (extends \LangXInt{} shown in figure~\ref{riscv-fig:x86-int-ast}).}
 \label{riscv-fig:x86-1}
@@ -11172,7 +11214,7 @@ instruction. For example, \code{blt a0, a1, foo} jumps to \code{foo} if
 \code{a0} is less than \code{a1}. In its abstract syntax the condition
 code is separate from the instruction name:
 \BRANCH{\QUOTE{\code{lt}}}{\REG{\QUOTE{\code{a0}}}}{\REG{\QUOTE{\code{a1}}}}{\QUOTE{\code{foo}}}
-(the support code's class \code{Branch}). Unlike x86, RISC-V has no
+(the support code's \racket{struct}\python{class} \code{Branch}). Unlike x86, RISC-V has no
 condition flags, so each branch does its own comparison and no separate
 compare instruction is needed. RISC-V has branches only for the
 conditions \key{eq}, \key{ne}, \key{lt}, and \key{ge}, so a comparison
@@ -11205,9 +11247,8 @@ expressing subtraction in terms of addition and negation
   \CBINOP{\key{+}}{e_1}{ \CUNIOP{\key{-}}{e_2} }
 \]
 produces code with two \TargetArchs{} instructions
-\racket{(\code{negq} and \code{addq})
-instead of just one (\code{subq})}\python{(a negation and an addition)
-instead of just one (a subtraction)}. Thus, we do not recommend
+(a negation and an addition)
+instead of just one (a subtraction). Thus, we do not recommend
 translating subtraction into addition and negation.
 
 \begin{exercise}\normalfont\normalsize
@@ -11434,21 +11475,30 @@ redundant; the conditional jump could come immediately after the first
 \begin{arch}[paragraph]{riscv}
 As a motivating example, consider the following \LangIfANF{} program that has an
 \key{if} expression nested in the condition of another \key{if}:%
-\footnote{Programmers rarely write nested \code{if}
+\python{\footnote{Programmers rarely write nested \code{if}
     expressions, but they do write nested expressions involving
     logical \code{and}, which, as we have seen, translates to
-    \code{if}.}
+    \code{if}.}}
 % cond_test_41.rkt, if_lt_eq.py
 \begin{center}
 \begin{minipage}{0.96\textwidth}
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (if (if (< x 1) (eq? x 0)  (eq? x 2))
+        (+ y 2)
+        (+ y 10))))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
  x = input_int()
  y = input_int()
  tmp.0 = y + 2 if (x == 0 if x < 1 else x == 2) else y + 10
  print(tmp.0)
 \end{lstlisting}
-}
+\fi}
 \end{minipage}
 \end{center}
 %
@@ -11541,7 +11591,20 @@ One way to achieve this goal is to reorganize the code at the level of
 the following code:
 \begin{center}
 \begin{minipage}{0.96\textwidth}
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (if (< x 1)
+      (if (eq? x 0)
+        (+ y 2)
+        (+ y 10))
+      (if (eq? x 2)
+        (+ y 2)
+        (+ y 10)))))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
  x = input_int()
  y = input_int()
@@ -11550,7 +11613,7 @@ the following code:
          else ((y + 2) if (x == 2) else (y + 10))
  print(tmp.0)
 \end{lstlisting}
-}
+\fi}
 \end{minipage}
 \end{center}
 Unfortunately, this approach duplicates the two branches from the
@@ -12474,13 +12537,207 @@ do not interfere, since \code{tmp.0} is dead by the time \code{tmp.1}
 is assigned.
 \end{arch}
 \fi}
+{\if\edition\racketEd
+\section{Register Allocation}
+\label{sec:register-allocation-Lif}
+\index{subject}{register allocation}
+
+As in chapter~\ref{ch:register-allocation-Lvar}, registers are
+allocated before instructions are selected
+(section~\ref{sec:why-allocate-first}): \code{lower\_calls} makes the
+calling convention explicit in the \LangCIf{} program that
+\code{explicate\_control} produces, and \code{allocate\_registers}
+then replaces each variable by its home. The new statements of
+\LangCIf{} contain no calls, so \code{lower\_calls} passes them
+through unchanged. The changes required for compiling \LangIf{}
+affect liveness analysis, building the interference graph, and
+assigning homes, but the graph coloring algorithm itself does not
+change.
+
+\subsection{Liveness Analysis}
+\label{sec:liveness-analysis-Lif}
+\index{subject}{liveness analysis}
+
+Recall that for \LangVar{} we implemented liveness analysis for a
+single basic block (section~\ref{sec:liveness-analysis-Lvar}).  With
+the addition of \key{if} expressions to \LangIf{},
+\code{explicate\_control} produces many basic blocks.
+
+The first question is, in what order should we process the basic blocks?
+Recall that to perform liveness analysis on a basic block we need to
+know the live-after set for the last statement in the block. If a
+basic block has no successors (i.e., contains no jumps to other
+blocks), then it has an empty live-after set and we can immediately
+apply liveness analysis to it. If a basic block has some successors,
+then we need to complete liveness analysis on those blocks
+first. These ordering constraints are the reverse of a
+\emph{topological order}\index{subject}{topological order} on a graph
+representation of the program.  In particular, the \emph{control flow
+  graph} (CFG)\index{subject}{control-flow graph}~\citep{Allen:1970uq}
+of a program has a node for each basic block and an edge for each jump
+from one block to another.  It is straightforward to generate a CFG
+from the dictionary of basic blocks. One then transposes the CFG and
+applies the topological sort algorithm.
+%
+%
+We recommend using the \code{tsort} and \code{transpose}
+  functions of the Racket \code{graph} package to accomplish this.
+%
+As an aside, a topological ordering is only guaranteed to exist if the
+graph does not contain any cycles. This is the case for the
+control-flow graphs that we generate from \LangIf{} programs.
+However, in chapter~\ref{ch:Lwhile} we add loops to create \LangLoop{}
+and learn how to handle cycles in the control-flow graph.
+
+You need to construct a directed graph to represent the
+  control-flow graph. Do not use the \code{directed-graph} of the
+  \code{graph} package because that allows at most one edge
+  between each pair of vertices, whereas a control-flow graph may have
+  multiple edges between a pair of vertices. The \code{multigraph.rkt}
+  file in the support code implements a graph representation that
+  allows multiple edges between a pair of vertices.
+
+The next question is how to analyze the statements that jump. As in
+chapter~\ref{ch:register-allocation-Lvar}, we perform liveness
+analysis on the output of \code{lower\_calls}, which is \LangCIf{}
+with call registers. The locations that are live before a
+\code{goto} statement should be the locations in $L_{\mathsf{before}}$
+at the start of its target block. So we recommend
+maintaining an alist named \code{label->live} that maps each
+label to the $L_{\mathsf{before}}$ for the first statement in its
+block. After performing liveness analysis on each block, we take the
+live-before set of its first statement and associate that with the
+block's label in \code{label->live}.
+
+In \LangCIf{} we also have the \code{if} statement, which ends a block
+with a \code{goto} to one of two blocks, to deal with. Liveness
+analysis for this statement is particularly interesting because during
+compilation, we do not know which way it will go. So we use both
+blocks, by taking the union of their live-before sets from
+\code{label->live}, and add the locations read by the
+comparison.
+
+The auxiliary functions for computing the variables in an
+expression and for computing
+the variables read-from ($R$)
+or written-to ($W$) by a statement
+need to be updated to handle the
+new kinds of expressions and statements in \LangCIf{}.
+
+\begin{exercise}\normalfont\normalsize
+%
+Update the \code{uncover\_live} function to perform liveness analysis,
+in reverse topological order, on all the basic blocks in the
+program.
+%
+\end{exercise}
+
+\subsection{Build the Interference Graph}
+\label{sec:build-interference-Lif}
+
+The new statements of \LangCIf{} can be handled in the same
+  way as the statements of \LangCVarReg{}. For example, a comparison
+  \code{z = (< x y);} writes \code{z} and reads \code{x} and \code{y}.
+
+\begin{exercise}\normalfont\normalsize
+Update the \code{build\_interference} function for \LangCIf{}.
+%
+In the \code{run-tests.rkt} script, add the following entries to the
+list of \code{passes}, after the one for \code{explicate\_control},
+and then run the script to test your compiler.
+\begin{lstlisting}
+(list "lower calls" lower_calls
+      (interp-Creg interp-Cif-class (current-arch)))
+(list "allocate registers" allocate_registers
+      (interp-Creg interp-Cif-class (current-arch)))
+\end{lstlisting}
+\end{exercise}
+
+For example, consider the program \code{(if (eq? (read) 1) 42 0)}.
+The output of \code{lower\_calls} is shown on the left, and the output
+of \code{allocate\_registers} on the right.
+% Generated by course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (cond-passes of
+% x86.rkt and riscv.rkt) on cond_test_20.rkt.
+\begin{arch}[paragraph]{x86}
+\begin{transformation}
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %rax = (read);
+    tmp.1 = %rax;
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %rax = (read);
+    %rcx = %rax;
+    if (eq? %rcx 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\end{transformation}
+The variable \code{tmp.1} is moved from \code{rax}, but \code{rax} is
+not available for variables (section~\ref{sec:graph-coloring}), so
+\code{tmp.1} gets \code{rcx}, the register with the lowest color.
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+\begin{transformation}
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %a0 = (read);
+    tmp.1 = %a0;
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %a0 = (read);
+    %a0 = %a0;
+    if (eq? %a0 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\end{transformation}
+The variable \code{tmp.1} is placed in \code{a0}, because \code{a0} is
+the register with the lowest color and also the register that
+\code{tmp.1} is moved from.
+\end{arch}
+\fi}
 
 \section{Select Instructions}
 \label{sec:select-Lif}
 \index{subject}{select instructions}
 
 The \code{select\_instructions} pass translates \LangCIf{} to
-\racket{\LangXIfVar{}}\python{\LangXIf{}. Its input is the output of
+\racket{\LangXIf{}. Its input is the output of
+  register allocation (section~\ref{sec:register-allocation-Lif}), in
+  which each variable has been replaced by its home}\python{\LangXIf{}. Its input is the output of
   register allocation (section~\ref{sec:register-allocation-Lif}), in
   which each variable has been replaced by its home}.
 %
@@ -12570,6 +12827,35 @@ xorq $1, %rsi
 \end{lstlisting}
 % Generated by python-compiler cond_x86.ConditionalsX86 (job cmps.x86).
 \fi}
+{\if\edition\racketEd
+For example, in the program
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (let ([a (<= x y)])
+      (let ([b (eq? x y)])
+        (let ([c (not a)])
+          (if (if b a c) 1 0))))))
+\end{lstlisting}
+register allocation places \code{x.1} in \code{rbx}, \code{a.3} in
+\code{rcx}, \code{y.2} and \code{b.4} in \code{rdx}, and \code{c.5} in
+\code{rsi}, and \code{select\_instructions} translates the
+assignments to \code{a.3}, \code{b.4}, and \code{c.5} as follows.
+\begin{lstlisting}
+cmpq %rdx, %rbx
+setle %al
+movzbq %al, %rcx
+cmpq %rdx, %rbx
+sete %al
+movzbq %al, %rdx
+movq %rcx, %rsi
+xorq $1, %rsi
+\end{lstlisting}
+% Generated by course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (cond-passes of
+% x86.rkt).
+\fi}
 
 \racket{Regarding the $\Tail$ nonterminal, we have two new cases:
   \key{goto} and \key{if} statements. Both are straightforward to
@@ -12630,6 +12916,33 @@ instruction, and a greater-than comparison is a less-than with the
 operands swapped. A greater-or-equal comparison is the negation of a
 less-than, and an equality is a test that the exclusive-or of the two
 operands is $0$:\\
+{\if\edition\racketEd
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+|$\Var$| = (< |$\Atm_1$| |$\Atm_2$|);
+|$\Var$| = (> |$\Atm_1$| |$\Atm_2$|);
+|$\Var$| = (>= |$\Atm_1$| |$\Atm_2$|);
+
+|$\Var$| = (eq? |$\Atm_1$| |$\Atm_2$|);
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$
+&
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+slt |$\Var$|, |$\Arg_1$|, |$\Arg_2$|
+slt |$\Var$|, |$\Arg_2$|, |$\Arg_1$|
+slt t0, |$\Arg_1$|, |$\Arg_2$|
+xor |$\Var$|, t0, 1
+xor t0, |$\Arg_1$|, |$\Arg_2$|
+sltu |$\Var$|, t0, 1
+\end{lstlisting}
+\end{minipage}
+\end{tabular}  \\
+\fi}
+{\if\edition\pythonEd
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
@@ -12658,19 +12971,22 @@ sltu |$\Var$|, zero, t0
 \end{lstlisting}
 \end{minipage}
 \end{tabular}  \\
+\fi}
 A less-or-equal comparison is a greater-or-equal one with the operands
 swapped. The intermediate result goes in the scratch register
 \code{t0}, because register allocation has already happened, so there
 is no variable to hold it, and because the allocator never places a
 variable in \code{t0} (section~\ref{sec:graph-coloring}).
-For example, if \code{x} is in \code{s1} and \code{y} in \code{a1},
+\racket{For example, if \code{x.1} is in \code{s1} and \code{y.2} in \code{a1},
+then \code{a.3 = (<= x.1 y.2);} with \code{a.3} in \code{a0} becomes
+\code{slt t0, a1, s1} followed by \code{xor a0, t0, 1}.}\python{For example, if \code{x} is in \code{s1} and \code{y} in \code{a1},
 then \code{a = x <= y} with \code{a} in \code{a0} becomes
-\code{slt t0, a1, s1} followed by \code{xor a0, t0, 1}.
+\code{slt t0, a1, s1} followed by \code{xor a0, t0, 1}.}
 
 %
 A \key{goto} statement becomes a jump instruction.
 \[
-  \key{goto}\; \ell \quad \Rightarrow \quad
+  \key{goto}\; \ell\racket{\key{;}} \quad \Rightarrow \quad
   \key{j}\;\ell
 \]
 %
@@ -12696,9 +13012,11 @@ j |$\ell_2$|
 \end{lstlisting}
 \end{minipage}
 \end{tabular}  \\
-The comparisons \code{!=}, \code{<}, and \code{>=} use \key{bne},
+\racket{The comparisons \code{<} and \code{>=} use \key{blt} and
+\key{bge}; \code{>} and \code{<=} use \key{blt} and
+\key{bge} with the operands swapped.}\python{The comparisons \code{!=}, \code{<}, and \code{>=} use \key{bne},
 \key{blt}, and \key{bge}; \code{>} and \code{<=} use \key{blt} and
-\key{bge} with the operands swapped.
+\key{bge} with the operands swapped.}
 
 Regarding the \key{return} statement, we recommend treating it
 as an assignment to the \key{a0} register followed by a jump to the
@@ -12714,144 +13032,18 @@ features of the \LangCIf{} language.
 %
 {\if\edition\racketEd
 Add the following entry to the list of \code{passes} in
-\code{run-tests.rkt}
+\code{run-tests.rkt}, after the one for \code{allocate\_registers}.
 \begin{lstlisting}
-(list "select_instructions" select_instructions interp-pseudo-x86-1)
+(list "select_instructions" select_instructions interp-x86-1)
 \end{lstlisting}
+\begin{arch}{riscv}
+For RISC-V, put \code{\#f} in place of \code{interp-x86-1}, because
+the support code has no interpreter for RISC-V programs.
+\end{arch}
 \fi}
 %
 Run the script to test your compiler on all the test programs.
 \end{exercise}
-
-{\if\edition\racketEd
-\section{Register Allocation}
-\label{sec:register-allocation-Lif}
-\index{subject}{register allocation}
-
-The changes required for compiling \LangIf{} affect liveness analysis,
-building the interference graph, and assigning homes, but the graph
-coloring algorithm itself does not change.
-
-\subsection{Liveness Analysis}
-\label{sec:liveness-analysis-Lif}
-\index{subject}{liveness analysis}
-
-Recall that for \LangVar{} we implemented liveness analysis for a
-single basic block (section~\ref{sec:liveness-analysis-Lvar}).  With
-the addition of \key{if} expressions to \LangIf{},
-\code{explicate\_control} produces many basic blocks.
-
-%% We recommend that you create a new auxiliary function named
-%% \code{uncover\_live\_CFG} that applies liveness analysis to a
-%% control-flow graph.
-
-The first question is, in what order should we process the basic blocks?
-Recall that to perform liveness analysis on a basic block we need to
-know the live-after set for the last instruction in the block. If a
-basic block has no successors (i.e., contains no jumps to other
-blocks), then it has an empty live-after set and we can immediately
-apply liveness analysis to it. If a basic block has some successors,
-then we need to complete liveness analysis on those blocks
-first. These ordering constraints are the reverse of a
-\emph{topological order}\index{subject}{topological order} on a graph
-representation of the program.  In particular, the \emph{control flow
-  graph} (CFG)\index{subject}{control-flow graph}~\citep{Allen:1970uq}
-of a program has a node for each basic block and an edge for each jump
-from one block to another.  It is straightforward to generate a CFG
-from the dictionary of basic blocks. One then transposes the CFG and
-applies the topological sort algorithm.
-%
-%
-We recommend using the \code{tsort} and \code{transpose}
-  functions of the Racket \code{graph} package to accomplish this.
-%
-As an aside, a topological ordering is only guaranteed to exist if the
-graph does not contain any cycles. This is the case for the
-control-flow graphs that we generate from \LangIf{} programs.
-However, in chapter~\ref{ch:Lwhile} we add loops to create \LangLoop{}
-and learn how to handle cycles in the control-flow graph.
-
-You need to construct a directed graph to represent the
-  control-flow graph. Do not use the \code{directed-graph} of the
-  \code{graph} package because that allows at most one edge
-  between each pair of vertices, whereas a control-flow graph may have
-  multiple edges between a pair of vertices. The \code{multigraph.rkt}
-  file in the support code implements a graph representation that
-  allows multiple edges between a pair of vertices.
-
-The next question is how to analyze jump instructions.  Recall that in
-section~\ref{sec:liveness-analysis-Lvar} we maintain an alist named
-\code{label->live} that maps each label to the set of live locations
-at the beginning of its block. We use \code{label->live} to determine
-the live-before set for each $\JMP{\itm{label}}$ instruction.  Now
-that we have many basic blocks, \code{label->live} needs to be updated
-as we process the blocks. In particular, after performing liveness
-analysis on a block, we take the live-before set of its first
-instruction and associate that with the block's label in the
-\code{label->live} alist.
-
-In \LangXIfVar{} we also have the conditional jump
-$\JMPIF{\itm{cc}}{\itm{label}}$ to deal with.  Liveness analysis for
-this instruction is particularly interesting because during
-compilation, we do not know which way a conditional jump will go. Thus
-we do not know whether to use the live-before set for the block
-associated with the $\itm{label}$ or the live-before set for the
-following instruction. So we use both, by taking the union of the
-live-before sets from the following instruction and from the mapping
-for $\itm{label}$ in
-\code{label->live}.%
-
-The auxiliary functions for computing the variables in an
-instruction's argument and for computing
-the variables read-from ($R$)
-or written-to ($W$) by an instruction
-need to be updated to handle the
-new kinds of arguments and instructions in
-  \LangXIfVar{}.
-
-\begin{exercise}\normalfont\normalsize
-%
-Update the \code{uncover\_live} pass to apply liveness analysis to
-every basic block in the program.
-%
-Add the following entry to the list of \code{passes} in the
-\code{run-tests.rkt} script:
-\begin{lstlisting}
-(list "uncover_live" uncover_live interp-pseudo-x86-1)
-\end{lstlisting}
-% Check that the live-after sets that you generate for
-% example X matches the following... -Jeremy
-\end{exercise}
-
-\subsection{Build the Interference Graph}
-\label{sec:build-interference-Lif}
-
-Many of the new instructions in \LangXIfVar{} can be handled in the
-same way as the instructions in \LangXVar{}.
-% Thus, if your code was
-% already quite general, it will not need to be changed to handle the
-% new instructions. If your code is not general enough, we recommend that
-% you change your code to be more general. For example, you can factor
-% out the computing of the the read and write sets for each kind of
-% instruction into auxiliary functions.
-%
-Some instructions, such as the \key{movzbq} instruction, require special care,
-similar to the \key{movq} instruction. Refer to rule number 1 in
-section~\ref{sec:build-interference}.
-
-\begin{exercise}\normalfont\normalsize
-Update the \code{build\_interference} pass for
-\LangXIfVar{}.
-Add the following entries to the list of \code{passes} in the
-\code{run-tests.rkt} script:
-\begin{lstlisting}
-(list "build_interference" build_interference interp-pseudo-x86-1)
-(list "allocate_registers" allocate_registers interp-pseudo-x86-1)
-\end{lstlisting}
-% Check that the interference graph that you generate for
-% example X matches the following graph G... -Jeremy
-\end{exercise}
-\fi}
 
 \section{Patch Instructions}
 \label{sec:patch-Lif}
@@ -12883,33 +13075,38 @@ so \code{xor a0, t0, 1} becomes \code{xori a0, t0, 1} and
 The operands of a branch must both be registers, so an immediate
 operand is put in a scratch register, except that $0$ becomes the
 register \code{zero}. For example,
-\code{beq a0, 1, block.3} becomes \code{li t0, 1} followed by
+\racket{\code{beq a0, 1, block.2} becomes \code{li t0, 1} followed by
+\code{beq a0, t0, block.2}, and \code{beq a1, 0, block.8}
+becomes \code{beq a1, zero, block.8}.}\python{\code{beq a0, 1, block.3} becomes \code{li t0, 1} followed by
 \code{beq a0, t0, block.3}, and \code{beq a1, 0, block.4}
-becomes \code{beq a1, zero, block.4}. A patched instruction uses only
+becomes \code{beq a1, zero, block.4}.} A patched instruction uses only
 scratch registers that it does not mention, so that it never
 overwrites a value that selection placed in one. For example, if
 \code{a} is on the stack at \code{-16(fp)}, the second instruction for
-\code{a = x >= y}, \code{xor -16(fp), t0, 1}, becomes
+\racket{\code{a = (>= x y);}}\python{\code{a = x >= y}}, \code{xor -16(fp), t0, 1}, becomes
 \code{xori t1, t0, 1} and \code{sd t1, -16(fp)}.
 \end{arch}
 
 \begin{exercise}\normalfont\normalsize
 %
 Update \code{patch\_instructions} pass for
-\racket{\LangXIfVar{}}\python{\LangXIf{}}.
-%  
+\racket{\LangXIf{}}\python{\LangXIf{}}.
+%
 {\if\edition\racketEd
 Add the following entry to the list of \code{passes} in
 \code{run-tests.rkt}, and then run this script to test your compiler.
 \begin{lstlisting}
 (list "patch_instructions" patch_instructions interp-x86-1)
 \end{lstlisting}
+\begin{arch}{riscv}
+For RISC-V, put \code{\#f} in place of \code{interp-x86-1}.
+\end{arch}
 \fi}
 \end{exercise}
 
 
 {\if\edition\pythonEd\pythonColor
-  
+
 \section{Generate Prelude and Conclusion}
 \label{sec:prelude-conclusion-cond}
 
@@ -12919,6 +13116,51 @@ one or more basic blocks. After the prelude in \code{main}, jump to
 the \code{start} block. Place the conclusion in a basic block labeled
 with \code{conclusion}.
 
+\fi}
+{\if\edition\racketEd
+\section{Generate Prelude and Conclusion}
+\label{sec:prelude-conclusion-cond}
+
+The \code{prelude\_and\_conclusion} pass needs no change for
+\LangIf{}. The program already consists of basic blocks: as in
+chapter~\ref{ch:register-allocation-Lvar}, the prelude in \code{main}
+ends with a jump to the \code{start} block, and the conclusion is a
+basic block labeled \code{conclusion}, to which the instructions for
+each \code{return} statement jump.
+
+Figure~\ref{fig:Lif-passes} lists all the passes needed for the
+compilation of \LangIf{}.
+
+\begin{figure}[htbp]
+\begin{tcolorbox}[colback=white]
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
+\node (Lif-1) at (0,2)  {\large \LangIf{}};
+\node (Lif-2) at (3,2)  {\large \LangIf{}};
+\node (Lif-3) at (6,2)  {\large \LangIf{}};
+\node (Lif-4) at (10,2)  {\large \LangIfANF{}};
+\node (C-1) at (10,0)  {\large \LangCIf{}};
+\node (C-2) at (6,0)  {\large \LangCIf{}};
+\node (C-3) at (2,0)  {\large \LangCIf{}};
+
+\node (x86-1) at (2,-2)  {\large \LangXIf{}};
+\node (x86-2) at (6,-2)  {\large \LangXIf{}};
+\node (x86-3) at (10,-2) {\large \LangXIf{}};
+
+\path[->,bend left=15] (Lif-1) edge [above] node {\ttfamily\footnotesize shrink} (Lif-2);
+\path[->,bend left=15] (Lif-2) edge [above] node {\ttfamily\footnotesize uniquify} (Lif-3);
+\path[->,bend left=15] (Lif-3) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lif-4);
+\path[->,bend right=15] (Lif-4) edge [left] node {\ttfamily\footnotesize explicate\_control} (C-1);
+\path[->,bend left=15] (C-1) edge [below] node {\ttfamily\footnotesize lower\_calls} (C-2);
+\path[->,bend left=15] (C-2) edge [below] node {\ttfamily\footnotesize allocate\_registers} (C-3);
+\path[->,bend left=15] (C-3) edge [left] node {\ttfamily\footnotesize select\_instructions} (x86-1);
+\path[->,bend right=15] (x86-1) edge [below] node {\ttfamily\footnotesize patch\_instructions} (x86-2);
+\path[->,bend right=15] (x86-2) edge [below] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-3);
+\end{tikzpicture}
+\end{tcolorbox}
+
+\caption{Diagram of the passes for \LangIf{}, a language with conditionals.}
+ \label{fig:Lif-passes}
+\end{figure}
 \fi}
 
 
@@ -12967,74 +13209,74 @@ Figure~\archref{fig:if-example-x86} shows a simple example program in
     {\if\edition\racketEd
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
-% cond_test_20.rkt, eq_input.py
+% cond_test_20.rkt: the outputs of explicate-control,
+% select-instructions, and prelude-and-conclusion of course-compiler
+% c89e320 plus 0b2c7bd and b01ef9d of course-compiler #42, 955f865 of
+% #43, 70285b9 and a115629, with public-student-support-code 5790a2b
+% plus da8305b (cond-passes of x86.rkt), without the .align 8 lines.
 \begin{lstlisting}
 (if (eq? (read) 1) 42 0)
 \end{lstlisting}
 $\Downarrow$
 \begin{lstlisting}
-start:
-    tmp7951 = (read);
-    if (eq? tmp7951 1)
-       goto block7952;
-    else
-       goto block7953;
-block7952:
-    return 42;
-block7953:
+block.3:
     return 0;
+block.2:
+    return 42;
+start:
+    tmp.1 = (read);
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
 \end{lstlisting}
 $\Downarrow$
 \begin{lstlisting}
-start:
-    callq read_int
-    movq %rax, tmp7951
-    cmpq $1, tmp7951
-    je block7952
-    jmp block7953
-block7953:
+block.3:
     movq $0, %rax
     jmp conclusion
-block7952:
+block.2:
     movq $42, %rax
     jmp conclusion
+start:
+    callq read_int
+    movq %rax, %rax
+    movq %rax, %rcx
+    cmpq $1, %rcx
+    je block.2
+    jmp block.3
 \end{lstlisting}
 \end{minipage}
 &
 $\Rightarrow\qquad$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
-start:
-	callq	read_int
-	movq	%rax, %rcx
-	cmpq	$1, %rcx
-	je block7952
-	jmp block7953
-block7953:
-	movq	$0, %rax
-	jmp conclusion
-block7952:
-	movq	$42, %rax
-	jmp conclusion
-
-	.globl main
+    .globl main
 main:
-	pushq	%rbp
-	movq	%rsp, %rbp
-	pushq	%r13
-	pushq	%r12
-	pushq	%rbx
-	pushq	%r14
-	subq	$0, %rsp
-	jmp start
+    pushq %rbp
+    movq %rsp, %rbp
+    subq $0, %rsp
+    jmp start
+
+block.3:
+    movq $0, %rax
+    jmp conclusion
+
+block.2:
+    movq $42, %rax
+    jmp conclusion
+
+start:
+    callq read_int
+    movq %rax, %rcx
+    cmpq $1, %rcx
+    je block.2
+    jmp block.3
+
 conclusion:
-	addq	$0, %rsp
-	popq	%r14
-	popq	%rbx
-	popq	%r12
-	popq	%r13
-	popq	%rbp
-	retq
+    addq $0, %rsp
+    popq %rbp
+    retq
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
@@ -13138,7 +13380,8 @@ conclusion:
 
   \caption{Example compilation of an \key{if} expression to x86, showing
   the results of \code{explicate\_control},
-  \code{select\_instructions}\python{ (after register allocation has
+  \code{select\_instructions}\racket{ (after register allocation has
+    placed \code{tmp.1} in \code{rcx})}\python{ (after register allocation has
     placed \code{tmp.0} in \code{rcx} and \code{tmp.1} in
     \code{rdi})}, and the final x86 assembly code.  }
 \label{fig:if-example-x86}
@@ -13151,6 +13394,88 @@ Figure~\archref{fig:if-example-x86} shows a simple example program in
 \TargetArchs{} assembly.
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+% cond_test_20.rkt: the outputs of explicate-control,
+% select-instructions, and prelude-and-conclusion of course-compiler
+% c89e320 plus 0b2c7bd and b01ef9d of course-compiler #42, 955f865 of
+% #43, 70285b9 and a115629, with public-student-support-code 5790a2b
+% plus da8305b (cond-passes of riscv.rkt); the .align 2 lines of
+% select-instructions are omitted.
+\begin{lstlisting}
+(if (eq? (read) 1) 42 0)
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    tmp.1 = (read);
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}
+block.3:
+    mv a0, 0
+    j conclusion
+block.2:
+    mv a0, 42
+    j conclusion
+start:
+    call read_int
+    mv a0, a0
+    mv a0, a0
+    beq a0, 1, block.2
+    j block.3
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow\qquad$
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+    .globl main
+    .align 2
+main:
+    addi sp, sp, -16
+    sd ra, 8(sp)
+    sd fp, 0(sp)
+    addi fp, sp, 0
+    j start
+
+    .align 2
+block.3:
+    li a0, 0
+    j conclusion
+
+    .align 2
+block.2:
+    li a0, 42
+    j conclusion
+
+    .align 2
+start:
+    call read_int
+    li t0, 1
+    beq a0, t0, block.2
+    j block.3
+
+    .align 2
+conclusion:
+    ld ra, 8(sp)
+    ld fp, 0(sp)
+    addi sp, sp, 16
+    ret
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 % cond_test_20.rkt, eq_input.py
@@ -13244,57 +13569,18 @@ conclusion:
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
+\fi}
 \end{tcolorbox}
 
   \caption{Example compilation of an \key{if} expression to RISC-V, showing
   the results of \code{explicate\_control},
   \code{select\_instructions} (after register allocation has placed
-  \code{tmp.0} and \code{tmp.1} in \code{a0}), and the final RISC-V
+  \racket{\code{tmp.1}}\python{\code{tmp.0} and \code{tmp.1}} in \code{a0}), and the final RISC-V
   assembly code.}
 \label{riscv-fig:if-example-x86}
 \end{figure}
 
 \end{arch}
-
-{\if\edition\racketEd
-Figure~\ref{fig:Lif-passes} lists all the passes needed for the
-compilation of \LangIf{}.
-
-\begin{figure}[htbp]
-\begin{tcolorbox}[colback=white]  
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
-\node (Lif-2) at (0,2)  {\large \LangIf{}};
-\node (Lif-3) at (3,2)  {\large \LangIf{}};
-\node (Lif-4) at (6,2)  {\large \LangIf{}};
-\node (Lif-5) at (10,2)  {\large \LangIfANF{}};
-\node (C1-1) at (0,0)  {\large \LangCIf{}};
-
-\node (x86-2) at (0,-2)  {\large \LangXIfVar{}};
-\node (x86-2-1) at (0,-4)  {\large \LangXIfVar{}};
-\node (x86-2-2) at (4,-4)  {\large \LangXIfVar{}};
-\node (x86-3) at (4,-2)  {\large \LangXIfVar{}};
-\node (x86-4) at (8,-2) {\large \LangXIf{}};
-\node (x86-5) at (8,-4) {\large \LangXIf{}};
-
-\path[->,bend left=15] (Lif-2) edge [above] node {\ttfamily\footnotesize shrink} (Lif-3);
-\path[->,bend left=15] (Lif-3) edge [above] node {\ttfamily\footnotesize uniquify} (Lif-4);
-\path[->,bend left=15] (Lif-4) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lif-5);
-\path[->,bend left=10] (Lif-5) edge [right] node {\ttfamily\footnotesize \ \ \ explicate\_control} (C1-1);
-\path[->,bend right=15] (C1-1) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend left=15] (x86-2) edge [right] node {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=15] (x86-3) edge [above] node {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion } (x86-5);
-\end{tikzpicture}
-\end{tcolorbox}
-
-\caption{Diagram of the passes for \LangIf{}, a language with conditionals.}
- \label{fig:Lif-passes}
-\end{figure}
-\fi}
-
-
 
 \section{Challenge: Optimize Blocks and Remove Jumps}
 \label{sec:opt-jumps}
@@ -13538,15 +13824,18 @@ improved \code{explicate\_control} on this example.
 $\quad\Rightarrow\quad$
 &
 \begin{minipage}{0.4\textwidth}
+% The output of explicate-control of course-compiler (see
+% figure~\ref{fig:if-example-x86}) with the optimizations on
+% (run-tests.rkt -o).
 \begin{lstlisting}
+block.4:
+    return (+ y.2 2);
 start:
-    y = (read);
-    goto block_5;
-block_5:
-    return (+ y 2);
+    y.2 = (read);
+    goto block.4;
 \end{lstlisting}
 \end{minipage}
-\end{tabular} 
+\end{tabular}
 \fi}
 {\if\edition\pythonEd\pythonColor
 \begin{tabular}{lll}
@@ -13703,32 +13992,39 @@ block.0:
 There is an opportunity for removing jumps that is apparent in the
 example of figure~\ref{fig:explicate-control-challenge}. The
 \code{start} block ends with a jump to
-\racket{\code{block\_5}}\python{\code{block.4}}, and there are no
-other jumps to \racket{\code{block\_5}}\python{\code{block.4}} in
+\code{block.4}, and there are no
+other jumps to \code{block.4} in
 the rest of the program.  In this situation we can avoid the runtime
 overhead of this jump by merging
-\racket{\code{block\_5}}\python{\code{block.4}} into the preceding
+\code{block.4} into the preceding
 block, which in this case is the \code{start} block.
-\begin{arch}[subsubsection]{x86}
-Figure~\archref{fig:remove-jumps} shows the output of
-\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
-on the left and the result of this
+{\if\edition\racketEd
+We do this on \LangCIf{}, right after \code{explicate\_control}: the
+\code{remove\_jumps} pass replaces a \code{goto} statement by the
+statements of its target block, if no other statement jumps to that
+block, and then deletes the block. In \LangCIf{} an \code{if} statement
+names both of its targets in \code{goto} statements, so control never
+falls through from one block into the next, and \code{remove\_jumps}
+merges only blocks that are the target of a \code{goto} statement that
+ends a block.
+Figure~\ref{fig:remove-jumps} shows the output of
+\code{explicate\_control} on the left and the result of this
 optimization on the right.
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd        
 \begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
-% cond_test_82.rkt
+\begin{minipage}{0.4\textwidth}
+% cond_test_82.rkt: the outputs of explicate-control and remove-jumps
+% of course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (cond-passes of
+% x86.rkt and riscv.rkt), with the optimizations on (run-tests.rkt -o).
 \begin{lstlisting}
+block.4:
+    return (+ y.2 2);
 start:
-    callq read_int
-    movq %rax, %rcx
-    jmp block_5
-block_5:
-    movq %rcx, %rax
-    addq $2, %rax
-    jmp conclusion
+    y.2 = (read);
+    goto block.4;
 \end{lstlisting}
 \end{minipage}
 &
@@ -13736,15 +14032,25 @@ $\Rightarrow\qquad$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
 start:
-    callq read_int
-    movq %rax, %rcx
-    movq %rcx, %rax
-    addq $2, %rax
-    jmp conclusion
+    y.2 = (read);
+    return (+ y.2 2);
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
+\end{tcolorbox}
+
+\caption{Merging basic blocks by removing unnecessary jumps.}
+\label{fig:remove-jumps}
+\end{figure}
 \fi}
+{\if\edition\pythonEd
+\begin{arch}[subsubsection]{x86}
+Figure~\archref{fig:remove-jumps} shows the output of
+\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
+on the left and the result of this
+optimization on the right.
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
 {\if\edition\pythonEd\pythonColor
 \begin{tabular}{lll}
 \begin{minipage}{0.5\textwidth}
@@ -13874,21 +14180,22 @@ start:
 \end{figure}
 
 \end{arch}
+\fi}
 
 \begin{exercise}\normalfont\normalsize
 %
 Implement a pass named \code{remove\_jumps} that merges basic blocks
 into their preceding basic block, when there is only one preceding
 block. The pass should translate from
-\racket{\LangXIfVar{} to \LangXIfVar{}}\python{\LangXIf{} to
+\racket{\LangCIf{} to \LangCIf{}, after \code{explicate\_control}}\python{\LangXIf{} to
   \LangXIf{}, after \code{select\_instructions}}.
 %
-{\if\edition\racketEd        
+{\if\edition\racketEd
 In the \code{run-tests.rkt} script, add the following entry to the
-list of \code{passes} between \code{allocate\_registers}
-and \code{patch\_instructions}:
+list of \code{passes} between \code{explicate\_control}
+and \code{lower\_calls}:
 \begin{lstlisting}
-(list "remove_jumps" remove_jumps interp-pseudo-x86-1)
+(list "remove_jumps" remove_jumps interp-Cif type-check-Cif)
 \end{lstlisting}
 \fi}
 %
@@ -14279,7 +14586,7 @@ class TypeCheckLwhile(TypeCheckLif):
 
 {\if\edition\racketEd    
 %  
-At first glance, the translation of these language features to x86
+At first glance, the translation of these language features to \TargetArchs{}
 seems straightforward because the \LangCIf{} intermediate language
 already supports all the ingredients that we need: assignment,
 \code{goto}, conditional branching, and sequencing. However, 
@@ -14312,52 +14619,54 @@ in reverse topological order
 (section~\ref{sec:liveness-analysis-Lif}), but topological order is
 well defined only for acyclic graphs.
 
-\begin{arch}[paragraph]{x86}
 {\if\edition\racketEd
 Let us return to the example of computing the sum of the first five
-positive integers. Here is the program after instruction
-selection\index{subject}{instruction selection} but before register
-allocation.
+positive integers. Here is the program after \code{lower\_calls},
+which is the program that the register allocator analyzes
+(section~\ref{sec:register-allocation-Lif}). The program contains no
+calls, so it is the same on every target architecture.
 \begin{center}
-  \begin{minipage}{0.45\textwidth}
+% The sum example at the start of this chapter: the output of
+% lower-calls of course-compiler c89e320 plus 0b2c7bd and b01ef9d of
+% course-compiler #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (loop-passes of
+% x86.rkt and riscv.rkt).
+\begin{minipage}{0.45\textwidth}
 \begin{lstlisting}
-(define (main) : Integer
-   mainstart:
-       movq $0, sum
-       movq $5, i
-       jmp block5
-   block5:
-       movq i, tmp3
-       cmpq tmp3, $0
-       jl block7
-       jmp block8
+loop.8:
+    tmp.3 = i.2;
+    if (> tmp.3 0)
+       goto block.10;
+    else
+       goto block.9;
+block.10:
+    tmp.4 = sum.1;
+    tmp.5 = i.2;
+    sum.1 = (+ tmp.4 tmp.5);
+    tmp.6 = i.2;
+    i.2 = (- tmp.6 1);
+    goto loop.8;
 \end{lstlisting}
 \end{minipage}
 \begin{minipage}{0.45\textwidth}
-  \begin{lstlisting}
-
-    
-block7:
-    addq i, sum
-    movq $1, tmp4
-    negq tmp4
-    addq tmp4, i
-    jmp block5
-block8:
-    movq $27, %rax
-    addq sum, %rax
-    jmp mainconclusion)
+\begin{lstlisting}
+block.9:
+    tmp.7 = sum.1;
+    return (+ 27 tmp.7);
+start:
+    sum.1 = 0;
+    i.2 = 5;
+    goto loop.8;
 \end{lstlisting}
-  \end{minipage}
+\end{minipage}
 \end{center}
 Recall that liveness analysis works backward, starting at the end
-of each function. For this example we could start with \code{block8}
-because we know what is live at the beginning of the conclusion:
-only \code{rax} and \code{rsp}. So the live-before set
-for \code{block8} is \code{\{rsp,sum\}}.
+of each function. For this example we could start with \code{block.9}
+because it does not jump to another block, so nothing is live after
+its \code{return}. Its live-before set is therefore \code{\{sum.1\}}.
 %
-Next we might try to analyze \code{block5} or \code{block7}, but
-\code{block5} jumps to \code{block7} and vice versa, so it seems that
+Next we might try to analyze \code{loop.8} or \code{block.10}, but
+\code{loop.8} jumps to \code{block.10} and vice versa, so it seems that
 we are stuck.
 
 The way out of this impasse is to realize that we can compute an
@@ -14383,7 +14692,7 @@ $m_0$ be the following mapping from label names to sets of locations
 (variables and registers):
 \begin{center}
 \begin{lstlisting}
-mainstart: {}, block5: {}, block7: {}, block8: {}
+start: {}, loop.8: {}, block.10: {}, block.9: {}
 \end{lstlisting}
 \end{center}
 Using the above live-before approximations, we determine the
@@ -14392,40 +14701,36 @@ block.  This produces our next approximation $m_1$ of the live-before
 sets.
 \begin{center}
   \begin{lstlisting}
-mainstart: {}, block5: {i}, block7: {i, sum}, block8: {rsp, sum}
+start: {}, loop.8: {i.2}, block.10: {i.2, sum.1}, block.9: {sum.1}
 \end{lstlisting}
 \end{center}
 
-For the second round, the live-after for \code{mainstart} is the
-current live-before for \code{block5}, which is \code{\{i\}}.  Therefore
-the liveness analysis for \code{mainstart} computes the empty set. The
-live-after for \code{block5} is the union of the live-before sets for
-\code{block7} and \code{block8}, which is \code{\{i, rsp, sum\}}.
-So the liveness analysis for \code{block5} computes \code{\{i, rsp,
-  sum\}}.  The live-after for \code{block7} is the live-before for
-\code{block5} (from the previous iteration), which is \code{\{i\}}.
-So the liveness analysis for \code{block7} remains \code{\{i, sum\}}.
+For the second round, the live-after for \code{start} is the
+current live-before for \code{loop.8}, which is \code{\{i.2\}}.  Therefore
+the liveness analysis for \code{start} computes the empty set. The
+live-after for \code{loop.8} is the union of the live-before sets for
+\code{block.10} and \code{block.9}, which is \code{\{i.2, sum.1\}}.
+So the liveness analysis for \code{loop.8} computes \code{\{i.2, sum.1\}}.
+The live-after for \code{block.10} is the live-before for
+\code{loop.8} (from the previous iteration), which is \code{\{i.2\}}.
+So the liveness analysis for \code{block.10} remains \code{\{i.2, sum.1\}}.
 Together these yield the following approximation $m_2$ of
 the live-before sets:
 \begin{center}
   \begin{lstlisting}
-mainstart: {}, block5: {i, rsp, sum}, block7: {i, sum}, block8: {rsp, sum}
+start: {}, loop.8: {i.2, sum.1}, block.10: {i.2, sum.1}, block.9: {sum.1}
 \end{lstlisting}
 \end{center}
-In the preceding iteration, only \code{block5} changed, so we can
-limit our attention to \code{mainstart} and \code{block7}, the two
-blocks that jump to \code{block5}.  As a result, the live-before sets
-for \code{mainstart} and \code{block7} are updated to include
-\code{rsp}, yielding the following approximation $m_3$:
-\begin{center}
-  \begin{lstlisting}
-mainstart: {rsp}, block5: {i,rsp,sum}, block7: {i,rsp,sum}, block8: {rsp,sum}
-\end{lstlisting}
-\end{center}
-Because \code{block7} changed, we analyze \code{block5} once more, but
-its live-before set remains \code{\{i,rsp,sum\}}.  At this point
-our approximations have converged, so $m_3$ is the solution.
+In the preceding iteration, only \code{loop.8} changed, so we can
+limit our attention to \code{start} and \code{block.10}, the two
+blocks that jump to \code{loop.8}. Analyzing them again with the
+live-after set \code{\{i.2, sum.1\}} does not change their live-before
+sets, because \code{start} assigns both variables and \code{block.10}
+reads both. At this point our approximations have converged, so $m_2$ is the
+solution.
 \fi}
+{\if\edition\pythonEd
+\begin{arch}[paragraph]{x86}
 {\if\edition\pythonEd\pythonColor
 Let us return to the example of computing the sum of the first five
 positive integers. Here is the program after \code{lower\_calls},
@@ -14638,6 +14943,7 @@ reads both. At this point our approximations have converged, so $m_2$ is the
 solution.
 
 \end{arch}
+\fi}
 
 This iteration process is guaranteed to converge to a solution by the
 Kleene fixed-point theorem, a general theorem about functions on
@@ -15165,22 +15471,6 @@ the condition expression.
 %
 \fi}
 
-{\if\edition\racketEd
-  
-\section{Select Instructions}
-\label{sec:select-instructions-loop}
-\index{subject}{select instructions}
-
-Only two small additions are needed in the \code{select\_instructions}
-pass to handle the changes to \LangCLoop{}. First, to handle the
-addition of \VOID{} we simply translate it to \code{0}.  Second,
-\code{read} may appear as a stand-alone statement instead of 
-appearing only on the right-hand side of an assignment statement. The code
-generation is nearly identical to the one for assignment; just leave
-off the instruction for moving the result into the left-hand side.
-
-\fi}
-
 \section{Register Allocation}
 \label{sec:register-allocation-loop}
 
@@ -15206,7 +15496,7 @@ The \code{analyze\_dataflow} function has the following four parameters.
   live-before set for the block.
   %
   \racket{Also, as a side effect, it should update the block's
-    $\itm{info}$ with the liveness information for each instruction.}
+    $\itm{info}$ with the liveness information for each statement.}
   %
   \python{Also, as a side effect, it should update the live-before and
     live-after sets for each instruction.}
@@ -15220,23 +15510,40 @@ The \code{analyze\_dataflow} function has the following four parameters.
 \end{enumerate}
 
 
+{\if\edition\racketEd
+\section{Select Instructions}
+\label{sec:select-instructions-loop}
+\index{subject}{select instructions}
+
+The input of \code{select\_instructions} is the output of register
+allocation, as in chapter~\ref{ch:Lif}. Only two small additions are
+needed to handle the changes to \LangCLoop{}. First, to handle the
+addition of \VOID{} we simply translate it to \code{0}.  Second,
+\code{read} may appear as a stand-alone statement instead of
+appearing only on the right-hand side of an assignment statement. The
+\code{lower\_calls} pass leaves such a statement as it is, because the
+result of the call is not used. Translate it to a call to
+\code{read\_int}, like the right-hand side of an assignment, but leave
+off the instruction for moving the result into the left-hand side.
+
+\fi}
+
 \begin{figure}[tp]
-\begin{tcolorbox}[colback=white]      
+\begin{tcolorbox}[colback=white]
 {\if\edition\racketEd
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.90]
 \node (Lfun) at (0,2)  {\large \LangLoop{}};
 \node (Lfun-2) at (3,2)  {\large \LangLoop{}};
 \node (F1-4) at (6,2)  {\large \LangLoop{}};
-\node (F1-5) at (9,2)  {\large \LangLoop{}};
-\node (F1-6) at (9,0)  {\large \LangLoopANF{}};
-\node (C3-2) at (0,0)  {\large \LangCLoop{}};
+\node (F1-5) at (10,2)  {\large \LangLoop{}};
+\node (F1-6) at (10,0)  {\large \LangLoopANF{}};
+\node (C3-2) at (6,0)  {\large \LangCLoop{}};
+\node (C-reg) at (2,0)  {\large \LangCLoop{}};
+\node (C-home) at (2,-2)  {\large \LangCLoop{}};
 
-\node (x86-2) at (0,-2)  {\large \LangXIfVar{}};
-\node (x86-2-1) at (0,-4)  {\large \LangXIfVar{}};
-\node (x86-2-2) at (4,-4)  {\large \LangXIfVar{}};
-\node (x86-3) at (4,-2)  {\large \LangXIfVar{}};
-\node (x86-4) at (8,-2) {\large \LangXIf{}};
-\node (x86-5) at (8,-4) {\large \LangXIf{}};
+\node (x86-2) at (6,-2)  {\large \LangXIf{}};
+\node (x86-3) at (10,-2) {\large \LangXIf{}};
+\node (x86-4) at (10,-4) {\large \LangXIf{}};
 
 \path[->,bend left=15] (Lfun) edge [above] node
      {\ttfamily\footnotesize shrink} (Lfun-2);
@@ -15246,20 +15553,18 @@ The \code{analyze\_dataflow} function has the following four parameters.
      {\ttfamily\footnotesize uncover\_get!} (F1-5);
 \path[->,bend left=15] (F1-5) edge [left] node
      {\ttfamily\footnotesize remove\_complex\_operands} (F1-6);
-\path[->,bend left=10] (F1-6) edge [above] node
+\path[->,bend left=15] (F1-6) edge [below] node
      {\ttfamily\footnotesize explicate\_control} (C3-2);
-\path[->,bend left=15] (C3-2) edge [right] node
+\path[->,bend left=15] (C3-2) edge [below] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [left] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
      {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [right] node
-     {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node 
-     {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node
-     {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=15] (x86-3) edge [above] node
-     {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [right] node
-     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
 \end{tikzpicture}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -16835,10 +17140,63 @@ assignment to a tuple element.}
 The \code{explicate\_control} pass can treat these new forms much like
 the other forms that we've already encountered.  The output of the
 \code{explicate\_control} pass on the running example is shown
-\racket{on the
-left side of figure~\archref{fig:select-instr-output-gc} in the next
-section}\python{in figure~\ref{fig:explicate-control-output-gc}}.
+in figure~\ref{fig:explicate-control-output-gc}.
 
+{\if\edition\racketEd
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/vectors_test_17.rkt: the output of explicate-control of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt and riscv.rkt).
+\begin{minipage}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    (collect 16)
+    goto block.18;
+block.19:
+    _.3 = (void);
+    goto block.18;
+block.18:
+    alloc.1 = (allocate 1 (Vector Integer));
+    _.2 = (vector-set! alloc.1 0 42);
+    vecinit.5 = alloc.1;
+    tmp.11 = (global-value free_ptr);
+    tmp.12 = (+ tmp.11 16);
+    tmp.13 = (global-value fromspace_end);
+    if (< tmp.12 tmp.13)
+       goto block.16;
+    else
+       goto block.17;
+block.17:
+    (collect 16)
+    goto block.15;
+block.16:
+    _.7 = (void);
+    goto block.15;
+block.15:
+    alloc.4 = (allocate 1 (Vector (Vector Integer)));
+    _.6 = (vector-set! alloc.4 0 vecinit.5);
+    tmp.14 = (vector-ref alloc.4 0);
+    return (vector-ref tmp.14 0);
+start:
+    tmp.8 = (global-value free_ptr);
+    tmp.9 = (+ tmp.8 16);
+    tmp.10 = (global-value fromspace_end);
+    if (< tmp.9 tmp.10)
+       goto block.19;
+    else
+       goto block.20;
+\end{lstlisting}
+\end{minipage}
+\end{tcolorbox}
+
+\caption{Output of \code{explicate\_control} on the running example.}
+\label{fig:explicate-control-output-gc}
+\end{figure}
+\fi}
 {\if\edition\pythonEd\pythonColor
 \begin{figure}[tbp]
 \centering
@@ -17143,6 +17501,232 @@ during a call to \key{collect}.
 \fi}
 
 
+{\if\edition\racketEd
+\section{Register Allocation}
+\label{sec:reg-alloc-gc}
+\index{subject}{register allocation}
+
+As discussed previously in this chapter, the garbage collector needs to
+access all the pointers in the root set, that is, all variables that
+are tuples. It will be the responsibility of the register allocator
+to make sure that
+\begin{enumerate}
+\item the root stack is used for spilling tuple-typed variables, and
+\item if a tuple-typed variable is live during a call to the
+  collector, it must be spilled to ensure that it is visible to the
+  collector.
+\end{enumerate}
+
+The latter responsibility can be handled during construction of the
+interference graph, by adding interference edges between the call-live
+tuple-typed variables and all the callee-saved registers. (They
+already interfere with the caller-saved registers.)
+%
+The type information for variables is in the $\itm{info}$ of the
+\code{CProgram} form, under the key \code{locals-types}, so we
+recommend adding another parameter to the \code{build\_interference}
+function to communicate this alist.
+
+The spilling of tuple-typed variables to the root stack can be handled
+after graph coloring, in choosing how to assign the colors
+(integers) to registers and stack locations. The
+\code{CProgram} output of this pass
+changes to also record the number of spills to the root stack.
+The address of the top of the root stack is kept in a dedicated
+register, the \emph{root stack pointer}, so the allocator never
+places a variable in that register. The home of a tuple-typed variable
+spilled to the root stack is an offset from that register, $-8$ for
+the first spill. The
+offsets are negative because the prelude of \code{main} moves the
+register past the spills (section~\ref{sec:prelude-conclusion-x86-gc}).
+
+The only call in the running example is the call to the collector,
+which takes its arguments in no variable: \code{select\_instructions}
+puts them in the argument registers. So \code{lower\_calls} leaves the
+program of figure~\ref{fig:explicate-control-output-gc} as it is.
+
+\begin{arch}[paragraph]{x86}
+The root stack pointer is \code{r15}, so the home of the first spill
+is \code{-8(\%r15)}.
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/vectors_test_17.rkt: the output of allocate-registers of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt).
+\begin{minipage}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    (collect 16)
+    goto block.18;
+block.19:
+    %rcx = (void);
+    goto block.18;
+block.18:
+    %rdx = (allocate 1 (Vector Integer));
+    %rcx = (vector-set! %rdx 0 42);
+    -8(%r15) = %rdx;
+    %rcx = (global-value free_ptr);
+    %rcx = (+ %rcx 16);
+    %rdx = (global-value fromspace_end);
+    if (< %rcx %rdx)
+       goto block.16;
+    else
+       goto block.17;
+block.17:
+    (collect 16)
+    goto block.15;
+block.16:
+    %rcx = (void);
+    goto block.15;
+block.15:
+    %rcx = (allocate 1 (Vector (Vector Integer)));
+    %rdx = (vector-set! %rcx 0 -8(%r15));
+    %rcx = (vector-ref %rcx 0);
+    return (vector-ref %rcx 0);
+start:
+    %rdx = (global-value free_ptr);
+    %rdx = (+ %rdx 16);
+    %rcx = (global-value fromspace_end);
+    if (< %rdx %rcx)
+       goto block.19;
+    else
+       goto block.20;
+\end{lstlisting}
+\end{minipage}
+\end{tcolorbox}
+
+\caption{Output of \code{allocate\_registers} on the running example:
+  the output of \code{lower\_calls}, which is the
+  \code{explicate\_control} output of
+  figure~\ref{fig:explicate-control-output-gc}, with each variable
+  replaced by its home.}
+\label{fig:reg-alloc-output}
+\end{figure}
+
+Figure~\ref{fig:reg-alloc-output} shows the output of register
+allocation on the running example. The register allocator chose the
+below assignment of variables to locations. Each variable other than
+\key{vecinit.5} was assigned to \key{\%rcx} or \key{\%rdx}, the
+registers with colors 0 and 1. Two variables get different registers
+when one of them is live while the other is written. For example,
+\key{alloc.1} is live during \code{\_.2 = (vector-set! alloc.1 0 42);},
+because \code{vecinit.5 = alloc.1;} comes next, so \key{alloc.1} and
+\key{\_.2} interfere.
+Variable \key{vecinit.5} was spilled to the root stack because its
+type is \key{(Vector Integer)} and it is live during the call to
+\key{collect} in \key{block.17}, since \key{block.15} reads it.
+
+\begin{center}\small
+\begin{tabular}{ll}
+  \begin{minipage}{0.45\textwidth}
+    \[
+\begin{array}{l}
+  \key{\_.2} \mapsto \key{\%rcx} \\
+  \key{\_.3} \mapsto \key{\%rcx} \\
+  \key{\_.6} \mapsto \key{\%rdx} \\
+  \key{\_.7} \mapsto \key{\%rcx} \\
+  \key{alloc.1} \mapsto \key{\%rdx} \\
+  \key{alloc.4} \mapsto \key{\%rcx} \\
+  \key{vecinit.5} \mapsto \key{-8(\%r15)}
+\end{array}
+\]
+  \end{minipage}
+  &
+  \begin{minipage}{0.45\textwidth}
+    \[
+\begin{array}{l}
+  \key{tmp.8} \mapsto \key{\%rdx} \\
+  \key{tmp.9} \mapsto \key{\%rdx} \\
+  \key{tmp.10} \mapsto \key{\%rcx} \\
+  \key{tmp.11} \mapsto \key{\%rcx} \\
+  \key{tmp.12} \mapsto \key{\%rcx} \\
+  \key{tmp.13} \mapsto \key{\%rdx} \\
+  \key{tmp.14} \mapsto \key{\%rcx}
+\end{array}
+\]
+\end{minipage}
+\end{tabular}
+\end{center}
+\end{arch}
+\begin{arch}[paragraph]{riscv}
+The root stack pointer is \code{s11}, so the home of the first spill
+is \code{-8(\%s11)}.
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/vectors_test_17.rkt: the output of allocate-registers of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% riscv.rkt).
+\begin{minipage}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    (collect 16)
+    goto block.18;
+block.19:
+    %a0 = (void);
+    goto block.18;
+block.18:
+    %a1 = (allocate 1 (Vector Integer));
+    %a0 = (vector-set! %a1 0 42);
+    -8(%s11) = %a1;
+    %a0 = (global-value free_ptr);
+    %a0 = (+ %a0 16);
+    %a1 = (global-value fromspace_end);
+    if (< %a0 %a1)
+       goto block.16;
+    else
+       goto block.17;
+block.17:
+    (collect 16)
+    goto block.15;
+block.16:
+    %a0 = (void);
+    goto block.15;
+block.15:
+    %a0 = (allocate 1 (Vector (Vector Integer)));
+    %a1 = (vector-set! %a0 0 -8(%s11));
+    %a0 = (vector-ref %a0 0);
+    return (vector-ref %a0 0);
+start:
+    %a1 = (global-value free_ptr);
+    %a1 = (+ %a1 16);
+    %a0 = (global-value fromspace_end);
+    if (< %a1 %a0)
+       goto block.19;
+    else
+       goto block.20;
+\end{lstlisting}
+\end{minipage}
+\end{tcolorbox}
+
+\caption{Output of \code{allocate\_registers} on the running example:
+  the output of \code{lower\_calls}, which is the
+  \code{explicate\_control} output of
+  figure~\ref{fig:explicate-control-output-gc}, with each variable
+  replaced by its home.}
+\label{riscv-fig:reg-alloc-output}
+\end{figure}
+
+Figure~\ref{riscv-fig:reg-alloc-output} shows the output of register
+allocation on the running example. Each variable other than
+\key{vecinit.5} was assigned to \key{a0} or \key{a1}, the registers
+with colors 0 and 1. Two variables get different registers when one
+of them is live while the other is written. For example, \key{alloc.1}
+is live during \code{\_.2 = (vector-set! alloc.1 0 42);}, because
+\code{vecinit.5 = alloc.1;} comes next, so \key{alloc.1} (in
+\key{a1}) and \key{\_.2} (in \key{a0}) interfere.
+Variable \key{vecinit.5} was spilled to the root stack, at
+\code{-8(\%s11)}, because its type is \key{(Vector Integer)} and it is
+live during the call to \key{collect} in \key{block.17}, since
+\key{block.15} reads it.
+\end{arch}
+\fi}
+
 \section{Select Instructions\racket{ and the \LangXGlobal{} Language}}
 \label{sec:select-instructions-gc}
 \index{subject}{select instructions}
@@ -17216,8 +17800,16 @@ beginning of the tuple representation.)
 \fi}
 \end{minipage}
 \end{center}
-\racket{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$
-are obtained by translating from \LangCVec{} to x86.}
+\racket{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$ are the x86
+  operands for the homes that register allocation gave to the
+  variables. For example, register allocation turned
+  \code{tmp.14 = (vector-ref alloc.4 0);} into
+  \code{\%rcx = (vector-ref \%rcx 0);}
+  (figure~\ref{fig:reg-alloc-output}), because \code{alloc.4} and
+  \code{tmp.14} are both in \code{rcx}, and \code{select\_instructions}
+  translates that into \code{movq \%rcx, \%r11} and
+  \code{movq 8(\%r11), \%rcx}
+  (figure~\ref{fig:select-instr-output-gc}).}
 \python{The $\itm{lhs}'$, $\itm{tup}'$, and $\itm{rhs}'$ are the x86
   operands for the homes that register allocation gave to the
   variables. For example, register allocation turned
@@ -17315,11 +17907,9 @@ moment and then changes the \code{free\_ptr(\%rip)} argument to
 The \code{collect} form is compiled to a call to the \code{collect}
 function in the runtime. The arguments to \code{collect} are (1) the
 top of the root stack, and (2) the number of bytes that need to be
-allocated.  \racket{We use another dedicated register, \code{r15}, to store
-the pointer to the top of the root stack. Therefore \code{r15} is not
-available for use by the register allocator.}\python{The top of the
+allocated.  The top of the
 root stack is in the dedicated register \code{r15}
-(section~\ref{sec:reg-alloc-gc}).}
+(section~\ref{sec:reg-alloc-gc}).
 %
 {\if\edition\racketEd
 \begin{lstlisting}
@@ -17444,105 +18034,71 @@ Figure~\ref{fig:select-instr-output-gc} shows the output of the
 \begin{figure}[tbp]
 \centering
 \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd    
-% tests/s2_17.rkt
-\begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of select-instructions of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt), without the .align 8 lines.
+\begin{tabular}{@{}ll@{}}
+\begin{minipage}[t]{0.48\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-  tmp9 = (global-value free_ptr);
-  tmp0 = (+ tmp9 16);
-  tmp1 = (global-value fromspace_end);
-  if (< tmp0 tmp1)
-     goto block0;
-  else
-     goto block1;
-block0:
-  _4 = (void);
-  goto block9;
-block1:
-  (collect 16)
-  goto block9;
-block9:
-  alloc2 = (allocate 1 (Vector Integer));
-  _3 = (vector-set! alloc2 0 42);
-  vecinit6 = alloc2;
-  tmp2 = (global-value free_ptr);
-  tmp3 = (+ tmp2 16);
-  tmp4 = (global-value fromspace_end);
-  if (< tmp3 tmp4)
-     goto block7;
-  else
-     goto block8;
-block7:
-  _8 = (void);
-  goto block6;
-block8:
-  (collect 16)
-  goto block6;
-block6:
-  alloc5 = (allocate 1 (Vector (Vector Integer)));
-  _7 = (vector-set! alloc5 0 vecinit6);
-  tmp5 = (vector-ref alloc5 0);
-  return (vector-ref tmp5 0);
-\end{lstlisting}
-\end{minipage}
-&$\Rightarrow$&
-\begin{minipage}{0.4\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    movq free_ptr(%rip), tmp9
-    movq tmp9, tmp0
-    addq $16, tmp0
-    movq fromspace_end(%rip), tmp1
-    cmpq tmp1, tmp0
-    jl block0
-    jmp block1
-block0:
-    movq $0, _4
-    jmp block9
-block1:
+block.20:
     movq %r15, %rdi
     movq $16, %rsi
     callq collect
-    jmp block9
-block9:
+    jmp block.18
+block.19:
+    movq $0, %rcx
+    jmp block.18
+block.18:
     movq free_ptr(%rip), %r11
     addq $16, free_ptr(%rip)
     movq $3, 0(%r11)
-    movq %r11, alloc2
-    movq alloc2, %r11
+    movq %r11, %rdx
+    movq %rdx, %r11
     movq $42, 8(%r11)
-    movq $0, _3
-    movq alloc2, vecinit6
-    movq free_ptr(%rip), tmp2
-    movq tmp2, tmp3
-    addq $16, tmp3
-    movq fromspace_end(%rip), tmp4
-    cmpq tmp4, tmp3
-    jl block7
-    jmp block8
-block7:
-    movq $0, _8
-    jmp block6
-block8:
+    movq $0, %rcx
+    movq %rdx, -8(%r15)
+    movq free_ptr(%rip), %rcx
+    addq $16, %rcx
+    movq fromspace_end(%rip), %rdx
+    cmpq %rdx, %rcx
+    jl block.16
+    jmp block.17
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.17:
     movq %r15, %rdi
     movq $16, %rsi
     callq collect
-    jmp block6
-block6:
+    jmp block.15
+block.16:
+    movq $0, %rcx
+    jmp block.15
+block.15:
     movq free_ptr(%rip), %r11
     addq $16, free_ptr(%rip)
     movq $131, 0(%r11)
-    movq %r11, alloc5
-    movq alloc5, %r11
-    movq vecinit6, 8(%r11)
-    movq $0, _7
-    movq alloc5, %r11
-    movq 8(%r11), tmp5
-    movq tmp5, %r11
+    movq %r11, %rcx
+    movq %rcx, %r11
+    movq -8(%r15), 8(%r11)
+    movq $0, %rdx
+    movq %rcx, %r11
+    movq 8(%r11), %rcx
+    movq %rcx, %r11
     movq 8(%r11), %rax
     jmp conclusion
+start:
+    movq free_ptr(%rip), %rdx
+    addq $16, %rdx
+    movq fromspace_end(%rip), %rcx
+    cmpq %rcx, %rdx
+    jl block.19
+    jmp block.20
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
@@ -17613,11 +18169,9 @@ start:
 \fi}
 \end{tcolorbox}
 
-\caption{\racket{Output of \code{explicate\_control} (\emph{left}) and
-  \code{select\_instructions} (\emph{right}) on the running
-  example.}\python{Output of \code{select\_instructions} on the
+\caption{Output of \code{select\_instructions} on the
     running example, from the output of \code{allocate\_registers} in
-    figure~\ref{fig:reg-alloc-output}.}}
+    figure~\ref{fig:reg-alloc-output}.}
 \label{fig:select-instr-output-gc}
 \end{figure}
 \end{arch}
@@ -17650,6 +18204,19 @@ $\itm{lhs}'$, and $\itm{rhs}'$ be the homes of the variables, and let
 $r$ be $\itm{tup}'$ if that is a register.
 \begin{center}
 \begin{minipage}{\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (vector-ref |$\itm{tup}$| |$n$|);
+   |$\Longrightarrow$|
+   ld |$\itm{lhs}'$|, |$8(n+1)$|(|$r$|)
+
+   |$\itm{lhs}$| = (vector-set! |$\itm{tup}$| |$n$| |$\itm{rhs}$|);
+   |$\Longrightarrow$|
+   sd |$\itm{rhs}'$|, |$8(n+1)$|(|$r$|)
+   mv |$\itm{lhs}'$|, 0
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    |$\itm{lhs}$| = |$\itm{tup}$|[|$n$|]
    |$\Longrightarrow$|
@@ -17659,13 +18226,20 @@ $r$ be $\itm{tup}'$ if that is a register.
    |$\Longrightarrow$|
    sd |$\itm{rhs}'$|, |$8(n+1)$|(|$r$|)
 \end{lstlisting}
+\fi}
 \end{minipage}
 \end{center}
-For example, register allocation turned \code{tmp.6 = v2[0]} into
+\racket{For example, register allocation turned
+\code{tmp.14 = (vector-ref alloc.4 0);} into
+\code{\%a0 = (vector-ref \%a0 0);}
+(figure~\ref{riscv-fig:reg-alloc-output}),
+because \code{alloc.4} and \code{tmp.14} are both in \code{a0}, and
+selection translates that into \code{ld a0, 8(a0)}
+(figure~\ref{riscv-fig:select-instr-output-gc}).}\python{For example, register allocation turned \code{tmp.6 = v2[0]} into
 \code{\%a0 = \%a0[0]} (figure~\ref{riscv-fig:reg-alloc-output}),
 because \code{v2} and \code{tmp.6} are both in \code{a0}, and
 selection translates that into \code{ld a0, 8(a0)}
-(figure~\ref{riscv-fig:select-instr-output-gc}).
+(figure~\ref{riscv-fig:select-instr-output-gc}).}
 The base of a memory operand must be a register. If $\itm{tup}'$ is a
 stack location, we first move it into the scratch register \code{t0}
 and use \code{t0} as $r$. We use \code{t0} because register allocation
@@ -17682,15 +18256,25 @@ other than \code{t0}, which holds the address. That is why a patched
 instruction uses only scratch registers that it does not mention
 (section~\ref{sec:patch-Lif}). Therefore the store becomes
 \code{ld t1, -24(fp)} followed by \code{sd t1, 8(t0)}. In the running
-example, the spilled \code{init.3} is stored with
+example, the spilled \racket{\code{vecinit.5}}\python{\code{init.3}} is stored with
 \code{ld t0, -8(s11)} and \code{sd t0, 8(a0)}.
 
-The \code{len} operation should
+The \racket{\code{vector-length}}\python{\code{len}} operation should
 be translated into a sequence of instructions that read the tag of the
 tuple and extract the 6 bits that represent the tuple length, which
 are the bits starting at index 1 and going up to and including bit 6.
 The RISC-V instructions \code{and} (for bitwise-and) and \code{sra}
 (shift right) can accomplish this:
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (vector-length |$\itm{tup}$|);
+   |$\Longrightarrow$|
+   ld t0, 0(|$r$|)
+   and t0, t0, 126
+   sra |$\itm{lhs}'$|, t0, 1
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    |$\itm{lhs}$| = len(|$\itm{tup}$|)
    |$\Longrightarrow$|
@@ -17698,6 +18282,7 @@ The RISC-V instructions \code{and} (for bitwise-and) and \code{sra}
    and t0, t0, 126
    sra |$\itm{lhs}'$|, t0, 1
 \end{lstlisting}
+\fi}
 The mask $126$ is $1111110$ in binary, which keeps bits 1 to 6, and
 \code{patch\_instructions} turns the instructions with immediates into
 \code{andi} and \code{srai}.
@@ -17717,12 +18302,27 @@ $\itm{lhs}'$ if that is a register (and then the last move is
 omitted), and otherwise \code{t0}.
 Refer to figure~\ref{fig:tuple-rep} to see how the tag is organized.
 %
-We recommend using the bitwise-or operator \code{|} and the
+\racket{We recommend using the Racket operations
+\code{bitwise-ior} and \code{arithmetic-shift} to compute the tag
+during compilation.}\python{We recommend using the bitwise-or operator \code{|} and the
   shift-left operator \code{<<} to compute the tag during
-  compilation.
+  compilation.}
 %
 The type annotation in the \code{allocate} form is used to determine
 the pointer mask region of the tag.
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (allocate |$\itm{len}$| (Vector |$\itm{type} \ldots$|));
+   |$\Longrightarrow$|
+   mv |$p$|, free_ptr
+   add t1, |$p$|, |$8(\itm{len}+1)$|
+   sd t1, free_ptr, t2
+   mv t1, |$\itm{tag}$|
+   sd t1, 0(|$p$|)
+   mv |$\itm{lhs}'$|, |$p$|
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    |$\itm{lhs}$| = allocate(|$\itm{len}$|, TupleType([|$\itm{type}, \ldots$])|)
    |$\Longrightarrow$|
@@ -17733,6 +18333,7 @@ the pointer mask region of the tag.
    sd t1, 0(|$p$|)
    mv |$\itm{lhs}'$|, |$p$|
 \end{lstlisting}
+\fi}
 The global variable \code{free\_ptr} is an operand
 $\GLOBAL{\QUOTE{\code{free\_ptr}}}$ of the abstract syntax, written
 with just its name in the concrete syntax. \code{patch\_instructions}
@@ -17754,7 +18355,17 @@ top of the root stack, and (2) the number of bytes that need to be
 allocated.  The top of the root stack is in the dedicated register
 \code{s11} (section~\ref{sec:reg-alloc-gc}). Because \code{s11} is a
 callee-saved register, the functions of the runtime, such as
-\code{print\_int}, preserve it.
+\racket{\code{read\_int}}\python{\code{print\_int}}, preserve it.
+{\if\edition\racketEd
+\begin{lstlisting}
+   (collect |$\itm{bytes}$|)
+   |$\Longrightarrow$|
+   mv a0, s11
+   mv a1, |$\itm{bytes}$|
+   call collect
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
    collect(|$\itm{bytes}$|)
    |$\Longrightarrow$|
@@ -17762,14 +18373,32 @@ callee-saved register, the functions of the runtime, such as
    mv a1, |$\itm{bytes}$|
    call collect
 \end{lstlisting}
+\fi}
 
-The \code{is} comparison is compiled like \code{==}
+\racket{Because the value of a tuple is its address, \code{eq?} on
+tuples is compiled like \code{eq?} on integers
+(section~\ref{sec:select-Lif}).}\python{The \code{is} comparison is compiled like \code{==}
 (section~\ref{sec:select-Lif}). Because the value of a
 tuple is its address, \code{is} is a simple check
-for equality.
+for equality.}
 
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \gray{\RVGrammarXIntRacket} \\ \hline
+  \gray{\RVGrammarXIfRacket} \\ \hline
+  \RVGrammarXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
@@ -17781,6 +18410,7 @@ for equality.
 \end{array}
 \end{array}
 \]
+\fi}
   \end{tcolorbox}
 \caption{The concrete syntax of \LangXGlobal{}  (extends \LangXIf{} shown in figure~\ref{riscv-fig:x86-1-concrete}).}
 \label{riscv-fig:x86-2-concrete}
@@ -17789,6 +18419,19 @@ for equality.
 \begin{figure}[tp]
 \begin{tcolorbox}[colback=white]
     \small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+  \gray{\RVASTXIntRacket} \\ \hline
+  \gray{\RVASTXIfRacket} \\ \hline
+  \RVASTXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVASTXIntPython} \\ \hline
@@ -17799,6 +18442,7 @@ for equality.
 \end{array}
 \end{array}
 \]
+\fi}
 \end{tcolorbox}
 
 \caption{The abstract syntax of \LangXGlobal{} (extends \LangXIf{} shown in figure~\ref{riscv-fig:x86-1}).}
@@ -17817,6 +18461,72 @@ Figure~\ref{riscv-fig:select-instr-output-gc} shows the output of the
 \begin{figure}[tbp]
 \centering
 \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of select-instructions of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% riscv.rkt), without the .align 2 lines.
+\begin{tabular}{@{}ll@{}}
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    mv a0, s11
+    mv a1, 16
+    call collect
+    j block.18
+block.19:
+    mv a0, 0
+    j block.18
+block.18:
+    mv a1, free_ptr
+    add t1, a1, 16
+    sd t1, free_ptr, t2
+    mv t1, 3
+    sd t1, 0(a1)
+    sd 42, 8(a1)
+    mv a0, 0
+    mv -8(s11), a1
+    mv a0, free_ptr
+    add a0, a0, 16
+    mv a1, fromspace_end
+    blt a0, a1, block.16
+    j block.17
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.17:
+    mv a0, s11
+    mv a1, 16
+    call collect
+    j block.15
+block.16:
+    mv a0, 0
+    j block.15
+block.15:
+    mv a0, free_ptr
+    add t1, a0, 16
+    sd t1, free_ptr, t2
+    mv t1, 131
+    sd t1, 0(a0)
+    sd -8(s11), 8(a0)
+    mv a1, 0
+    ld a0, 8(a0)
+    ld a0, 8(a0)
+    j conclusion
+start:
+    mv a1, free_ptr
+    add a1, a1, 16
+    mv a0, fromspace_end
+    blt a1, a0, block.19
+    j block.20
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
 % tests/tuple/get_get.py, compiled by python-compiler
 % tuples_riscv.TuplesRiscV: the output of select_instructions, without
 % the .align 2 directives.
@@ -17876,6 +18586,7 @@ start:
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
+\fi}
 \end{tcolorbox}
 
 \caption{Output of \code{select\_instructions} on the running
@@ -17886,192 +18597,6 @@ start:
 
 \end{arch}
 
-{\if\edition\racketEd
-\clearpage
-
-\section{Register Allocation}
-\label{sec:reg-alloc-gc}
-\index{subject}{register allocation}
-
-As discussed previously in this chapter, the garbage collector needs to
-access all the pointers in the root set, that is, all variables that
-are tuples. It will be the responsibility of the register allocator
-to make sure that
-\begin{enumerate}
-\item the root stack is used for spilling tuple-typed variables, and
-\item if a tuple-typed variable is live during a call to the
-  collector, it must be spilled to ensure that it is visible to the
-  collector.
-\end{enumerate}
-
-The latter responsibility can be handled during construction of the
-interference graph, by adding interference edges between the call-live
-tuple-typed variables and all the callee-saved registers. (They
-already interfere with the caller-saved registers.)
-%
-The type information for variables is in the \code{Program}
-form, so we recommend adding another parameter to the
-\code{build\_interference} function to communicate this alist.
-
-The spilling of tuple-typed variables to the root stack can be handled
-after graph coloring, in choosing how to assign the colors
-(integers) to registers and stack locations. The
-\code{Program} output of this pass
-changes to also record the number of spills to the root stack.
-
-\begin{figure}[tbp]
-\centering
-\begin{tcolorbox}[colback=white]
-% tests/vectors_test_17.rkt
-\begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-start:
-    movq free_ptr(%rip), %rcx
-    movq %rcx, %rdx
-    addq $16, %rdx
-    movq fromspace_end(%rip), %rcx
-    cmpq %rcx, %rdx
-    jl block0
-    jmp block1
-    
-block0:
-    movq $0, %rcx
-    jmp block9
-    
-block1:
-    movq %r15, %rdi
-    movq $16, %rsi
-    callq collect
-    jmp block9
-    
-block9:
-    movq free_ptr(%rip), %r11
-    addq $16, free_ptr(%rip)
-    movq $3, 0(%r11)
-    movq %r11, %rcx
-    movq %rcx, %r11
-    movq $42, 8(%r11)
-    movq $0, %rdx
-    movq %rcx, -8(%r15)
-    movq free_ptr(%rip), %rcx
-    movq %rcx, %rcx
-    addq $16, %rcx
-    movq fromspace_end(%rip), %rdx
-    cmpq %rdx, %rcx
-    jl block7
-    jmp block8
-\end{lstlisting}
-\end{minipage}
-&
-\begin{minipage}{0.5\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
-block7:
-    movq $0, %rcx
-    jmp block6
-    
-block8:
-    movq %r15, %rdi
-    movq $16, %rsi
-    callq collect
-    jmp block6
-    
-block6:
-    movq free_ptr(%rip), %r11
-    addq $16, free_ptr(%rip)
-    movq $131, 0(%r11)
-    movq %r11, %rcx
-    movq %rcx, %r11
-    movq -8(%r15), 8(%r11)
-    movq $0, %rdx
-    movq %rcx, %r11
-    movq 8(%r11), %rcx
-    movq %rcx, %r11
-    movq 8(%r11), %rax
-    jmp conclusion    
-\end{lstlisting}
-\end{minipage}
-\end{tabular}
-
-\end{tcolorbox}
-
-\caption{Output of register allocation for the running
-  example.}
-\label{fig:reg-alloc-output}
-\end{figure}
-
-Figure~\ref{fig:reg-alloc-output} shows the output of register
-allocation on the running example. The register allocator chose the
-below assignment of variables to locations. Many of the variables were
-assigned to register \key{\%rcx}. Variables \key{\_3}, \key{\_7}, \key{tmp0},
-and \key{tmp4} were instead
-assigned to \key{\%rdx} because they conflict with variables
-that were assigned to \key{\%rcx}.
-Variable \key{vecinit6} was spilled to the root stack because its
-type is \key{(Vector Integer)} and it is live during a call to \key{collect}.
-
-\begin{center}\small
-\begin{tabular}{ll}
-  \begin{minipage}{0.45\textwidth}
-    \[
-\begin{array}{l}
-  \key{alloc2} \mapsto \key{\%rcx} \\
-  \key{alloc5} \mapsto \key{\%rcx} \\
-  \key{\_3} \mapsto \key{\%rdx} \\
-  \key{\_4} \mapsto \key{\%rcx} \\
-  \key{\_7} \mapsto \key{\%rdx} \\
-  \key{\_8} \mapsto \key{\%rcx} \\
-  \key{vecinit6} \mapsto \key{-8(\%r15)} 
-\end{array}
-\]
-  \end{minipage}
-  &
-  \begin{minipage}{0.45\textwidth}
-    \[
-\begin{array}{l}
-  \key{tmp0} \mapsto \key{\%rdx} \\
-  \key{tmp1} \mapsto \key{\%rcx} \\
-  \key{tmp2} \mapsto \key{\%rcx} \\
-  \key{tmp3} \mapsto \key{\%rcx} \\
-  \key{tmp4} \mapsto \key{\%rdx} \\
-  \key{tmp5} \mapsto \key{\%rcx} \\
-  \key{tmp9} \mapsto \key{\%rcx}
-\end{array}
-\]
-\end{minipage}
-\end{tabular}
-\end{center}
-
-%% homes:
-%%  alloc2 %rcx
-%%  alloc5 %rcx
-%%  _3 %rdx
-%%  _4 %rcx
-%%  _7 %rdx
-%%  _8 %rcx
-%%  vecinit6 -8(%r15)
-
-%%  tmp0 %rdx
-%%  tmp1 %rcx
-%%  tmp2 %rcx
-%%  tmp3 %rcx
-%%  tmp4 %rdx
-%%  tmp5 %rcx
-%%  tmp9 %rcx
-
-
-% build-interference
-%
-% callq
-%   extra parameter for var->type assoc. list
-% update 'program' and 'if'
-
-% allocate-registers
-%    allocate spilled vectors to the rootstack
-
-% don't change color-graph
-
-\fi}
 
 % TODO:
 %\section{Patch Instructions}
@@ -18162,18 +18687,39 @@ aligned for the calls. No variable is spilled to the regular stack
 ($S = 0$) and one callee-saved register is saved ($C = 1$), so
 $A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:print-x86-reg-alloc}).
 \fi}
+{\if\edition\racketEd
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{rdi} and the size
+of the heap (also $65536$ bytes) in \code{rsi}. Then
+\code{movq rootstack\_begin(\%rip), \%r15} loads the address of the
+root stack, which \code{initialize} stored in the global variable
+\code{rootstack\_begin}. Because \code{main} changes \code{r15}, a
+callee-saved register, the prelude pushes \code{r15}, and the
+conclusion pops it, as if the register allocator had assigned
+\code{r15} to a variable. The prelude also subtracts $8$ from
+\code{rsp} so that \code{rsp} stays 16-byte aligned for the calls. No
+variable is spilled to the regular stack ($S = 0$) and one
+callee-saved register is saved ($C = 1$), so
+$A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:print-x86-reg-alloc}).
+\fi}
 
 \begin{figure}[htbp]
   \begin{tcolorbox}[colback=white]
-{\if\edition\racketEd    
-\begin{tabular}{ll}
-\begin{minipage}[t]{0.45\textwidth}
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of prelude-and-conclusion of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% x86.rkt), the main and conclusion blocks.
+\begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-	.globl main
+    .globl main
+    .align 8
 main:
     pushq %rbp
     movq %rsp, %rbp
-    subq $0, %rsp
+    pushq %r15
+    subq $8, %rsp
     movq $65536, %rdi
     movq $65536, %rsi
     callq initialize
@@ -18181,19 +18727,16 @@ main:
     movq $0, 0(%r15)
     addq $8, %r15
     jmp start
-\end{lstlisting}
-\end{minipage}
-&
-\begin{minipage}[t]{0.45\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+
+    .align 8
 conclusion:
     subq $8, %r15
-    addq $0, %rsp
+    addq $8, %rsp
+    popq %r15
     popq %rbp
     retq
 \end{lstlisting}
 \end{minipage}
-\end{tabular}
 \fi}
 {\if\edition\pythonEd    
 \begin{minipage}[t]{0.5\textwidth}
@@ -18253,6 +18796,20 @@ In general, we have to clear as many words as there are spills of
 tuple-typed variables. The garbage collector tests each root to see
 if it is null prior to dereferencing it.
 
+{\if\edition\racketEd
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{a0} and the size
+of the heap (also $65536$ bytes) in \code{a1}. Then
+\code{ld s11, rootstack\_begin} loads the address of the root stack,
+which \code{initialize} stored in the global variable
+\code{rootstack\_begin}. Because \code{main} changes \code{s11}, a
+callee-saved register, the prelude saves \code{s11} at \code{-8(fp)}
+and the conclusion restores it, as if the register allocator had
+assigned \code{s11} to a variable. So the frame is
+$A = 16 + \itm{align}(8) = 32$ bytes
+(section~\ref{sec:print-x86-reg-alloc}).
+\fi}
+{\if\edition\pythonEd
 Before that, the prelude calls \code{initialize} in the runtime with
 the size of the root stack ($65536$ bytes) in \code{a0} and the size
 of the heap in \code{a1}. Our compiler uses a heap of only 16 bytes in
@@ -18261,9 +18818,46 @@ collector. Then \code{ld s11, rootstack\_begin} loads the address of
 the root stack, which \code{initialize} stored in the global variable
 \code{rootstack\_begin}. The prelude also saves \code{s1}, which the
 register allocator assigned to \code{init.1}, at \code{-8(fp)}.
+\fi}
 
 \begin{figure}[htbp]
   \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of prelude-and-conclusion of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (vectors-passes of
+% riscv.rkt), the main and conclusion blocks.
+\begin{minipage}[t]{0.5\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .globl main
+    .align 2
+main:
+    addi sp, sp, -32
+    sd ra, 24(sp)
+    sd fp, 16(sp)
+    addi fp, sp, 16
+    sd s11, -8(fp)
+    li a0, 65536
+    li a1, 65536
+    call initialize
+    ld s11, rootstack_begin
+    sd zero, 0(s11)
+    addi s11, s11, 8
+    j start
+
+    .align 2
+conclusion:
+    addi s11, s11, -8
+    ld s11, -8(fp)
+    ld ra, 24(sp)
+    ld fp, 16(sp)
+    addi sp, sp, 32
+    ret
+\end{lstlisting}
+\end{minipage}
+\fi}
+{\if\edition\pythonEd
 % tests/tuple/get_get.py, compiled by python-compiler tuples_riscv.TuplesRiscV
 \begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
@@ -18293,6 +18887,7 @@ conclusion:
     ret
 \end{lstlisting}
 \end{minipage}
+\fi}
   \end{tcolorbox}
 
   \caption{The prelude and conclusion for the running example.}
@@ -18314,26 +18909,29 @@ conclusion:
 \node (Lvec-6) at (5,0)  {\large \LangAllocANF{}};
 \node (C2-4) at (0,0)  {\large \LangCVec{}};
 
-\node (x86-2) at (0,-2)  {\large \LangXGlobalVar{}};
-\node (x86-2-1) at (0,-4)  {\large \LangXGlobalVar{}};
-\node (x86-2-2) at (4,-4)  {\large \LangXGlobalVar{}};
-\node (x86-3) at (4,-2)  {\large \LangXGlobalVar{}};
-\node (x86-4) at (8,-2) {\large \LangXGlobal{}};
-\node (x86-5) at (8,-4) {\large \LangXGlobal{}};
+\node (C-reg) at (0,-2)  {\large \LangCVec{}};
+\node (C-home) at (3.5,-2)  {\large \LangCVec{}};
+\node (x86-2) at (7,-2)  {\large \LangXGlobal{}};
+\node (x86-3) at (10.5,-2) {\large \LangXGlobal{}};
+\node (x86-4) at (10.5,-4.5) {\large \LangXGlobal{}};
 
 \path[->,bend left=15] (Lvec) edge [above] node {\ttfamily\footnotesize shrink} (Lvec-2);
 \path[->,bend left=15] (Lvec-2) edge [above] node {\ttfamily\footnotesize uniquify} (Lvec-3);
 \path[->,bend left=15] (Lvec-3) edge [above] node {\ttfamily\footnotesize expose\_allocation} (Lvec-4);
-\path[->,bend left=15] (Lvec-4) edge [right] node
+\path[->,bend right=15] (Lvec-4) edge [left] node
      {\ttfamily\footnotesize uncover\_get!} (Lvec-5);
 \path[->,bend left=10] (Lvec-5) edge [below] node {\ttfamily\footnotesize remove\_complex\_operands} (Lvec-6);
 \path[->,bend right=10] (Lvec-6) edge [above] node {\ttfamily\footnotesize explicate\_control} (C2-4);
-\path[->,bend left=15] (C2-4) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend right=15] (x86-2) edge [right] node {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=10] (x86-3) edge [above] node {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend left=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
+\path[->,bend right=15] (C2-4) edge [right] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [below] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
+     {\ttfamily\footnotesize select\_instructions} (x86-2);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
 \end{tikzpicture}
   \end{tcolorbox}
 
@@ -19142,6 +19740,17 @@ complex, and its subexpression must be atomic.
 Add cases for \code{AllocateArray} to \code{explicate\_tail} and
 \code{explicate\_assign}.
 
+{\if\edition\racketEd
+\subsection{Register Allocation}
+
+The \code{exit} function never returns, so no location is live after
+a statement that calls it, whatever statements follow it. In
+\code{uncover\_live}, use the empty set as the live-after set of such
+a statement. Otherwise the variables that the program uses after a
+successful bounds check would appear to be live in the block that
+calls \code{exit}, and they would interfere with more variables than
+they need to.
+\fi}
 {\if\edition\pythonEd\pythonColor
 \subsection{Register Allocation}
 
@@ -20351,7 +20960,17 @@ happens as the last action in a function body.  For example, in the
 following program, the recursive call to \code{tail\_sum} is a tail
 call:
 \begin{center}
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+(define (tail_sum [n : Integer] [r : Integer]) : Integer
+  (if (eq? n 0)
+    r
+    (tail_sum (- n 1) (+ n r))))
+
+(+ (tail_sum 3 0) 36)
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
 def tail_sum(n : int, r : int) -> int:
   if n == 0:
@@ -20361,13 +20980,15 @@ def tail_sum(n : int, r : int) -> int:
 
 print(tail_sum(3, 0) + 36)
 \end{lstlisting}
-}
+\fi}
 \end{center}
 At a tail call, the frame of the caller is no longer needed, so we can
 pop the caller's frame before making the tail
 call. \index{subject}{frame} With this approach, a recursive function
 that makes only tail calls ends up using a constant amount of stack
-space.  
+space.  \racket{Functional languages like Racket rely heavily on
+  recursive functions, so the definition of Racket \emph{requires}
+  that all tail calls be optimized in this way.}
 
 Some care is needed with regard to argument passing in tail calls.  As
 mentioned, for arguments beyond the eighth, the convention is to use
@@ -20617,45 +21238,67 @@ argument.\footnote{The implementation this pass can be postponed to
 
 Each function definition with nine or more parameters is transformed as
 follows:
-{   
+{\if\edition\racketEd
+\begin{lstlisting}
+  (Def |$f$| ([|$x_1$|:|$T_1$|] |$\ldots$| [|$x_n$|:|$T_n$|]) |$T_r$| |$\itm{info}$| |$\itm{body}$|)
+|$\Rightarrow$|
+  (Def |$f$| ([|$x_1$|:|$T_1$|] |$\ldots$| [|$x_7$|:|$T_7$|] [tup : (Vector |$T_8 \ldots T_n$|)]) |$T_r$| |$\itm{info}$| |$\itm{body}'$|)
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
   FunctionDef(|$f$|, [(|$x_1$|,|$T_1$|),|$\ldots$|,(|$x_n$|,|$T_n$|)], |$T_r$|, None, |$\itm{body}$|, None)
 |$\Rightarrow$|
   FunctionDef(|$f$|, [(|$x_1$|,|$T_1$|),|$\ldots$|,(|$x_7$|,|$T_7$|),(tup,TupleType([|$T_8, \ldots, T_n$|]))],
          |$T_r$|, None, |$\itm{body}'$|, None)
 \end{lstlisting}
-}
+\fi}
 %
 \noindent where the $\itm{body}$ is transformed into $\itm{body}'$ by
 replacing the occurrences of each parameter $x_i$ where $i > 7$ with
 the $k$th element of the tuple, where $k = i - 8$.
 %
-{   
+{\if\edition\racketEd
+\begin{lstlisting}
+  (Var |$x_i$|) |$\Rightarrow$| (Prim 'vector-ref (list tup (Int |$k$|)))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
   Name(|$x_i$|) |$\Rightarrow$| Subscript(tup, Constant(|$k$|), Load())
 \end{lstlisting}
-}
+\fi}
 
 For function calls with too many arguments, the \code{limit\_functions}
 pass transforms them in the following way:
 
 \begin{tabular}{lll}
 \begin{minipage}{0.3\textwidth}
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+  (|$e_0$| |$e_1$| |$\ldots$| |$e_n$|)
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
 Call(|$e_0$|, [|$e_1,\ldots,e_n$|])
 \end{lstlisting}
-}
+\fi}
 \end{minipage}
 &
 $\Rightarrow$
 &
 \begin{minipage}{0.5\textwidth}
-{
+{\if\edition\racketEd
+\begin{lstlisting}
+(|$e_0$| |$e_1 \ldots e_7$| (vector |$e_8 \ldots e_n$|))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
 Call(|$e_0$|, [|$e_1,\ldots,e_7$|,Tuple([|$e_8,\ldots,e_n$|])])
 \end{lstlisting}
-}
+\fi}
 \end{minipage}
 \end{tabular}
 \end{arch}
@@ -20798,7 +21441,15 @@ The auxiliary function for predicate context should be updated for
 %
 \racket{In assignment and predicate contexts,
 \code{Apply} becomes \code{Call}, whereas
-in tail position \code{Apply} becomes \code{TailCall}.}
+in tail position \code{Apply} becomes \code{TailCall}, except in
+\code{main}. The \code{main} function saves the root stack pointer on
+entry and restores it in its conclusion, like a callee-saved register
+(section~\ref{sec:prelude-conclusion-x86-gc}), and a tail call runs
+the conclusion before it jumps. So a tail call from \code{main} would
+give the called function the root stack pointer of the caller of
+\code{main} instead of the root stack. In tail position of
+\code{main}, \code{Apply} therefore becomes a \code{Call} whose result
+is returned.}
 %
 We recommend defining a new auxiliary function for processing function
 definitions.  This code is similar to the case for \code{Program} in
@@ -21083,6 +21734,222 @@ main.start:
 \end{arch}
 \fi}
 
+{\if\edition\racketEd
+\section{Lower Calls}
+\label{sec:lower-calls-r4}
+
+The \code{lower\_calls} pass makes the calling convention explicit in
+the \LangCFun{} program, before register allocation, so that the
+register allocator knows which values must be in which registers
+(section~\ref{sec:lower-calls}). With the addition of functions, it
+has three new jobs.
+
+First, a function receives its arguments in the argument-passing
+registers (section~\ref{sec:fun-x86}). So
+\code{lower\_calls} turns the parameters of each function into local
+variables and adds assignments to them at the start of the function:
+the first parameter is assigned from the first argument-passing
+register, the second parameter from the second, and so on. It also
+removes the parameters from the function definition, because
+after \code{lower\_calls} the function receives its arguments in
+registers and these assignments are what define the parameters.
+The interpreter for \LangXIndCall{} needs to be given the number of
+parameters that a function expects, so \code{lower\_calls} adds an
+entry to the $\itm{info}$ of the definition that maps
+\code{num-params} to the number of parameters.
+
+Second, a call of a function, through a function reference or a
+variable, is lowered like the call of \code{read} in
+chapter~\ref{ch:register-allocation-Lvar}: the arguments are moved
+into the argument-passing registers, which the call then names, and the
+result is moved out of the return register.
+
+Third, a tail call also moves its arguments into the argument-passing
+registers, and it moves the function being called into a register of
+its own, the \emph{tail-call register}. The tail call later becomes
+the conclusion of the function followed by an indirect jump to the
+target (section~\ref{sec:print-x86-reg-alloc-fun}), so the target
+must be in a register that the conclusion does not write. Because the
+conclusion restores the callee-saved registers, including the frame
+pointer, and moves the stack pointer and the root stack pointer back,
+a target in one of those registers would be overwritten before the
+jump. Because the argument-passing registers hold the arguments, the
+target cannot be in one of them either. Any register that the
+conclusion does not write and that is not an argument-passing register
+would work equally well. We simply use one that is already reserved as
+a scratch register. The
+\code{lower\_calls} pass moves the target into it after the arguments,
+right before the jump, so that no variable is live while it holds the
+target. Therefore the target does not interfere with any variable.
+
+Which registers play these roles depends on the architecture, so we
+name them below, together with an example of the output of
+\code{lower\_calls}.
+
+\begin{arch}[subsection]{x86}
+On x86, the argument-passing registers are \code{rdi}, \code{rsi},
+\code{rdx}, \code{rcx}, \code{r8}, and \code{r9}, in that order, and
+the return register is \code{rax}.
+Figure~\archref{fig:lower-calls-fun} shows the output of
+\code{lower\_calls} for the program of figure~\archref{fig:add-fun}.
+At the start of \code{add.1}, \code{x.2 = \%rdi;} and
+\code{y.3 = \%rsi;} take the parameters from the first two
+argument-passing registers. In \code{main}, the call becomes
+\code{\%rdi = 40;}, \code{\%rsi = 2;}, and
+\code{\%rax = (call tmp.4 \%rdi \%rsi);}, followed by
+\code{return \%rax;}.
+
+The conclusion pops the callee-saved registers that the
+function uses and \code{rbp}, adds to \code{rsp}, and subtracts from
+the root stack pointer \code{r15}. We use \code{rax} as the tail-call
+register because the conclusion does not write it and it is not an
+argument-passing register, so it still holds the target at the jump.
+Another register with these two properties, such as \code{r10}, would
+work equally well. We use \code{rax} simply because it is already
+reserved as a scratch register for instruction selection. For example,
+in the \code{tail\_sum} function of section~\ref{sec:tail-call}, the
+tail call \code{(tail-call tmp.4 tmp.5 tmp.6)} becomes
+\code{\%rdi = tmp.5;}, \code{\%rsi = tmp.6;}, \code{\%rax = tmp.4;}, and \code{(tail-call \%rax \%rdi \%rsi)}.
+
+\begin{figure}[tbp]
+% tests/functions_test_2.rkt: the outputs of explicate-control and lower-calls of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (functions-passes
+% of x86.rkt).
+\begin{tcolorbox}[colback=white]
+\centering
+\begin{tabular}{@{}l@{\;}c@{\;}l@{}}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1 [x.2 : Integer]
+               [y.3 : Integer])
+   : Integer
+add.1_start:
+    return (+ x.2 y.3);
+)
+
+(define (main) : Integer
+main_start:
+    tmp.4 = (fun-ref add.1 2);
+    return (call tmp.4 40 2);
+)
+\end{lstlisting}
+\end{minipage}
+&$\Rightarrow$&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1) : Integer
+add.1_start:
+    x.2 = %rdi;
+    y.3 = %rsi;
+    return (+ x.2 y.3);
+)
+
+(define (main) : Integer
+main_start:
+    tmp.4 = (fun-ref add.1 2);
+    %rdi = 40;
+    %rsi = 2;
+    %rax = (call tmp.4 %rdi %rsi);
+    return %rax;
+)
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\end{tcolorbox}
+\caption{The output of \code{explicate\_control} (left) and of
+  \code{lower\_calls} (right) for the program of
+  figure~\archref{fig:add-fun}, on x86.}
+\label{fig:lower-calls-fun}
+\end{figure}
+\end{arch}
+
+\begin{arch}[subsection]{riscv}
+On RISC-V, the argument-passing registers are \code{a0} through
+\code{a7}, in that order, and the return register is \code{a0}, the
+same register as the first argument.
+Figure~\archref{fig:lower-calls-fun} shows the output of
+\code{lower\_calls} for the program of figure~\archref{fig:add-fun}.
+At the start of \code{add.1}, \code{x.2 = \%a0;} and
+\code{y.3 = \%a1;} take the parameters from the first two
+argument-passing registers. In \code{main}, the call becomes
+\code{\%a0 = 40;}, \code{\%a1 = 2;}, and
+\code{\%a0 = (call tmp.4 \%a0 \%a1);}, followed by
+\code{return \%a0;}. So the register \code{a0} carries the first
+argument into the call and the result out of it.
+
+The conclusion loads the callee-saved registers that the
+function uses, \code{ra}, and \code{fp} from the frame, adds to
+\code{sp}, and subtracts from the root stack pointer \code{s11}. The
+return register \code{a0} cannot be the tail-call register, because it
+is also the first argument-passing register, which holds the first
+argument at the jump. We use \code{t0} as the tail-call register
+because the conclusion does not write it and it is not an
+argument-passing register, so it still holds the target at the jump.
+Another register with these two properties, such as \code{t3}, would
+work equally well. We use \code{t0} simply because it is already
+reserved as a scratch register for instruction selection and
+patching. For example, in the \code{tail\_sum} function of
+section~\ref{riscv-sec:tail-call}, the tail call
+\code{(tail-call tmp.4 tmp.5 tmp.6)} becomes
+\code{\%a0 = tmp.5;}, \code{\%a1 = tmp.6;}, \code{\%t0 = tmp.4;}, and \code{(tail-call \%t0 \%a0 \%a1)}.
+
+\begin{figure}[tbp]
+% tests/functions_test_2.rkt: the outputs of explicate-control and lower-calls of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (functions-passes
+% of riscv.rkt).
+\begin{tcolorbox}[colback=white]
+\centering
+\begin{tabular}{@{}l@{\;}c@{\;}l@{}}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1 [x.2 : Integer]
+               [y.3 : Integer])
+   : Integer
+add.1_start:
+    return (+ x.2 y.3);
+)
+
+(define (main) : Integer
+main_start:
+    tmp.4 = (fun-ref add.1 2);
+    return (call tmp.4 40 2);
+)
+\end{lstlisting}
+\end{minipage}
+&$\Rightarrow$&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1) : Integer
+add.1_start:
+    x.2 = %a0;
+    y.3 = %a1;
+    return (+ x.2 y.3);
+)
+
+(define (main) : Integer
+main_start:
+    tmp.4 = (fun-ref add.1 2);
+    %a0 = 40;
+    %a1 = 2;
+    %a0 = (call tmp.4 %a0 %a1);
+    return %a0;
+)
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\end{tcolorbox}
+\caption{The output of \code{explicate\_control} (left) and of
+  \code{lower\_calls} (right) for the program of
+  figure~\archref{fig:add-fun}, on RISC-V.}
+\label{riscv-fig:lower-calls-fun}
+\end{figure}
+\end{arch}
+\fi}
+
 {\if\edition\pythonEd\pythonColor
 \section{Register Allocation}
 \label{sec:register-allocation-r4}
@@ -21166,6 +22033,85 @@ placing \code{x} there. That is good because otherwise the move into
 \code{x} would overwrite the argument that \code{y} needs.
 \fi}
 
+{\if\edition\racketEd
+\section{Register Allocation}
+\label{sec:register-allocation-r4}
+
+The addition of functions requires some changes to all three aspects
+of register allocation, which we discuss in the following subsections.
+
+\subsection{Liveness Analysis}
+\label{sec:liveness-analysis-r4}
+\index{subject}{liveness analysis}
+
+Liveness analysis works on the output of \code{lower\_calls}, in
+which each call of a function receives its arguments in the
+argument-passing registers and puts its result in the return
+register. A call of a function, through a function reference or a
+variable, should be treated like the calls of the earlier chapters
+regarding its written locations $W$, in that they should include all
+the caller-saved registers. Recall that the reason for that is to
+force variables that are live across a function call to be assigned
+to callee-saved registers or to be spilled to the stack.
+
+Regarding the set of read locations $R$, a call reads the
+argument-passing registers that \code{lower\_calls} placed in it, and
+the location that holds the function being called. Likewise, a tail
+call reads its argument-passing registers and the register that holds
+its target. At the start of a function, the parameters are moved out
+of the argument-passing registers, so those registers are live on
+entry to the function.
+
+\subsection{Build Interference Graph}
+\label{sec:build-interference-r4}
+
+With the addition of function definitions, we compute a separate interference
+graph for each function (not just one for the whole program).
+
+Recall that in section~\ref{sec:reg-alloc-gc} we discussed the need to
+spill tuple-typed variables that are live during a call to
+\code{collect}, the garbage collector.  With the addition of functions
+to our language, we need to revisit this issue. Functions that perform
+allocation contain calls to the collector. Thus, we should not only
+spill a tuple-typed variable when it is live during a call to
+\code{collect}, but we should spill the variable if it is live during
+a call to any user-defined function. Thus, in the
+\code{build\_interference} pass, we recommend adding interference
+edges between call-live tuple-typed variables and the callee-saved
+registers (in addition to creating edges between
+call-live variables and the caller-saved registers).
+
+
+\subsection{Allocate Registers}
+
+The primary change to the \code{allocate\_registers} pass is adding an
+auxiliary function for handling definitions (the \Def{}
+nonterminal of \LangCFun{} in figure~\ref{fig:c3-syntax}) with one case for function
+definitions. The logic is the same as described in
+chapter~\ref{ch:register-allocation-Lvar} except that now register
+allocation is performed many times, once for each function definition,
+instead of just once for the whole program.
+
+By changing the parameters to local variables, \code{lower\_calls}
+gives the register allocator control over which registers or stack
+locations to use for them. If you implement the move-biasing challenge
+(section~\ref{sec:move-biasing}), the register allocator will try to
+assign each parameter to the argument-passing register that it is
+assigned from, in which case that assignment becomes a move from a
+register to itself, which is deleted. This happens in the \code{add.1}
+function of the example in section~\ref{sec:lower-calls-r4}:
+\code{x.2} and \code{y.3} are placed in the first and second
+argument-passing registers, so the assignments to them become moves
+from those registers to themselves.
+%
+Also, note that the register allocator performs liveness analysis
+on this sequence of assignments and builds the interference
+graph. So, for example, \code{x.2} will be marked as interfering with
+the second argument-passing register, which keeps the allocator from
+placing \code{x.2} there. That is good because otherwise the move into
+\code{x.2} would overwrite the argument that \code{y.3} needs.
+\fi}
+
 \section{Select Instructions\racket{ and the \LangXIndCall{} Language}}
 \label{sec:select-r4}
 \index{subject}{select instructions}
@@ -21209,7 +22155,7 @@ includes an argument that specifies where to jump.
 }%
 \newcommand{\ASTXIndCallRacket}{
 \begin{array}{lcl}
-  \Instr &::=& \INDCALLQ{\Src}{\itm{int}}
+  \Instr &::=& \INDCALLQ{\Src}
     \MID \TAILJMP{\Src}{\itm{int}}\\
     &\MID& \BININSTR{\code{'leaq}}{\Src}{\REG{\Reg}}\\
   \Block &::= & \BLOCK{\itm{info}}{\LP\Instr\ldots\RP}\\
@@ -21301,11 +22247,9 @@ chapter~\ref{ch:Ldyn}.}
 {\if\edition\racketEd
 An assignment of a function reference to a variable becomes a
 load-effective-address instruction as follows, where $\itm{lhs}'$ is
-the translation of $\itm{lhs}$ from \Atm{} in \LangCFun{} to \Src{} in
-\LangXIndCallVar{}. The \code{FunRef} becomes a \code{Global} AST
+the home of $\itm{lhs}$. The \code{FunRef} becomes a \code{Global} AST
 node, whose concrete syntax is instruction-pointer-relative
 addressing.
-
 \begin{center}
   \begin{tabular}{lcl}
 \begin{minipage}{0.35\textwidth}
@@ -21323,101 +22267,54 @@ leaq |$f$|(%rip), |$\itm{lhs}'$|
 \end{minipage}
   \end{tabular}
 \end{center}
+For example, in figure~\ref{fig:add-fun},
+\code{tmp.4 = (fun-ref add.1 2);} becomes
+\code{leaq add.1(\%rip), \%rcx}. The destination of \code{leaq} must be
+a register, so if $\itm{lhs}'$ is a stack location,
+\code{patch\_instructions} computes the address in \code{rax} and moves
+it from there.
 
-
-Regarding function definitions, we need to remove the parameters and
-instead perform parameter passing using the conventions discussed in
-section~\ref{sec:fun-x86}. That is, the arguments are passed in
-registers. We recommend turning the parameters into local variables
-and generating instructions at the beginning of the function to move
-from the argument-passing registers
-(section~\ref{sec:calling-conventions-fun}) to these local variables.
-
+Regarding function definitions, the parameters are already handled,
+because \code{lower\_calls} turned them into local variables, assigned from
+the argument-passing registers at the start of the function, and
+removed the parameters (section~\ref{sec:lower-calls-r4}).
+So \code{select\_instructions} translates the blocks of each
+definition as before:
 \begin{lstlisting}
-  (Def |$f$| '([|$x_1$| : |$T_1$|] [|$x_2$| : |$T_2$|]  |$\ldots$| ) |$T_r$| |$\itm{info}$| |$B$|)
+  (Def |$f$| '() |$T_r$| |$\itm{info}$| |$B$|)
   |$\Rightarrow$|
-  (Def |$f$| '() 'Integer |$\itm{info}'$| |$B'$|)
+  (Def |$f$| '() |$T_r$| |$\itm{info}$| |$B'$|)
 \end{lstlisting}
-The basic blocks $B'$ are the same as $B$ except that the
-\code{start} block is modified to add the instructions for moving from
-the argument registers to the parameter variables. So the \code{start}
-block of $B$ shown on the left of the following is changed to the code
-on the right:
-\begin{center}
-\begin{minipage}{0.3\textwidth}
-\begin{lstlisting}
-start:
-  |$\itm{instr}_1$|
-  |$\cdots$|
-  |$\itm{instr}_n$|
-\end{lstlisting}
-\end{minipage}
-$\Rightarrow$
-\begin{minipage}{0.3\textwidth}
-\begin{lstlisting}
-|$f$|start:
-  movq %rdi, |$x_1$|
-  movq %rsi, |$x_2$|
-  |$\cdots$|
-  |$\itm{instr}_1$|
-  |$\cdots$|
-  |$\itm{instr}_n$|
-\end{lstlisting}
-\end{minipage}
-\end{center}
 Recall that we use the label \code{start} for the initial block of a
 program, and in section~\ref{sec:select-Lvar} we recommend labeling
 the conclusion of the program with \code{conclusion}, so that
 $\RETURN{\Atm}$ can be compiled to an assignment to \code{rax} followed
 by a jump to \code{conclusion}. With the addition of function
 definitions, there is a start block and conclusion for each function,
-but their labels need to be unique. We recommend prepending the
-function's name to \code{start} and \code{conclusion}, respectively,
-to obtain unique labels.
-
-The interpreter for \LangXIndCall{} needs to be given the
-  number of parameters the function expects, but the parameters are no
-  longer in the syntax of function definitions. Instead, add an entry
-  to $\itm{info}$ that maps \code{num-params} to the number of
-  parameters to construct $\itm{info}'$.
-
-By changing the parameters to local variables, we are giving the
-register allocator control over which registers or stack locations to
-use for them. If you implement the move-biasing challenge
-(section~\ref{sec:move-biasing}), the register allocator will try to
-assign the parameter variables to the corresponding argument register,
-in which case the \code{patch\_instructions} pass will remove the
-\code{movq} instruction. This happens in the example translation given
-in figure~\ref{fig:add-fun} in section~\ref{sec:functions-example}, in
-the \code{add} function.
-%
-Also, note that the register allocator will perform liveness analysis
-on this sequence of move instructions and build the interference
-graph. So, for example, $x_1$ will be marked as interfering with
-\code{rsi}, and that will prevent the mapping of $x_1$ to \code{rsi},
-which is good because otherwise the first \code{movq} would overwrite
-the argument in \code{rsi} that is needed for $x_2$.
+but their labels need to be unique. We recommend appending
+\code{\_start} and \code{\_conclusion} to the function's name, as in
+\code{add.1\_start} and \code{add.1\_conclusion} for the function
+\code{add.1}, and \code{main\_start} and \code{main\_conclusion} for
+\code{main}.
 
 Next, consider the compilation of function calls. In the mirror image
-of the handling of parameters in function definitions, the arguments
-are moved to the argument-passing registers.  Note that the function
-is not given as a label, but its address is produced by the argument
-$\itm{arg}_0$. So, we translate the call into an indirect function
-call. The return value from the function is stored in \code{rax}, so
-it needs to be moved into the \itm{lhs}.
+of the handling of parameters, \code{lower\_calls} has already moved
+the arguments to the argument-passing registers and assigns the result
+from \code{\%rax}, as in
+\code{\%rdi = 40; \%rsi = 2; \%rax = (call tmp.4 \%rdi \%rsi);}
+(section~\ref{sec:lower-calls-r4}).
+The function is not given as a label, but its address is produced by
+the argument $\itm{arg}_0$. So, we translate the call into an indirect
+function call, \code{callq *}, which pushes the return address and
+jumps to the address in its operand:
 \begin{lstlisting}
-  |\itm{lhs}| = |$\CALL{\itm{arg}_0}{\itm{arg}_1~\itm{arg}_2 \ldots}$|
+  %rax = (call |$\itm{arg}_0$| %rdi |$\ldots$|);
   |$\Rightarrow$|
-  movq |$\itm{arg}_1$|, %rdi
-  movq |$\itm{arg}_2$|, %rsi
-  |$\vdots$|
-  callq *|$\itm{arg}_0$|
-  movq %rax, |$\itm{lhs}$|
+  callq *|$\itm{arg}_0'$|
+  movq %rax, %rax
 \end{lstlisting}
-The \code{IndirectCallq} AST node includes an integer for the arity of
-the function, that is, the number of parameters. That information is
-useful in the \code{uncover\_live} pass for determining which
-argument-passing registers are potentially read during the call.
+(\code{patch\_instructions} removes the trivial \code{movq}.) A call
+that is not assigned to anything is just the \code{callq}.
 \fi}
 {\if\edition\pythonEd\pythonColor
 An assignment of a function reference to a variable becomes a
@@ -21508,6 +22405,20 @@ abstract syntax is shown in figure~\ref{riscv-fig:x86-3}.
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
 \small
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \gray{\RVGrammarXIntRacket} \\ \hline
+  \gray{\RVGrammarXIfRacket} \\ \hline
+  \gray{\RVGrammarXGlobal} \\ \hline
+  \RVGrammarXIndCall \\
+\begin{array}{lcl}
+\LangXIndCallM{} &::= & \key{.globl main}\; \Block^{*}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{l}
   \gray{\RVGrammarXIntPython} \\ \hline
@@ -21519,6 +22430,7 @@ abstract syntax is shown in figure~\ref{riscv-fig:x86-3}.
 \end{array}
 \end{array}
 \]
+\fi}
   \end{tcolorbox}
 
 \caption{The concrete syntax of \LangXIndCall{} (extends \LangXGlobal{} of figure~\ref{riscv-fig:x86-2-concrete}).}
@@ -21528,6 +22440,20 @@ abstract syntax is shown in figure~\ref{riscv-fig:x86-3}.
 \begin{figure}[tp]
   \begin{tcolorbox}[colback=white]
     \small
+{\if\edition\racketEd
+\[
+\begin{array}{lcl}
+  \Instr &::=& \ldots \MID \INDCALLQ{\Arg}
+    \MID \TAILJMP{\Arg}{\itm{int}}\\
+    &\MID& \key{(IndirectJmp}~\Arg\key{)}
+    \MID \BININSTR{\code{la}}{\Arg}{\GLOBAL{\itm{label}}}\\
+  \Block &::= & \BLOCK{\itm{info}}{\LP\Instr\ldots\RP}\\
+  \Def &::= & \DEF{\itm{label}}{\code{'()}}{\Type}{\itm{info}}{\LP\LP\itm{label}\,\key{.}\,\Block\RP\ldots\RP} \\
+\LangXIndCallM{} &::= & \XPROGRAMDEFS{\itm{info}}{\LP\Def\ldots\RP}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
 \[
 \begin{array}{lcl}
   \Instr &::=& \ldots \MID \INDCALLQ{\Arg}
@@ -21539,6 +22465,7 @@ abstract syntax is shown in figure~\ref{riscv-fig:x86-3}.
 \LangXIndCallM{} &::= & \XPROGRAMDEFS{\LS\Def\code{,}\ldots\RS}
 \end{array}
 \]
+\fi}
   \end{tcolorbox}
 \caption{The abstract syntax of \LangXIndCall{} (extends
   \LangXGlobal{} of figure~\ref{riscv-fig:x86-2}).}
@@ -21554,9 +22481,16 @@ $\itm{lhs}$:
 \begin{center}
   \begin{tabular}{lcl}
 \begin{minipage}{0.35\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+  |$\itm{lhs}$| = (fun-ref |$f$| |$n$|);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
   |$\itm{lhs}$| = FunRef(|$f$|, |$n$|)
 \end{lstlisting}
+\fi}
 \end{minipage}
 &
 $\Rightarrow$\qquad\qquad
@@ -21575,6 +22509,53 @@ scratch register and stores it.
 Regarding function definitions, the parameters are already handled,
 because \code{lower\_calls} turned them into local variables, assigned from
 the argument-passing registers at the start of the function, and
+{\if\edition\racketEd
+removed the parameters (section~\ref{sec:lower-calls-r4}).
+So \code{select\_instructions} translates the blocks of each
+definition as before:
+\begin{lstlisting}
+  (Def |$f$| '() |$T_r$| |$\itm{info}$| |$B$|)
+  |$\Rightarrow$|
+  (Def |$f$| '() |$T_r$| |$\itm{info}$| |$B'$|)
+\end{lstlisting}
+Recall that we use the label \code{start} for the initial block of a
+program, and in section~\ref{sec:select-Lvar} we recommend labeling
+the conclusion of the program with \code{conclusion}, so that
+$\RETURN{\Atm}$ can be compiled to an assignment to
+\code{a0} followed
+by a jump to \code{conclusion}. With the addition of function
+definitions, there is a start block and conclusion for each function,
+but their labels need to be unique. We recommend appending
+\code{\_start} and \code{\_conclusion} to the function's name, as in
+\code{add.1\_start} and \code{add.1\_conclusion} for the function
+\code{add.1}, and \code{main\_start} and \code{main\_conclusion} for
+\code{main}.
+
+If the allocator places a parameter in its argument register, as it
+does with \code{x.2} and \code{y.3} in the \code{add.1} function of
+figure~\ref{riscv-fig:add-fun}, the assignment \code{\%a0 = \%a0;}
+becomes \code{mv a0, a0}, which \code{patch\_instructions} removes.
+
+Next, consider the compilation of function calls. In the mirror image
+of the handling of parameters, \code{lower\_calls} has already moved
+the arguments to the argument-passing registers and assigns the result
+from \code{\%a0}, as in
+\code{\%a0 = 40; \%a1 = 2; \%a0 = (call tmp.4 \%a0 \%a1);}
+(section~\ref{sec:lower-calls-r4}).
+The function is not given as a label, but its address is produced by
+the argument $\itm{arg}_0$. So, we translate the call into an indirect
+function call with \code{jalr}, which saves the return address in
+\code{ra} and jumps to the address in its register operand:
+\begin{lstlisting}
+  %a0 = (call |$\itm{arg}_0$| %a0 |$\ldots$|);
+  |$\Rightarrow$|
+  jalr |$\itm{arg}_0'$|
+\end{lstlisting}
+(\code{select\_instructions} also emits \code{mv a0, a0} to move the
+result to its destination, which \code{patch\_instructions} removes.)
+A call that is not assigned to anything is just the \code{jalr}.
+\fi}
+{\if\edition\pythonEd
 removed the list of parameters (section~\ref{sec:lower-calls-r4}).
 So \code{select\_instructions} translates the blocks of the
 \code{FunctionDef} as before:
@@ -21618,80 +22599,24 @@ function call with \code{jalr}, which saves the return address in
 (\code{select\_instructions} also emits \code{mv a0, a0} to move the
 result to its destination, which \code{patch\_instructions} removes.)
 A call that is not assigned to anything is just the \code{jalr}.
+\fi}
 
 \end{arch}
 
 {\if\edition\racketEd
-For tail calls, the parameter passing is the same as non-tail calls:
-generate instructions to move the arguments into the argument-passing
-registers.  After that we need to pop the frame from the procedure
-call stack.  However, we do not yet know how big the frame is; that
-gets determined during register allocation. So, instead of generating
-those instructions here, we invent a new instruction that means ``pop
-the frame and then do an indirect jump,'' which we name
-\code{TailJmp}. The abstract syntax for this instruction includes an
-argument that specifies where to jump and an integer that represents
-the arity of the function being called.
+For tail calls, the parameter passing is the same as for non-tail
+calls, because \code{lower\_calls} has already moved the arguments into
+the argument-passing registers. It has also moved the function being
+called into the tail-call register (section~\ref{sec:lower-calls-r4}).
+After that we need to pop the frame from the procedure
+call stack. Those instructions are the same as the conclusion of the
+function, which the \code{prelude\_and\_conclusion} pass generates. So,
+instead of generating them here, we use a new instruction that means
+``pop the frame and then do an indirect jump,'' which the support code
+names \code{TailJmp}. Its first argument specifies where to jump, and
+its second argument is the number of arguments of the call.
 \fi}
 
-{\if\edition\racketEd
-\section{Register Allocation}
-\label{sec:register-allocation-r4}
-
-The addition of functions requires some changes to all three aspects
-of register allocation, which we discuss in the following subsections.
-
-\subsection{Liveness Analysis}
-\label{sec:liveness-analysis-r4}
-\index{subject}{liveness analysis}
-
-%% The rest of the passes need only minor modifications to handle the new
-%% kinds of AST nodes: \code{fun-ref}, \code{indirect-callq}, and
-%% \code{leaq}. 
-
-The \code{IndirectCallq} instruction should be treated like
-\code{Callq} regarding its written locations $W$, in that they should
-include all the caller-saved registers. Recall that the reason for
-that is to force variables that are live across a function call to be assigned to callee-saved
-registers or to be spilled to the stack.
-
-Regarding the set of read locations $R$, the arity fields of
-\code{TailJmp} and \code{IndirectCallq} determine how many of the
-argument-passing registers should be considered as read by those
-instructions. Also, the target field of \code{TailJmp} and
-\code{IndirectCallq} should be included in the set of read locations
-$R$.%
-
-\subsection{Build Interference Graph}
-\label{sec:build-interference-r4}
-
-With the addition of function definitions, we compute a separate interference
-graph for each function (not just one for the whole program).
-
-Recall that in section~\ref{sec:reg-alloc-gc} we discussed the need to
-spill tuple-typed variables that are live during a call to
-\code{collect}, the garbage collector.  With the addition of functions
-to our language, we need to revisit this issue. Functions that perform
-allocation contain calls to the collector. Thus, we should not only
-spill a tuple-typed variable when it is live during a call to
-\code{collect}, but we should spill the variable if it is live during
-a call to any user-defined function. Thus, in the
-\code{build\_interference} pass, we recommend adding interference
-edges between call-live tuple-typed variables and the callee-saved
-registers (in addition to creating edges between
-call-live variables and the caller-saved registers).
-
-
-\subsection{Allocate Registers}
-
-The primary change to the \code{allocate\_registers} pass is adding an
-auxiliary function for handling definitions (the \Def{}
-nonterminal shown in figure~\archref{fig:x86-3}) with one case for function
-definitions. The logic is the same as described in
-chapter~\ref{ch:register-allocation-Lvar} except that now register
-allocation is performed many times, once for each function definition,
-instead of just once for the whole program.
-\fi}
 
 
 \section{Patch Instructions}
@@ -21700,12 +22625,6 @@ In \code{patch\_instructions}, you should deal with the \TargetArchs{}
 idiosyncrasy that the destination argument of
 \racket{\code{leaq}}\python{the load-address instruction} must be a
 register.
-{\if\edition\racketEd
-Additionally, you should ensure that the argument of
-\code{TailJmp} is \itm{rax}, our reserved register---because we
-trample many other registers before the tail call, as explained in the
-next section.
-\fi}
 
 \section{Generate Prelude and Conclusion}
 \label{sec:print-x86-reg-alloc-fun}
@@ -21774,8 +22693,8 @@ Now that register allocation is complete, we can translate the
 \racket{\code{TailJmp}}\python{\code{TailJump}} into a sequence of
 instructions. A naive translation of
 \racket{\code{TailJmp}}\python{\code{TailJump}} would simply be
-\code{jmp *$\itm{arg}$}\python{, where $\itm{arg}$ is \code{rax}, into
-  which \code{lower\_calls} moved the target}.  However,
+\code{jmp *$\itm{arg}$}, where $\itm{arg}$ is \code{rax}, into
+  which \code{lower\_calls} moved the target.  However,
 before the jump we need to pop the current frame to achieve efficient
 tail calls.  This sequence of instructions is the same as the code for
 the conclusion of a function, except that the \code{retq} is replaced with
@@ -21808,8 +22727,24 @@ the \code{initialize} function to set up the garbage collector, and
 then move the value of the global \code{rootstack\_begin} in
 \code{r15}. This initialization should happen before step
 \ref{root-stack-init}, which depends on \code{r15}.
+\racket{The callee-saved registers that \code{main} pushes include
+\code{r15}, because \code{main} changes it
+(section~\ref{sec:prelude-conclusion-x86-gc}).}
 
 The conclusion of every function should do the following:
+{\if\edition\racketEd
+\begin{enumerate}
+\item Move the root stack pointer back down by the size of the
+  root-stack frame for this function. This comes first because in
+  \code{main} the next step restores \code{r15}.
+\item Move the stack pointer back up past the regular spills.
+\item Restore the callee-saved registers by popping them from the
+  stack.
+\item Restore \code{rbp} by popping it from the stack.
+\item Return to the caller with the \code{retq} instruction.
+\end{enumerate}
+\fi}
+{\if\edition\pythonEd
 \begin{enumerate}
 \item Move the stack pointer back up past the regular spills.
 \item Restore the callee-saved registers by popping them from the
@@ -21819,11 +22754,12 @@ The conclusion of every function should do the following:
 \item Restore \code{rbp} by popping it from the stack.
 \item Return to the caller with the \code{retq} instruction.
 \end{enumerate}
+\fi}
 \end{arch}
 \begin{arch}[subsection]{riscv}
 Now we can translate the
-\code{TailJump} into a sequence of instructions. A naive translation of
-\code{TailJump} would simply be
+\racket{\code{TailJmp}}\python{\code{TailJump}} into a sequence of instructions. A naive translation of
+\racket{\code{TailJmp}}\python{\code{TailJump}} would simply be
 \code{jr t0}.  However,
 before the jump we need to pop the current frame to achieve efficient
 tail calls.  This sequence of instructions is the same as the code for
@@ -21868,6 +22804,9 @@ the \code{initialize} function to set up the garbage collector, and
 then load the value of the global \code{rootstack\_begin} into
 \code{s11}. This initialization should happen before step
 \ref{riscv-root-stack-init}, which depends on \code{s11}.
+\racket{The callee-saved registers that \code{main} saves include
+\code{s11}, because \code{main} changes it
+(section~\ref{sec:prelude-conclusion-x86-gc}).}
 
 The conclusion of every function should do the following:
 \begin{enumerate}
@@ -21919,13 +22858,11 @@ previously created test programs.
 \node (F1-5) at (0,0)  {\large \LangFunANF{}};
 \node (C3-2) at (0,-2)  {\large \LangCFun{}};
 
-\node (x86-2) at (0,-4)  {\large \LangXIndCallVar{}};
-\node (x86-3) at (4,-4)  {\large \LangXIndCallVar{}};
-\node (x86-4) at (8,-4) {\large \LangXIndCall{}};
-\node (x86-5) at (8,-6) {\large \LangXIndCallFlat{}};
-
-\node (x86-2-1) at (0,-6)  {\large \LangXIndCallVar{}};
-\node (x86-2-2) at (4,-6)  {\large \LangXIndCallVar{}};
+\node (C-reg) at (0,-4)  {\large \LangCFun{}};
+\node (C-home) at (3.5,-4)  {\large \LangCFun{}};
+\node (x86-2) at (7,-4)  {\large \LangXIndCall{}};
+\node (x86-3) at (10.5,-4) {\large \LangXIndCall{}};
+\node (x86-4) at (10.5,-6.5) {\large \LangXIndCallFlat{}};
 
 \path[->,bend left=15] (Lfun) edge [above] node
      {\ttfamily\footnotesize shrink} (Lfun-1);
@@ -21944,16 +22881,15 @@ previously created test programs.
 \path[->,bend right=15] (F1-5) edge [right] node
      {\ttfamily\footnotesize explicate\_control} (C3-2);
 \path[->,bend right=15] (C3-2) edge [right] node
+     {\ttfamily\footnotesize lower\_calls} (C-reg);
+\path[->,bend right=15] (C-reg) edge [below] node
+     {\ttfamily\footnotesize allocate\_registers} (C-home);
+\path[->,bend right=15] (C-home) edge [below] node
      {\ttfamily\footnotesize select\_instructions} (x86-2);
-\path[->,bend left=15] (x86-2) edge [right] node
-     {\ttfamily\footnotesize uncover\_live} (x86-2-1);
-\path[->,bend right=15] (x86-2-1) edge [below] node 
-     {\ttfamily\footnotesize build\_interference} (x86-2-2);
-\path[->,bend right=15] (x86-2-2) edge [right] node
-     {\ttfamily\footnotesize allocate\_registers} (x86-3);
-\path[->,bend left=15] (x86-3) edge [above] node
-     {\ttfamily\footnotesize patch\_instructions} (x86-4);
-\path[->,bend right=15] (x86-4) edge [right] node {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-5);
+\path[->,bend right=15] (x86-2) edge [below] node
+     {\ttfamily\footnotesize patch\_instructions} (x86-3);
+\path[->,bend left=15] (x86-3) edge [left] node
+     {\ttfamily\footnotesize prelude\_and\_conclusion} (x86-4);
 \end{tikzpicture}
   \end{tcolorbox}
 
@@ -21970,22 +22906,143 @@ previously created test programs.
 Figure~\archref{fig:add-fun} shows an example translation of a simple
 function in \LangFun{} to \TargetArchs. The figure includes the results of
 \code{explicate\_control} and \code{select\_instructions}.
+{\if\edition\racketEd
+\begin{figure}[hbtp]
+  \begin{tcolorbox}[colback=white]
+% tests/functions_test_2.rkt (the program is printed on five lines):
+% the outputs of explicate-control, select-instructions (without the
+% .align lines), and prelude-and-conclusion of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (functions-passes
+% of x86.rkt).
+    \begin{tabular}{ll}
+\begin{minipage}{0.5\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add [x : Integer]
+             [y : Integer])
+  : Integer
+  (+ x y))
+(add 40 2)
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1 [x.2 : Integer]
+               [y.3 : Integer])
+   : Integer
+add.1_start:
+    return (+ x.2 y.3);
+)
+
+(define (main) : Integer
+main_start:
+    tmp.4 = (fun-ref add.1 2);
+    return (call tmp.4 40 2);
+)
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1) : Integer
+add.1_start:
+    movq %rdi, %rdi
+    movq %rsi, %rsi
+    movq %rdi, %rax
+    addq %rsi, %rax
+    jmp add.1_conclusion
+)
+
+(define (main) : Integer
+main_start:
+    leaq add.1(%rip), %rcx
+    movq $40, %rdi
+    movq $2, %rsi
+    callq *%rcx
+    movq %rax, %rax
+    movq %rax, %rax
+    jmp main_conclusion
+)
+\end{lstlisting}
+$\Downarrow$
+\end{minipage}
+\end{tabular}
+\begin{tabular}{ll}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .align 8
+add.1:
+    pushq %rbp
+    movq %rsp, %rbp
+    subq $0, %rsp
+    jmp add.1_start
+
+    .align 8
+add.1_start:
+    movq %rdi, %rax
+    addq %rsi, %rax
+    jmp add.1_conclusion
+
+    .align 8
+add.1_conclusion:
+    subq $0, %r15
+    addq $0, %rsp
+    popq %rbp
+    retq
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.5\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .globl main
+    .align 8
+main:
+    pushq %rbp
+    movq %rsp, %rbp
+    pushq %r15
+    subq $8, %rsp
+    movq $65536, %rdi
+    movq $65536, %rsi
+    callq initialize
+    movq rootstack_begin(%rip), %r15
+    jmp main_start
+
+    .align 8
+main_start:
+    leaq add.1(%rip), %rcx
+    movq $40, %rdi
+    movq $2, %rsi
+    callq *%rcx
+    jmp main_conclusion
+
+    .align 8
+main_conclusion:
+    subq $0, %r15
+    addq $8, %rsp
+    popq %r15
+    popq %rbp
+    retq
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+  \end{tcolorbox}
+
+  \caption{Example compilation of a simple function to x86: the outputs
+    of \code{explicate\_control}, \code{select\_instructions} (after
+    register allocation placed \code{x.2} and \code{y.3} in \code{rdi}
+    and \code{rsi} and \code{tmp.4} in \code{rcx}), and
+    \code{prelude\_and\_conclusion}.}
+\label{fig:add-fun}
+\end{figure}
+\fi}
+{\if\edition\pythonEd
 \begin{figure}[hbtp]
 % Python edition: add_fun.py (s3_2), compiled by python-compiler
 % functions_x86.FunctionsX86.
   \begin{tcolorbox}[colback=white]
     \begin{tabular}{ll}
-\begin{minipage}{\if\edition\racketEd 0.4\else 0.5\fi\textwidth}
-% s3_2.rkt
-{\if\edition\racketEd
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-(define (add [x : Integer]
-              [y : Integer])
-          : Integer
-   (+ x y))
-(add 40 2)
-\end{lstlisting}
-\fi}
+\begin{minipage}{0.5\textwidth}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def add(x:int, y:int) -> int:
@@ -21994,21 +23051,6 @@ print(add(40, 2))
 \end{lstlisting}
 \fi}
 $\Downarrow$
-{\if\edition\racketEd
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-(define (add86 [x87 : Integer]
-                 [y88 : Integer])
-          : Integer
-   add86start:
-     return (+ x87 y88);
-   )
-(define (main) : Integer ()
-   mainstart:
-     tmp89 = (fun-ref add86 2);
-     (tail-call tmp89 40 2)
-   )
-\end{lstlisting}
-\fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def fun.add(x : int, y : int) -> int:
@@ -22026,26 +23068,7 @@ main.start:
 \end{minipage}
 &
 $\Rightarrow$
-\begin{minipage}{\if\edition\racketEd 0.5\else 0.4\fi\textwidth}
-{\if\edition\racketEd
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-(define (add86) : Integer
-   add86start:
-     movq %rdi, x87
-     movq %rsi, y88
-     movq x87, %rax
-     addq y88, %rax
-     jmp inc1389conclusion
-   )
-(define (main) : Integer
-   mainstart:
-     leaq (fun-ref add86 2), tmp89
-     movq $40, %rdi
-     movq $2, %rsi
-     tail-jmp tmp89
-   )
-\end{lstlisting}
-\fi}
+\begin{minipage}{0.4\textwidth}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def fun.add() -> int:
@@ -22072,24 +23095,7 @@ $\Downarrow$
 \end{minipage}
 \end{tabular}
 \begin{tabular}{ll}
-\begin{minipage}{\if\edition\racketEd 0.3\else 0.36\fi\textwidth}
-{\if\edition\racketEd
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-  .globl add86
-  .align 8
-add86:
-  pushq	%rbp
-  movq	%rsp, %rbp
-  jmp	add86start
-add86start:
-  movq	%rdi, %rax
-  addq	%rsi, %rax
-  jmp add86conclusion
-add86conclusion:
-  popq	%rbp
-  retq
-\end{lstlisting}
-\fi}
+\begin{minipage}{0.36\textwidth}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 .align 16
@@ -22116,30 +23122,6 @@ fun.add.conclusion:
 \end{minipage}
 &
 \begin{minipage}{0.5\textwidth}
-{\if\edition\racketEd
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-  .globl main
-  .align 8
-main:
-  pushq	%rbp
-  movq	%rsp, %rbp
-  movq	$16384, %rdi
-  movq	$16384, %rsi
-  callq	initialize
-  movq	rootstack_begin(%rip), %r15
-  jmp	mainstart
-mainstart:
-  leaq	add86(%rip), %rcx
-  movq	$40, %rdi
-  movq	$2, %rsi
-  movq	%rcx, %rax
-  popq	%rbp
-  jmp	*%rax
-mainconclusion:
-  popq	%rbp
-  retq
-\end{lstlisting}
-\fi}
 {\if\edition\pythonEd\pythonColor
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 .align 16
@@ -22185,11 +23167,143 @@ main.conclusion:
       (without the \code{.align 16} directives in the middle listing)}.}
 \label{fig:add-fun}
 \end{figure}
+\fi}
 \end{arch}
 \begin{arch}[subsection]{riscv}
 Figure~\archref{fig:add-fun} shows an example translation of a simple
 function in \LangFun{} to \TargetArchs. The figure includes the results of
 \code{explicate\_control} and \code{select\_instructions}.
+{\if\edition\racketEd
+\begin{figure}[hbtp]
+  \begin{tcolorbox}[colback=white]
+% tests/functions_test_2.rkt (the program is printed on five lines):
+% the outputs of explicate-control, select-instructions (without the
+% .align lines), and prelude-and-conclusion of
+% course-compiler c89e320 plus 0b2c7bd and b01ef9d of course-compiler
+% #42, 955f865 of #43, 70285b9 and a115629, with
+% public-student-support-code 5790a2b plus da8305b (functions-passes
+% of riscv.rkt).
+    \begin{tabular}{ll}
+\begin{minipage}{0.5\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add [x : Integer]
+             [y : Integer])
+  : Integer
+  (+ x y))
+(add 40 2)
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1 [x.2 : Integer]
+               [y.3 : Integer])
+   : Integer
+add.1_start:
+    return (+ x.2 y.3);
+)
+
+(define (main) : Integer
+main_start:
+    tmp.4 = (fun-ref add.1 2);
+    return (call tmp.4 40 2);
+)
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (add.1) : Integer
+add.1_start:
+    mv a0, a0
+    mv a1, a1
+    add a0, a0, a1
+    j add.1_conclusion
+)
+
+(define (main) : Integer
+main_start:
+    la a2, add.1
+    mv a0, 40
+    mv a1, 2
+    jalr a2
+    mv a0, a0
+    mv a0, a0
+    j main_conclusion
+)
+\end{lstlisting}
+$\Downarrow$
+\end{minipage}
+\end{tabular}
+\begin{tabular}{ll}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .align 2
+add.1:
+    addi sp, sp, -16
+    sd ra, 8(sp)
+    sd fp, 0(sp)
+    addi fp, sp, 0
+    j add.1_start
+
+    .align 2
+add.1_start:
+    add a0, a0, a1
+    j add.1_conclusion
+
+    .align 2
+add.1_conclusion:
+    ld ra, 8(sp)
+    ld fp, 0(sp)
+    addi sp, sp, 16
+    ret
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.5\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .globl main
+    .align 2
+main:
+    addi sp, sp, -32
+    sd ra, 24(sp)
+    sd fp, 16(sp)
+    addi fp, sp, 16
+    sd s11, -8(fp)
+    li a0, 65536
+    li a1, 65536
+    call initialize
+    ld s11, rootstack_begin
+    j main_start
+
+    .align 2
+main_start:
+    la a2, add.1
+    li a0, 40
+    li a1, 2
+    jalr a2
+    j main_conclusion
+
+    .align 2
+main_conclusion:
+    ld s11, -8(fp)
+    ld ra, 24(sp)
+    ld fp, 16(sp)
+    addi sp, sp, 32
+    ret
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+  \end{tcolorbox}
+
+  \caption{Example compilation of a simple function to RISC-V: the
+    outputs of \code{explicate\_control}, \code{select\_instructions}
+    (after register allocation placed \code{x.2} and \code{y.3} in
+    \code{a0} and \code{a1} and \code{tmp.4} in \code{a2}), and
+    \code{prelude\_and\_conclusion}.}
+\label{riscv-fig:add-fun}
+\end{figure}
+\fi}
+{\if\edition\pythonEd
 \begin{figure}[hbtp]
   \begin{tcolorbox}[colback=white]
 % add_fun.py (s3_2), compiled by python-compiler
@@ -22308,6 +23422,7 @@ main.conclusion:
   \caption{Example compilation of a simple function to RISC-V.}
 \label{riscv-fig:add-fun}
 \end{figure}
+\fi}
 
 \end{arch}
 
@@ -22319,6 +23434,8 @@ main.conclusion:
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% The Racket edition does not yet have RISC-V text from here on (#238).
+\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Lexically Scoped Functions}
 \label{ch:Llambda}
 \setcounter{footnote}{0}
