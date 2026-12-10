@@ -22931,11 +22931,14 @@ top-level function definitions.
   \index{subject}{back-patching} approach that uses mutable variables
   and makes two passes over the function
   definitions~\citep{Kelsey:1998di}.  In the first pass we set up the
-  top-level environment using a mutable cons cell for each function
-  definition. Note that the \code{lambda}\index{subject}{lambda} value
-  for each function is incomplete; it does not yet include the environment.
+  top-level environment, mapping each function name to a box that
+  holds a function value. A function value is an instance of the
+  \code{Function} struct (defined in \code{utilities.rkt}), which
+  stores the parameters, the body, and the environment of the
+  function. Note that the \code{Function} value
+  for each function is incomplete; its environment is empty.
   Once the top-level environment has been constructed, we iterate over it and
-  update the \code{lambda} values to use the top-level environment.}
+  update the \code{Function} values to use the top-level environment.}
 %
 \python{We create a dictionary named \code{env} and fill it in
   by mapping each function name to a new \code{Function} value,
@@ -22947,6 +22950,7 @@ the result of the function expression to obtain a function value.  We
 then extend the function's environment with the mapping of parameters to
 argument values. Finally, we interpret the body of the function in
 this extended environment.
+\racket{The \code{apply-fun} method carries out these steps.}
 %
 \python{A \code{return} statement may occur inside \code{if} and
   \code{while} statements, and it skips the rest of the function
@@ -22961,30 +22965,33 @@ this extended environment.
     {\if\edition\racketEd  
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define interp-Lfun-class
-  (class interp-Lvec-class
+  (class interp-Lvecof-class
     (super-new)
 
-    (define/override ((interp-exp env) e)
-      (define recur (interp-exp env))
+    (define/public (apply-fun fun-val arg-vals e)
+      (match fun-val
+        [(Function xs body fun-env)
+         (define params-args (for/list ([x xs] [arg arg-vals])
+                               (cons x (box arg))))
+         (define new-env (append params-args fun-env))
+         ((interp_exp new-env) body)]
+        [else (error 'interp_exp "expected function, not ~a\nin ~v"
+                     fun-val e)]))
+
+    (define/override ((interp_exp env) e)
+      (define recur (interp_exp env))
       (match e
         [(Apply fun args)
          (define fun-val (recur fun))
          (define arg-vals (for/list ([e args]) (recur e)))
-         (match fun-val
-           [`(function (,xs ...) ,body ,fun-env)
-            (define params-args (for/list ([x xs] [arg arg-vals])
-                                  (cons x (box arg))))
-            (define new-env (append params-args fun-env))
-            ((interp-exp new-env) body)]
-           [else
-            (error 'interp-exp "expected function, not ~a" fun-val)])]
-        [else ((super interp-exp env) e)]
-        ))
+         (apply-fun fun-val arg-vals e)]
+        [else ((super interp_exp env) e)]))
 
     (define/public (interp-def d)
       (match d
         [(Def f (list `[,xs : ,ps] ...) rt _ body)
-         (cons f (box `(function ,xs ,body ())))]))
+         (cons f (box (Function xs body '())))]
+        ))
 
     (define/override (interp-program p)
       (match p
@@ -22992,9 +22999,10 @@ this extended environment.
          (let ([top-level (for/list ([d ds]) (interp-def d))])
            (for/list ([f (in-dict-values top-level)])
              (set-box! f (match (unbox f)
-                           [`(function ,xs ,body ())
-                            `(function ,xs ,body ,top-level)])))
-           ((interp-exp top-level) body))]))
+                           [(Function xs body '())
+                            (Function xs body top-level)])))
+           ((interp_exp top-level) body))]
+        ))
     ))
 
 (define (interp-Lfun p)
@@ -27266,6 +27274,11 @@ function value. Recall that during function application, the
 environment stored in the function value, extended with the mapping of
 parameters to argument values, is used to interpret the body of the
 function.
+%
+\racket{The \code{UncheckedCast} form does not occur in \LangLam{}
+  programs; it is introduced during expose allocation
+  (section~\ref{sec:expose-allocation-r5}). The interpreter ignores
+  its type and interprets its expression.}
 
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
@@ -27278,18 +27291,19 @@ function.
     (define/override (interp-op op)
       (match op
         ['procedure-arity
-         (lambda (v)
-           (match v
-             [`(function (,xs ...) ,body ,lam-env)  (length xs)]
-             [else (error 'interp-op "expected a function, not ~a" v)]))]
+         (match-lambda
+           [(Function xs body lam-env)  (length xs)]
+           [v (error 'interp-op "Llambda/expected a function, not ~a" v)])]
         [else (super interp-op op)]))
 
-    (define/override ((interp-exp env) e)
-      (define recur (interp-exp env))
+    (define/override ((interp_exp env) e)
+      (define recur (interp_exp env))
       (match e
         [(Lambda (list `[,xs : ,Ts] ...) rT body)
-         `(function ,xs ,body ,env)]
-        [else ((super interp-exp env) e)]))
+         (Function xs body env)]
+        [(UncheckedCast e t)
+         (recur e)]
+        [else ((super interp_exp env) e)]))
     ))
 
 (define (interp-Llambda p)
@@ -29545,7 +29559,7 @@ length of the vector.
     [(Int n) (Tagged n 'Integer)]
     [(Bool b) (Tagged b 'Boolean)]
     [(Lambda xs rt body)
-     (Tagged `(function ,xs ,body ,env) 'Procedure)]
+     (Tagged (Function xs body env) 'Procedure)]
     [(Prim 'vector es)
      (Tagged (apply vector (for/list ([e es]) (recur e))) 'Vector)]
     [(Prim 'vector-ref (list e1 e2))
@@ -29584,7 +29598,7 @@ length of the vector.
      (define new-f (recur f)) (define args (map recur es))
      (check-tag new-f 'Procedure ast) (define f-val (Tagged-value new-f))
      (match f-val 
-       [`(function ,xs ,body ,lam-env)
+       [(Function xs body lam-env)
         (unless (eq? (length xs) (length args))
          (error 'trapped-error "~a != ~a\nin ~v" (length args) (length xs) ast))
         (define new-env (append (map cons xs args) lam-env))
@@ -29719,8 +29733,8 @@ class InterpLdyn(InterpLlambda):
     ['void? void?]
     ['vector? vector?]
     ['vector-length vector-length]
-    ['procedure? (match-lambda
-                   [`(functions ,xs ,body ,env) #t] [else #f])]
+    ['procedure? (match-lambda [(Function xs body env) #t]
+                               [else #f])]
     [else (error 'interp-op "unknown operator" op)]))
 
 (define (op-tags op)
@@ -30192,7 +30206,7 @@ class InterpLany(InterpLlambda):
                           l1 (length ts))])]
           [`(,ts ... -> ,rt)
            (match v1
-             [`(function ,xs ,body ,env)
+             [(Function xs body env)
               (cond [(eq? (length xs) (length ts)) v1]
                     [else
                      (error 'apply-project "arity mismatch ~a != ~a"
@@ -32728,19 +32742,20 @@ print(v[1])
     [(`(Vector ,ts1 ...) `(Vector ,ts2 ...))
      (define x (gensym 'x))
      (define cast-reads (for/list ([t1 ts1] [t2 ts2])
-                          `(function (,x) ,(Cast (Var x) t1 t2) ())))
+                          (Function (list x) (Cast (Var x) t1 t2) '())))
      (define cast-writes
        (for/list ([t1 ts1] [t2 ts2])
-         `(function (,x) ,(Cast (Var x) t2 t1) ())))
+         (Function (list x) (Cast (Var x) t2 t1) '())))
      `(vector-proxy ,(vector v (apply vector cast-reads)
                              (apply vector cast-writes)))]
     [(`(,ts1 ... -> ,rt1) `(,ts2 ... -> ,rt2))
      (define xs (for/list ([t2 ts2]) (gensym 'x)))
-     `(function ,xs ,(Cast
-                      (Apply (Value v)
-                             (for/list ([x xs][t1 ts1][t2 ts2])
-                               (Cast (Var x) t2 t1)))
-                      rt1 rt2) ())]
+     (Function xs (Cast
+                   (Apply (Value v)
+                          (for/list ([x xs][t1 ts1][t2 ts2])
+                            (Cast (Var x) t2 t1)))
+                   rt1 rt2)
+               '())]
     ))
 \end{lstlisting}
 \fi}
