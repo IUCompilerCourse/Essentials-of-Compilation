@@ -34844,7 +34844,7 @@ case in which the operator expression is a generic function. In that case
 the type arguments are deduced by matching the types of the parameters
 with the types of the arguments.
 %
-The \code{match\_types} auxiliary function
+The \racket{\code{match-types}}\python{\code{match\_types}} auxiliary function
 (figure~\ref{fig:type-check-Lpoly-aux}) carries out this deduction by
 recursively descending through a parameter type \code{param\_ty} and
 the corresponding argument type \code{arg\_ty}, making sure that they
@@ -34857,7 +34857,7 @@ its deduced type and makes sure that it is equal to the corresponding
 part of the argument type.  The return type of the application is the
 return type of the generic function with the type parameters
 replaced by the deduced type arguments, using the
-\code{substitute\_type} auxiliary function, which is also listed in
+\racket{\code{subst-type}}\python{\code{substitute\_type}} auxiliary function, which is also listed in
 figure~\ref{fig:type-check-Lpoly-aux}.
 
 The type checker extends type equality to handle the \code{All} type.
@@ -34879,7 +34879,7 @@ parameters in one type to match the type parameters of the other type.
 {\if\edition\racketEd
 %
 The type checker also ensures that only defined type variables appear
-in type annotations. The \code{check\_well\_formed} function for which
+in type annotations. The \code{check-well-formed} function for which
 the definition is shown in figure~\ref{fig:well-formed-types}
 recursively inspects a type, making sure that each type variable has
 been defined.
@@ -34908,24 +34908,24 @@ been defined.
         [`(All ,xs (,tys ... -> ,rt))
          (define env^ (append (for/list ([x xs]) (cons x 'Type)) env))
          (define env^^ (for/fold ([env^^ env^]) ([arg-ty ty*] [param-ty tys])
-                         (match_types env^^ param-ty arg-ty)))
+                         (match-types env^^ param-ty arg-ty)))
          (define targs
            (for/list ([x xs])
              (match (dict-ref env^^ x (lambda () #f))
                [#f (error 'type-check "type variable ~a not deduced\nin ~v"
                           x (Apply e1 es))]
                [ty ty])))
-         (values (Inst e^ ty targs) es^ (substitute_type env^^ rt))]
+         (values (Inst e^ ty targs) es^ (subst-type env^^ rt))]
         [else (error 'type-check "expected a function, not ~a" ty)]))
     
     (define/override ((type-check-exp env) e)
       (match e
         [(Lambda `([,xs : ,Ts] ...) rT body)
-         (for ([T Ts]) ((check_well_formed env) T))
-         ((check_well_formed env) rT)
+         (for ([T Ts]) ((check-well-formed env) T))
+         ((check-well-formed env) rT)
          ((super type-check-exp env) e)]
         [(HasType e1 ty)
-         ((check_well_formed env) ty)
+         ((check-well-formed env) ty)
          ((super type-check-exp env) e)]
         [else ((super type-check-exp env) e)]))
 
@@ -34934,8 +34934,8 @@ been defined.
       (match d
         [(Generic ts (Def f (and p:t* (list `[,xs : ,ps] ...)) rt info body))
          (define ts-env (for/list ([t ts]) (cons t 'Type)))
-         (for ([p ps]) ((check_well_formed ts-env) p))
-         ((check_well_formed ts-env) rt)
+         (for ([p ps]) ((check-well-formed ts-env) p))
+         ((check-well-formed ts-env) rt)
          (define new-env (append ts-env (map cons xs ps) env))
          (define-values (body^ ty^) ((type-check-exp new-env) body))
          (check-type-equal? ty^ rt body)
@@ -35014,43 +35014,43 @@ def type_check(self, p):
   (match* (t1 t2)
     [(`(All ,xs ,T1) `(All ,ys ,T2))
      (define env (map cons xs ys))
-     (type-equal? (substitute_type env T1) T2)]
+     (type-equal? (subst-type env T1) T2)]
     [(other wise)
      (super type-equal? t1 t2)]))
 
-(define/public (match_types env pt at)
-  (match* (pt at)
+(define/public (match-types env param_ty arg_ty)
+  (match* (param_ty arg_ty)
     [('Integer 'Integer) env] [('Boolean 'Boolean) env]
     [('Void 'Void) env] [('Any 'Any) env]
-    [(`(Vector ,pts ...) `(Vector ,ats ...))
-     (for/fold ([env^ env]) ([pt1 pts] [at1 ats])
-       (match_types env^ pt1 at1))]
-    [(`(,pts ... -> ,prt) `(,ats ... -> ,art))
-     (define env^ (match_types env prt art))
-     (for/fold ([env^^ env^]) ([pt1 pts] [at1 ats])
-       (match_types env^^ pt1 at1))]
-    [(`(All ,pxs ,pt1) `(All ,axs ,at1))
-     (define env^ (append (map cons pxs axs) env))
-     (match_types env^ pt1 at1)]
-    [((? symbol? x) at)
+    [(`(Vector ,ts1 ...) `(Vector ,ts2 ...))
+     (for/fold ([env^ env]) ([pat1 ts1] [t2 ts2])
+       (match-types env^ pat1 t2))]
+    [(`(,ts1 ... -> ,rt1) `(,ts2 ... -> ,rt2))
+     (define env^ (match-types env rt1 rt2))
+     (for/fold ([env^^ env^]) ([pat1 ts1] [t2 ts2])
+       (match-types env^^ pat1 t2))]
+    [(`(All ,xs1 ,t1) `(All ,xs2 ,t2))
+     (define env^ (append (map cons xs1 xs2) env))
+     (match-types env^ t1 t2)]
+    [((? symbol? x) t)
      (match (dict-ref env x (lambda () #f))
        [#f (error 'type-check "undefined type variable ~a" x)]
-       ['Type (cons (cons x at) env)]
-       [t^ (check-type-equal? at t^ 'matching) env])]
-    [(other wise) (error 'type-check "mismatch ~a != a" pt at)]))
+       ['Type (cons (cons x t) env)]
+       [t^ (check-type-equal? t t^ 'matching) env])]
+    [(other wise) (error 'type-check "mismatch ~a != a" param_ty arg_ty)]))
 
-(define/public (substitute_type env pt)
-  (match pt
+(define/public (subst-type env pat1)
+  (match pat1
     ['Integer 'Integer] ['Boolean 'Boolean]
     ['Void 'Void] ['Any 'Any]
     [`(Vector ,ts ...)
-     `(Vector ,@(for/list ([t ts]) (substitute_type env t)))]
+     `(Vector ,@(for/list ([t ts]) (subst-type env t)))]
     [`(,ts ... -> ,rt)
-     `(,@(for/list ([t ts]) (substitute_type env t)) -> ,(substitute_type env rt))]
+     `(,@(for/list ([t ts]) (subst-type env t)) -> ,(subst-type env rt))]
     [`(All ,xs ,t)
-     `(All ,xs ,(substitute_type (append (map cons xs xs) env) t))]
+     `(All ,xs ,(subst-type (append (map cons xs xs) env) t))]
     [(? symbol? x) (dict-ref env x)]
-    [else (error 'type-check "expected a type not ~a" pt)]))
+    [else (error 'type-check "expected a type not ~a" pat1)]))
 
 (define/public (combine-decls-defs ds)
   (match ds
@@ -35143,23 +35143,24 @@ def check_type_equal(self, t1, t2, e):
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]  
 \begin{lstlisting}
-(define/public ((check_well_formed env) ty)
+(define/public ((check-well-formed env) ty)
   (match ty
     ['Integer (void)]
     ['Boolean (void)]
     ['Void (void)]
+    ['Any (void)]
     [(? symbol? a)
      (match (dict-ref env a (lambda () #f))
        ['Type (void)]
        [else (error 'type-check "undefined type variable ~a" a)])]
     [`(Vector ,ts ...)
-     (for ([t ts]) ((check_well_formed env) t))]
+     (for ([t ts]) ((check-well-formed env) t))]
     [`(,ts ... -> ,t)
-     (for ([t ts]) ((check_well_formed env) t))
-     ((check_well_formed env) t)]
+     (for ([t ts]) ((check-well-formed env) t))
+     ((check-well-formed env) t)]
     [`(All ,xs ,t)
      (define env^ (append (for/list ([x xs]) (cons x 'Type)) env))
-     ((check_well_formed env^) t)]
+     ((check-well-formed env^) t)]
     [else (error 'type-check "unrecognized type ~a" ty)]))
 \end{lstlisting}
 \end{tcolorbox}
