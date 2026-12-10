@@ -12657,6 +12657,154 @@ $s_2 \geq s_1$, by swapping the operands. The instruction
 $\key{j}~\itm{label}$ jumps unconditionally; its abstract syntax is
 $\JMP{\itm{label}}$.
 \end{arch}
+\newcommand{\ARMGrammarXIfPython}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \key{eq} \MID \key{ne} \MID \key{lt} \MID \key{le} \MID \key{gt} \MID \key{ge} \\
+  \Instr &::=&
+               \key{eor}\;\Reg\key{,} \Reg\key{,} \Arg \MID
+               \key{cmp}\;\Reg\key{,} \Arg \MID
+               \key{cset}\;\Reg\key{,} \itm{cc} \\
+         &\MID& \key{b.}cc\;\itm{label} \MID
+               \key{b}\;\itm{label}
+\end{array}
+}%
+\newcommand{\ARMASTXIfPython}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \skey{eq} \MID \skey{ne} \MID \skey{lt} \MID \skey{le} \MID \skey{gt} \MID \skey{ge} \\
+\Instr &::=& \TERINSTR{\skey{eor}}{\Arg}{\Arg}{\Arg}
+       \MID \BININSTR{\skey{cmp}}{\Arg}{\Arg}\\
+       &\MID& \BININSTR{\skey{cset}}{\Arg}{\itm{cc}}
+       \MID \JMP{\itm{label}}\\
+       &\MID& \JMPIF{\itm{cc}}{\itm{label}}
+\end{array}
+}%
+\newcommand{\ARMGrammarXIfRacket}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \key{eq} \MID \key{lt} \MID \key{le} \MID \key{gt} \MID \key{ge} \\
+  \Instr &::=&
+               \key{eor}\;\Reg\key{,} \Reg\key{,} \Arg \MID
+               \key{cmp}\;\Reg\key{,} \Arg \MID
+               \key{cset}\;\Reg\key{,} \itm{cc} \MID
+               \key{b.}cc\;\itm{label}
+\end{array}
+}%
+\newcommand{\ARMASTXIfRacket}{
+\begin{array}{lcl}
+\itm{cc} & ::= & \code{eq} \MID \code{lt} \MID \code{le} \MID \code{gt} \MID \code{ge} \\
+\Instr &::=& \TERINSTR{\code{eor}}{\Arg}{\Arg}{\Arg}
+       \MID \BININSTR{\code{cmp}}{\Arg}{\Arg}\\
+       &\MID& \BININSTR{\code{cset}}{\Arg}{\itm{cc}}
+       \MID \JMPIF{\itm{cc}}{\itm{label}}
+\end{array}
+}%
+
+\begin{arch}[subsection]{arm}
+Figures~\ref{arm-fig:x86-1-concrete} and \ref{arm-fig:x86-1}
+present the new instructions.
+ARM has no instructions for Booleans as such; it computes them with
+bitwise and comparison instructions on integers.
+The instruction $\key{eor}~d\key{,}~s\key{,}~a$ (exclusive or) puts
+the bitwise exclusive-or of the register $s$ and of $a$, a register or
+an immediate, in $d$. Because \code{True} is $1$ and \code{False} is
+$0$, \code{eor} with $1$ implements logical negation:
+\[
+\CASSIGN{\Var}{\CUNIOP{\key{not}}{\Atm}}
+\qquad\Rightarrow\qquad
+\key{eor}~\Var\key{,}~\Arg\key{,}~\key{\#}1
+\]
+where $\Arg$ is the translation of $\Atm$.
+
+ARM compares through \emph{condition flags}. The instruction
+$\key{cmp}~s\key{,}~a$ compares the register $s$ with $a$, a register
+or an immediate, and records the outcome in four condition flags,
+named N, Z, C, and V. The flags cannot be read like a register, but
+other instructions test them. The ordinary arithmetic instructions,
+such as \key{add} and \key{sub}, leave the flags alone, so the flags
+keep the outcome of the last \key{cmp} until the next one. The
+operands of \key{cmp} are in the order of the comparison: to test
+whether $s < a$, write \code{cmp} $s$\code{,} $a$. The instruction
+$\key{cset}~d\key{,}~cc$ (conditional set) reads the flags and puts
+$1$ in the register $d$ if they satisfy the condition code $cc$ and
+$0$ otherwise: \key{eq} for equal,\python{ \key{ne} for not equal,}
+\key{lt} for less, \key{le} for less-or-equal, \key{gt} for greater,
+and \key{ge} for greater-or-equal.
+
+\begin{figure}[tp]
+  \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \gray{\ARMGrammarXIntRacket} \\ \hline
+  \ARMGrammarXIfRacket \\
+\begin{array}{lcl}
+\LangXIfM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
+\[
+\begin{array}{l}
+  \gray{\ARMGrammarXIntPython} \\ \hline
+  \ARMGrammarXIfPython \\
+\begin{array}{lcl}
+\LangXIfM{} &::= &  \key{.globl main} \\
+      &    & (\key{.align 2} \; \itm{label}\key{:} \; \Instr^{*})^{*}
+\end{array}
+\end{array}
+\]
+\fi}
+\end{tcolorbox}
+\caption{The concrete syntax of \LangXIf{}  (extends \LangXInt{} of figure~\ref{arm-fig:x86-int-concrete}).}
+\label{arm-fig:x86-1-concrete}
+\index{subject}{x86if@\LangXIf{} concrete syntax}
+\end{figure}
+
+\begin{figure}[tp]
+\begin{tcolorbox}[colback=white]
+\small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+  \gray{\ARMASTXIntRacket} \\ \hline
+  \ARMASTXIfRacket \\
+\begin{array}{lcl}
+\LangXIfM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
+\[
+\begin{array}{l}
+  \gray{\ARMASTXIntPython} \\ \hline
+  \ARMASTXIfPython \\
+\begin{array}{lcl}
+\LangXIfM{} &::= & \XPROGRAM{\itm{info}}{\LC\itm{label} \,\key{:}\, \Block \key{,} \ldots \RC }
+\end{array}
+\end{array}
+\]
+\fi}
+\end{tcolorbox}
+\caption{The abstract syntax of \LangXIf{} (extends \LangXInt{} shown in figure~\ref{arm-fig:x86-int-ast}).}
+\label{arm-fig:x86-1}
+\index{subject}{x86if@\LangXIf{} abstract syntax}
+\end{figure}
+
+The conditional branch $\key{b.}cc~\itm{label}$ also reads the flags:
+it jumps to \itm{label} if they satisfy the condition code $cc$;
+otherwise execution continues with the next instruction. For example,
+\code{cmp x0, x1} followed by \code{b.lt foo} jumps to \code{foo} if
+\code{x0} is less than \code{x1}. In its abstract syntax the condition
+code is separate from the instruction name:
+\JMPIF{\QUOTE{\code{lt}}}{\QUOTE{\code{foo}}}.
+\python{The instruction $\key{b}~\itm{label}$ jumps unconditionally;
+  its abstract syntax is $\JMP{\itm{label}}$.}\racket{The
+  unconditional jump $\key{b}~\itm{label}$ is the one of
+  chapter~\ref{ch:Lvar}, $\JMP{\itm{label}}$.}
+\end{arch}
 
 \section{Shrink the \LangIf{} Language}
 \label{sec:shrink-Lif}
@@ -12955,6 +13103,58 @@ example would be as follows:
 Notice that the \key{slt} instruction is
 redundant, because the branch instruction can compare \code{x} with $1$ itself.
 \end{arch}
+\begin{arch}[paragraph]{arm}
+As a motivating example, consider the following \LangIfANF{} program that has an
+\key{if} expression nested in the condition of another \key{if}:%
+\python{\footnote{Programmers rarely write nested \code{if}
+    expressions, but they do write nested expressions involving
+    logical \code{and}, which, as we have seen, translates to
+    \code{if}.}}
+% cond_test_41.rkt, if_lt_eq.py
+\begin{center}
+\begin{minipage}{0.96\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (if (if (< x 1) (eq? x 0)  (eq? x 2))
+        (+ y 2)
+        (+ y 10))))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+ x = input_int()
+ y = input_int()
+ tmp.0 = y + 2 if (x == 0 if x < 1 else x == 2) else y + 10
+ print(tmp.0)
+\end{lstlisting}
+\fi}
+\end{minipage}
+\end{center}
+%
+The naive way to compile \key{if} and the comparison operations would
+be to handle each of them in isolation, regardless of their context.
+Each comparison would be translated into a \key{cmp} instruction
+followed by a \key{cset} instruction that puts the Boolean result in a
+register, and each \key{if} would compare that Boolean with $1$ and
+branch on the outcome. The generated code for the inner \key{if} in
+this example would be as follows:
+\begin{center}
+\begin{minipage}{0.96\textwidth}
+\begin{lstlisting}
+  cmp x, #1
+  cset tmp, lt
+  cmp tmp, #1
+  b.eq then_branch_1
+  b else_branch_1
+\end{lstlisting}
+\end{minipage}
+\end{center}
+Notice that the \key{cset} instruction and the second \key{cmp} are
+redundant, because a \key{b.lt} instruction can read the flags that
+the first \key{cmp} sets.
+\end{arch}
 
 \begin{arch}[paragraph]{x86}
 Our goal is to compile \key{if} expressions so that the relevant
@@ -13019,6 +13219,54 @@ For example, we want to generate the following code for the inner
 \end{center}
 (Branches compare registers only, so instruction selection puts the
 $1$ in a scratch register, as we see in section~\ref{sec:select-Lif}.)
+One way to achieve this goal is to reorganize the code at the level of
+\LangIfANF{}, pushing the outer \key{if} inside the inner one, yielding
+the following code:
+\begin{center}
+\begin{minipage}{0.96\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+(let ([x (read)])
+  (let ([y (read)])
+    (if (< x 1)
+      (if (eq? x 0)
+        (+ y 2)
+        (+ y 10))
+      (if (eq? x 2)
+        (+ y 2)
+        (+ y 10)))))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+ x = input_int()
+ y = input_int()
+ tmp.0 = ((y + 2) if x == 0 else (y + 10)) \
+         if (x < 1) \
+         else ((y + 2) if (x == 2) else (y + 10))
+ print(tmp.0)
+\end{lstlisting}
+\fi}
+\end{minipage}
+\end{center}
+Unfortunately, this approach duplicates the two branches from the
+outer \code{if}, and a compiler must never duplicate code!  After all,
+the two branches could be very large expressions.
+\end{arch}
+\begin{arch}[paragraph]{arm}
+Our goal is to compile \key{if} expressions so that the relevant
+comparison instruction appears directly before the conditional jump.
+For example, we want to generate the following code for the inner
+\code{if}:
+\begin{center}
+\begin{minipage}{0.96\textwidth}
+\begin{lstlisting}
+  cmp x, #1
+  b.lt then_branch_1
+  b else_branch_1
+\end{lstlisting}
+\end{minipage}
+\end{center}
 One way to achieve this goal is to reorganize the code at the level of
 \LangIfANF{}, pushing the outer \key{if} inside the inner one, yielding
 the following code:
@@ -13969,6 +14217,56 @@ that each of them is moved to or from. They can share it because they
 do not interfere, since \code{tmp.0} is dead by the time \code{tmp.1}
 is assigned.
 \end{arch}
+\begin{arch}[paragraph]{arm}
+% Generated by python-compiler 3ea1774 cond_arm.ConditionalsArm on
+% eq_input.py.
+\begin{transformation}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.2:
+    %x0 = tmp.1
+    print(%x0)
+    return 0
+block.3:
+    tmp.1 = 42
+    goto block.2
+block.4:
+    tmp.1 = 0
+    goto block.2
+start:
+    %x0 = input_int()
+    tmp.0 = %x0
+    if tmp.0 == 1:
+      goto block.3
+    else:
+      goto block.4
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.2:
+    %x0 = %x0
+    print(%x0)
+    return 0
+block.3:
+    %x0 = 42
+    goto block.2
+block.4:
+    %x0 = 0
+    goto block.2
+start:
+    %x0 = input_int()
+    %x0 = %x0
+    if %x0 == 1:
+      goto block.3
+    else:
+      goto block.4
+\end{lstlisting}
+\end{transformation}
+Both \code{tmp.0} and \code{tmp.1} are placed in \code{x0}, because
+\code{x0} is the register with the lowest color and also the register
+that each of them is moved to or from. They can share it because they
+do not interfere, since \code{tmp.0} is dead by the time \code{tmp.1}
+is assigned.
+\end{arch}
 \fi}
 {\if\edition\racketEd
 \section{Register Allocation}
@@ -14157,6 +14455,42 @@ start:
 \end{lstlisting}
 \end{transformation}
 The variable \code{tmp.1} is placed in \code{a0}, because \code{a0} is
+the register with the lowest color and also the register that
+\code{tmp.1} is moved from.
+\end{arch}
+\begin{arch}[paragraph]{arm}
+% Generated by course-compiler 54d6f70 (cond-passes of arm.rkt) on
+% cond_test_20.rkt.
+\begin{transformation}
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %x0 = (read);
+    tmp.1 = %x0;
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    %x0 = (read);
+    %x0 = %x0;
+    if (eq? %x0 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\end{transformation}
+The variable \code{tmp.1} is placed in \code{x0}, because \code{x0} is
 the register with the lowest color and also the register that
 \code{tmp.1} is moved from.
 \end{arch}
@@ -14804,6 +15138,292 @@ conclusion:
 \label{riscv-fig:if-example-x86}
 \end{figure}
 \end{arch}
+\begin{arch}[subsection]{arm}
+For translating statements, we discuss some of the cases. As in
+chapter~\ref{ch:Lvar}, we let $\Arg$, $\Arg_1$, and $\Arg_2$ be the
+translations of the atoms $\Atm$, $\Atm_1$, and $\Atm_2$. The new
+instructions follow the same rules as \code{add} in
+section~\ref{sec:select-Lvar}: operands in memory are loaded into
+scratch registers, and a destination in memory is computed in a
+scratch register and then stored. The \code{not} operation becomes an
+exclusive-or with $1$, as we discussed in section~\ref{sec:x86-if}.
+\[
+\CASSIGN{\Var}{\CUNIOP{\key{not}}{\Atm}}
+\qquad\Rightarrow\qquad
+\key{eor}~\Var\key{,}~\Arg\key{,}~\key{\#}1
+\]
+An assignment of a comparison becomes a \key{cmp} instruction, which
+sets the flags, followed by a \key{cset} instruction, which reads
+them:\\
+{\if\edition\racketEd
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+|$\Var$| = (< |$\Atm_1$| |$\Atm_2$|);
+
+|$\Var$| = (eq? |$\Atm_1$| |$\Atm_2$|);
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$
+&
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+cmp |$\Arg_1$|, |$\Arg_2$|
+cset |$\Var$|, lt
+cmp |$\Arg_1$|, |$\Arg_2$|
+cset |$\Var$|, eq
+\end{lstlisting}
+\end{minipage}
+\end{tabular}  \\
+\fi}
+{\if\edition\pythonEd
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+|$\Var$| = |$\Atm_1$| < |$\Atm_2$|
+
+|$\Var$| = |$\Atm_1$| == |$\Atm_2$|
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$
+&
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+cmp |$\Arg_1$|, |$\Arg_2$|
+cset |$\Var$|, lt
+cmp |$\Arg_1$|, |$\Arg_2$|
+cset |$\Var$|, eq
+\end{lstlisting}
+\end{minipage}
+\end{tabular}  \\
+\fi}
+The other comparisons use the condition codes \key{le}, \key{gt},
+and \key{ge}\python{, and \key{ne} for \code{!=}}. The first operand
+of \key{cmp} must be a register, and the second must be a register or
+an immediate that fits in 12 bits (possibly shifted by 12 bits), as
+for \key{add}. If $\Atm_1$ is an integer and $\Atm_2$ is not, the
+operands are swapped and the condition code reversed, because
+$\Atm_1 < \Atm_2$ is the same as $\Atm_2 > \Atm_1$: \key{lt} and
+\key{gt} trade places, as do \key{le} and \key{ge}, while
+\key{eq}\python{ and \key{ne}} stay as they are. Any other operand
+that \key{cmp} does not accept is loaded into a scratch register,
+\code{x9} for the first operand and \code{x10} for the second.
+\racket{For example, if \code{x.1} is in \code{x19} and \code{y.2} in
+\code{x1}, then \code{a.3 = (<= x.1 y.2);} with \code{a.3} in
+\code{x0} becomes \code{cmp x19, x1} followed by
+\code{cset x0, le}.}\python{For example, if \code{x} is in \code{x19}
+and \code{y} in \code{x1}, then \code{a = x <= y} with \code{a} in
+\code{x0} becomes \code{cmp x19, x1} followed by \code{cset x0, le}.}
+% Generated by course-compiler 54d6f70 (cond-passes of arm.rkt) and
+% python-compiler 3ea1774 cond_arm.ConditionalsArm.
+
+%
+A \key{goto} statement becomes a jump instruction.
+\[
+  \key{goto}\; \ell\racket{\key{;}} \quad \Rightarrow \quad
+  \key{b}\;\ell
+\]
+%
+An \key{if} statement becomes a \key{cmp} instruction followed by a
+conditional branch (for the \emph{then} branch), which reads the
+flags that \key{cmp} sets, and the fall-through is to a jump (for the
+\emph{else} branch).\\
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+if |$\CEQ{\Atm_1}{\Atm_2}$||$\python{\key{:}}$|
+    goto |$\ell_1$||$\racket{\key{;}}$|
+else|$\python{\key{:}}$|
+    goto |$\ell_2$||$\racket{\key{;}}$|
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow$
+&
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+cmp |$\Arg_1$|, |$\Arg_2$|
+b.eq |$\ell_1$|
+b |$\ell_2$|
+\end{lstlisting}
+\end{minipage}
+\end{tabular}  \\
+The other comparisons use the other condition codes, and the
+\key{cmp} follows the same rules as in an assignment, including the
+swap of an integer first operand. For example,
+\racket{\code{if (eq? tmp.1 1)} in figure~\ref{arm-fig:if-example-x86},
+with \code{tmp.1} in \code{x0}, becomes \code{cmp x0, \#1} followed by
+\code{b.eq block.2}, and \code{if (eq? b.4 \#f)}, with \code{b.4} in
+\code{x1}, becomes \code{cmp x1, \#0} followed by
+\code{b.eq block.8}. In the program
+\code{(let ([x (read)]) (if (< 1 x) 42 0))}, the statement
+\code{if (< 1 x.1)}, with \code{x.1} in \code{x0}, becomes
+\code{cmp x0, \#1} followed by
+\code{b.gt block.2}.}\python{\code{if tmp.0 == 1:} in
+figure~\ref{arm-fig:if-example-x86}, with \code{tmp.0} in \code{x0},
+becomes \code{cmp x0, \#1} followed by \code{b.eq block.3}, and
+\code{if b == False:}, with \code{b} in \code{x1}, becomes
+\code{cmp x1, \#0} followed by \code{b.eq block.4}. In the program
+\code{print(42 if 1 < x else 0)}, where \code{x = input\_int()}, the
+statement \code{if 1 < x:}, with \code{x} in \code{x0}, becomes
+\code{cmp x0, \#1} followed by \code{b.gt block.2}.}
+% The last example: progs/ch4-lt.rkt and pyprogs/ch4_lt.py of phase-b,
+% compiled by the same compilers.
+
+Regarding the \key{return} statement, we recommend treating it
+as an assignment to the \key{x0} register followed by a jump to the
+conclusion of the \code{main} function. (See the beginning of this section
+for more about the conclusion of \code{main}.)
+
+
+Figure~\archref{fig:if-example-x86} shows a simple example program in
+\LangIf{} translated to \TargetArchs, showing the results of
+\code{explicate\_control} and of \code{select\_instructions}, which is
+the final \TargetArchs{} assembly.
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+% cond_test_20.rkt: the outputs of explicate-control and
+% select-instructions of course-compiler 54d6f70 (cond-passes of
+% arm.rkt).
+\begin{lstlisting}
+(if (eq? (read) 1) 42 0)
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}
+block.3:
+    return 0;
+block.2:
+    return 42;
+start:
+    tmp.1 = (read);
+    if (eq? tmp.1 1)
+       goto block.2;
+    else
+       goto block.3;
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow\qquad$
+\begin{minipage}{0.42\textwidth}
+\begin{lstlisting}
+    .globl main
+    .align 2
+main:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    b start
+
+    .align 2
+block.3:
+    mov x0, #0
+    b conclusion
+
+    .align 2
+block.2:
+    mov x0, #42
+    b conclusion
+
+    .align 2
+start:
+    bl read_int
+    cmp x0, #1
+    b.eq block.2
+    b block.3
+
+    .align 2
+conclusion:
+    ldp x29, x30, [sp], #16
+    ret
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
+\begin{tabular}{lll}
+\begin{minipage}{0.41\textwidth}
+% cond_test_20.rkt, eq_input.py
+% Generated by python-compiler 3ea1774 cond_arm.ConditionalsArm:
+% the outputs of explicate_control and select_instructions.
+\begin{lstlisting}
+print(42 if input_int() == 1
+      else 0)
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}
+block.2:
+    print(tmp.1)
+    return 0
+block.3:
+    tmp.1 = 42
+    goto block.2
+block.4:
+    tmp.1 = 0
+    goto block.2
+start:
+    tmp.0 = input_int()
+    if tmp.0 == 1:
+      goto block.3
+    else:
+      goto block.4
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow\qquad$
+\begin{minipage}{0.42\textwidth}
+\begin{lstlisting}
+    .align 2
+block.2:
+    bl print_int
+    mov x0, #0
+    b conclusion
+
+    .align 2
+block.3:
+    mov x0, #42
+    b block.2
+
+    .align 2
+block.4:
+    mov x0, #0
+    b block.2
+
+    .align 2
+start:
+    bl read_int
+    cmp x0, #1
+    b.eq block.3
+    b block.4
+
+    .globl main
+    .align 2
+main:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    b start
+
+    .align 2
+conclusion:
+    ldp x29, x30, [sp], #16
+    ret
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+\end{tcolorbox}
+
+  \caption{Example compilation of an \key{if} expression to ARM, showing
+  the results of \code{explicate\_control} and of
+  \code{select\_instructions} (after register allocation has placed
+  \racket{\code{tmp.1}}\python{\code{tmp.0} and \code{tmp.1}} in
+  \code{x0}), which is the final ARM assembly code.}
+\label{arm-fig:if-example-x86}
+\end{figure}
+\end{arch}
 
 \begin{exercise}\normalfont\normalsize
 Expand your \code{select\_instructions} pass to handle the new
@@ -14820,6 +15440,10 @@ Add the following entry to the list of \code{passes} in
 \begin{arch}{riscv}
 For RISC-V, put \code{\#f} in place of \code{interp-x86-1}, because
 the support code has no interpreter for RISC-V programs.
+\end{arch}
+\begin{arch}{arm}
+For ARM, put \code{\#f} in place of \code{interp-x86-1}, because
+the support code has no interpreter for ARM programs.
 \end{arch}
 \fi}
 %
@@ -15469,6 +16093,67 @@ start:
   figure~\ref{riscv-fig:if-example-x86} on the left, and the result of
   merging \code{block.4} into \code{start} on the right.}
 \label{riscv-fig:remove-jumps}
+\end{figure}
+
+\end{arch}
+\begin{arch}[subsubsection]{arm}
+Figure~\archref{fig:remove-jumps} shows the output of
+\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
+on the left and the result of this
+optimization on the right.
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+\begin{tabular}{lll}
+\begin{minipage}{0.42\textwidth}
+% eq_input.py: the output of select_instructions of python-compiler
+% 3ea1774 cond_arm.ConditionalsArm, without the .align 2 directives
+% and the main and conclusion blocks. The right side merges block.4
+% into start by hand (the compiler has no remove_jumps pass).
+\begin{lstlisting}
+block.2:
+    bl print_int
+    mov x0, #0
+    b conclusion
+block.3:
+    mov x0, #42
+    b block.2
+block.4:
+    mov x0, #0
+    b block.2
+start:
+    bl read_int
+    cmp x0, #1
+    b.eq block.3
+    b block.4
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow\qquad$
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+block.2:
+    bl print_int
+    mov x0, #0
+    b conclusion
+block.3:
+    mov x0, #42
+    b block.2
+start:
+    bl read_int
+    cmp x0, #1
+    b.eq block.3
+    mov x0, #0
+    b block.2
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\end{tcolorbox}
+
+\caption{Merging basic blocks by removing unnecessary jumps: the
+  output of \code{select\_instructions} for the program of
+  figure~\ref{arm-fig:if-example-x86} on the left, and the result of
+  merging \code{block.4} into \code{start} on the right.}
+\label{arm-fig:remove-jumps}
 \end{figure}
 
 \end{arch}
