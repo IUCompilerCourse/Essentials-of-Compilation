@@ -36,5 +36,6 @@ implementation of the compiler and the full test suite.
 11. Wisconsin Lutheran College
 12. University of Tuebingen
 13. Worcester Polytechnic Institute
+14. University of Massachusetts Amherst
 
 Instructors, please let me know if you plan to use this book in your course!
