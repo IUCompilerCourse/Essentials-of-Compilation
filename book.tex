@@ -17565,7 +17565,6 @@ off the instruction for moving the result into the left-hand side.
 Figure~\ref{fig:Lwhile-passes} provides an overview of all the passes needed
 for the compilation of \LangLoop{}.
 
-{\if\edition\pythonEd\pythonColor
 \section{Challenge: Spill Costs and Eviction}
 \label{sec:spill-costs}
 \index{subject}{spill cost}
@@ -17581,6 +17580,26 @@ matters more, because a use inside a loop happens on every
 iteration. Consider the following program, whose loop adds \code{b}
 to \code{s} and \code{s} to \code{t}, \code{n} times. The comments
 give the spill cost of each variable, which we define below.
+\if\edition\racketEd
+\begin{lstlisting}
+(let ([a (read)])            ; spill cost 2
+  (let ([b (read)])          ; spill cost 12
+    (let ([n (read)])        ; spill cost 31
+      (let ([s 0])           ; spill cost 32
+        (let ([t 0])         ; spill cost 22
+          (begin
+            (while (> n 0)
+              (begin
+                (set! t (+ t s))
+                (set! s (+ s b))
+                (set! n (- n 1))))
+            (+ (+ s t) (+ a b))))))))
+\end{lstlisting}
+The \code{uniquify} pass renames these variables to \code{a.1},
+\code{b.2}, \code{n.3}, \code{s.4}, and \code{t.5}, but we refer to
+them by their names in the program.
+\fi
+\if\edition\pythonEd
 \begin{lstlisting}
 a = input_int()        # spill cost 2
 b = input_int()        # spill cost 12
@@ -17594,6 +17613,7 @@ while n > 0:
 print(s + t)
 print(a + b)
 \end{lstlisting}
+\fi
 Suppose that only three registers are available for allocation: two
 caller-saved registers and one callee-saved register. The variables
 \code{a} and \code{b} are live across calls, so they interfere with
@@ -17610,15 +17630,72 @@ cost and with eviction.
 % compiler loop for DSATUR, loop with the tie variant of
 % experiments/spill-costs/allocators.py, and loop_ch (b3/ch5/spill.py of
 % phase-b), in the order the compiler prints the blocks.
+% The Racket listings are the loop blocks of phase-b/progs/spill_costs.rkt,
+% compiled by course-compiler 74a94cf (loop-passes,
+% use-minimal-set-of-registers!): DSATUR as it is, and the other two with
+% the color-graph of phase-b/cc-spill/register_allocator.rkt
+% (SPILL_VARIANT=tie and evict, a port of python-compiler's
+% loop_challenge.py; b11/variants.sh), in the order the compiler prints
+% the blocks.
 \begin{arch}[paragraph]{x86}
 The registers are \code{rsi}, \code{rdi}, and \code{rbx}. DSATUR
 spills \code{b} and \code{t}, so the loop makes three memory accesses
 in each iteration: \code{addq \%rdi, -24(\%rbp)} reads and writes
-\code{t}, and \code{s = s + b} reads \code{b}. Breaking ties by spill
+\code{t}, and \racket{\code{(set! s (+ s b))}}\python{\code{s = s + b}}
+reads \code{b}. Breaking ties by spill
 cost spills \code{a} and \code{t} instead, which leaves two accesses:
 \code{addq \%rsi, -24(\%rbp)} reads and writes \code{t}. With
 eviction, \code{t} gets \code{rbx}, \code{a} and \code{b} are spilled,
 and one access is left, the read of \code{b}.
+\if\edition\racketEd
+\begin{center}
+\begin{minipage}[t]{0.32\textwidth}
+DSATUR
+\begin{lstlisting}
+loop.15:
+    cmpq $0, %rsi
+    jg block.17
+    jmp block.16
+block.17:
+    addq %rdi, -24(%rbp)
+    addq -16(%rbp), %rdi
+    subq $1, %rsi
+    jmp loop.15
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+ties broken by spill cost
+\begin{lstlisting}
+loop.15:
+    cmpq $0, %rdi
+    jg block.17
+    jmp block.16
+block.17:
+    addq %rsi, -24(%rbp)
+    addq %rbx, %rsi
+    subq $1, %rdi
+    jmp loop.15
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+with eviction
+\begin{lstlisting}
+loop.15:
+    cmpq $0, %rdi
+    jg block.17
+    jmp block.16
+block.17:
+    addq %rsi, %rbx
+    addq -24(%rbp), %rsi
+    subq $1, %rdi
+    jmp loop.15
+\end{lstlisting}
+\end{minipage}
+\end{center}
+\fi
+\if\edition\pythonEd
 \begin{center}
 \begin{minipage}[t]{0.32\textwidth}
 DSATUR
@@ -17665,6 +17742,7 @@ loop.2:
 \end{lstlisting}
 \end{minipage}
 \end{center}
+\fi
 \end{arch}
 
 \begin{arch}[paragraph]{riscv}
@@ -17675,6 +17753,58 @@ each iteration: a load and a store of \code{t} and a load of
 instead, which leaves a load and a store of \code{t}. With eviction,
 \code{t} gets \code{s1}, \code{a} and \code{b} are spilled, and one
 load is left, the load of \code{b}.
+\if\edition\racketEd
+\begin{center}
+\begin{minipage}[t]{0.32\textwidth}
+DSATUR
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+loop.15:
+    blt zero, a0, block.17
+    j block.16
+block.17:
+    ld t0, -24(fp)
+    add t0, t0, a1
+    sd t0, -24(fp)
+    ld t1, -16(fp)
+    add a1, a1, t1
+    addi a0, a0, -1
+    j loop.15
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+ties broken by spill cost
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+loop.15:
+    blt zero, a1, block.17
+    j block.16
+block.17:
+    ld t0, -24(fp)
+    add t0, t0, a0
+    sd t0, -24(fp)
+    add a0, a0, s1
+    addi a1, a1, -1
+    j loop.15
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+with eviction
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+loop.15:
+    blt zero, a1, block.17
+    j block.16
+block.17:
+    add s1, s1, a0
+    ld t1, -24(fp)
+    add a0, a0, t1
+    addi a1, a1, -1
+    j loop.15
+\end{lstlisting}
+\end{minipage}
+\end{center}
+\fi
+\if\edition\pythonEd
 \begin{center}
 \begin{minipage}[t]{0.33\textwidth}
 DSATUR
@@ -17724,6 +17854,7 @@ loop.2:
 \end{lstlisting}
 \end{minipage}
 \end{center}
+\fi
 \end{arch}
 \begin{arch}[paragraph]{arm}
 The registers are \code{x0}, \code{x1}, and \code{x19}. DSATUR spills
@@ -17733,6 +17864,61 @@ each iteration: a load and a store of \code{t} and a load of
 instead, which leaves a load and a store of \code{t}. With eviction,
 \code{t} gets \code{x19}, \code{a} and \code{b} are spilled, and one
 load is left, the load of \code{b}.
+\if\edition\racketEd
+\begin{center}
+\begin{minipage}[t]{0.32\textwidth}
+DSATUR
+\begin{lstlisting}
+loop.15:
+    cmp x0, #0
+    b.gt block.17
+    b block.16
+block.17:
+    ldr x9, [x29, #-24]
+    add x9, x9, x1
+    str x9, [x29, #-24]
+    ldr x10, [x29, #-16]
+    add x1, x1, x10
+    sub x0, x0, #1
+    b loop.15
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+ties broken by spill cost
+\begin{lstlisting}
+loop.15:
+    cmp x1, #0
+    b.gt block.17
+    b block.16
+block.17:
+    ldr x9, [x29, #-24]
+    add x9, x9, x0
+    str x9, [x29, #-24]
+    add x0, x0, x19
+    sub x1, x1, #1
+    b loop.15
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+with eviction
+\begin{lstlisting}
+loop.15:
+    cmp x1, #0
+    b.gt block.17
+    b block.16
+block.17:
+    add x19, x19, x0
+    ldr x10, [x29, #-24]
+    add x0, x0, x10
+    sub x1, x1, #1
+    b loop.15
+\end{lstlisting}
+\end{minipage}
+\end{center}
+\fi
+\if\edition\pythonEd
 \begin{center}
 \begin{minipage}[t]{0.33\textwidth}
 DSATUR
@@ -17785,6 +17971,7 @@ loop.2:
 \end{lstlisting}
 \end{minipage}
 \end{center}
+\fi
 \end{arch}
 
 \subsection{Spill Costs}
@@ -17801,6 +17988,63 @@ reach itself, which a depth-first search that starts at the
 successors of the block determines. The number $10$ stands for the
 unknown number of iterations of a loop.
 
+\if\edition\racketEd
+In the example, the output of \code{lower\_calls} has the following
+blocks besides \code{start}, which reads \code{a}, \code{b}, and
+\code{n} and sets \code{s} and \code{t} to $0$. Because the program
+assigns to \code{n}, \code{s}, and \code{t}, each read of them is a
+\code{get!} (section~\ref{sec:uncover-get-bang}), which
+\code{remove\_complex\_operands} binds to a temporary, such as
+\code{tmp.7}.
+% The blocks other than start of phase-b/progs/spill_costs.rkt after
+% lower-calls, course-compiler 74a94cf (loop-passes), the same on x86,
+% RISC-V, and ARM.
+\begin{center}
+\begin{minipage}[t]{0.45\textwidth}
+\begin{lstlisting}
+loop.15:
+    tmp.6 = n.3;
+    if (> tmp.6 0)
+       goto block.17;
+    else
+       goto block.16;
+block.17:
+    tmp.7 = t.5;
+    tmp.8 = s.4;
+    t.5 = (+ tmp.7 tmp.8);
+    tmp.9 = s.4;
+    s.4 = (+ tmp.9 b.2);
+    tmp.10 = n.3;
+    n.3 = (- tmp.10 1);
+    goto loop.15;
+\end{lstlisting}
+\end{minipage}
+\begin{minipage}[t]{0.45\textwidth}
+\begin{lstlisting}
+block.16:
+    tmp.11 = s.4;
+    tmp.12 = t.5;
+    tmp.13 = (+ tmp.11 tmp.12);
+    tmp.14 = (+ a.1 b.2);
+    return (+ tmp.13 tmp.14);
+\end{lstlisting}
+\end{minipage}
+\end{center}
+The blocks \code{loop.15}, which tests \code{n}, and \code{block.17},
+the body of the loop, are on a cycle, and the other blocks are not.
+The variable \code{n} is written in \code{start} ($1$), read by
+\code{tmp.6 = n.3;} and \code{tmp.10 = n.3;} ($20$), and written by
+\code{n.3 = (- tmp.10 1);} ($10$), so its spill cost is $31$. The
+variable \code{s} is written in \code{start} ($1$), read by
+\code{tmp.8 = s.4;} and \code{tmp.9 = s.4;} ($20$), written by
+\code{s.4 = (+ tmp.9 b.2);} ($10$), and read by \code{tmp.11 = s.4;}
+($1$), for a cost of $32$. In the same way, \code{t} costs
+$1 + 20 + 1 = 22$ and \code{b} costs $1 + 10 + 1 = 12$, and \code{a},
+which is written once and read once, costs $2$. Each temporary is
+written once and read once, so it costs $20$ in the loop and $2$ in
+\code{block.16}.
+\fi
+\if\edition\pythonEd
 In the example, the blocks \code{loop.2}, which tests \code{n > 0},
 and \code{block.3}, the body of the loop, are on a cycle, and the other
 blocks are not. The variable \code{n} is written once before the loop
@@ -17811,6 +18055,7 @@ blocks are not. The variable \code{n} is written once before the loop
 the loop ($1$), for a cost of $32$. In the same way, \code{t} costs
 $1 + 20 + 1 = 22$ and \code{b} costs $1 + 10 + 1 = 12$, and \code{a},
 which is written once and read once, costs $2$.
+\fi
 
 \subsection{Breaking Ties by Spill Cost}
 
@@ -17822,7 +18067,7 @@ compared lexicographically.
 
 \begin{arch}[paragraph]{x86}
 In the example, \code{a} and \code{b} interfere with \code{rax}, which
-the later calls to \code{input\_int} write, and with \code{rsi} and
+the later calls to \racket{\code{read}}\python{\code{input\_int}} write, and with \code{rsi} and
 \code{rdi}, so they come first, both with saturation $3$.
 \end{arch}
 
@@ -17848,6 +18093,17 @@ broken by spill cost, \code{s} ($32$) goes first, then \code{n}
 ($31$), and \code{t} ($22$) again finds no free register. So the two
 differ only in whether \code{a} or \code{b} is spilled, which is the
 difference between two and three memory accesses per iteration.
+\if\edition\racketEd
+The temporaries \code{tmp.6} to \code{tmp.10} of the loop also
+interfere with \code{a} and \code{b}, but none of them gets ahead of
+\code{n}, \code{s}, or \code{t}: each tie goes to the variable, by
+name because \code{n.3}, \code{s.4}, and \code{t.5} come before the
+names that start with \code{tmp}, and by spill cost because a
+temporary costs only $20$. So the temporaries are colored
+afterward, and move biasing gives each of them the home of the
+variable that it copies, such as the home of \code{t} to
+\code{tmp.7}.
+\fi
 
 \subsection{Eviction}
 
@@ -17872,6 +18128,24 @@ from the point where \code{t} finds no free register.
   ($31$) are not less than that of \code{t} ($22$), but $12$, the cost
   of \code{b}, is. So \code{t} evicts \code{b} and takes the
   callee-saved register.
+\if\edition\racketEd
+\item The variable \code{b} goes back into the queue. Its neighbors
+  that are still in the queue and do not interfere with \code{t} no
+  longer see the callee-saved register. One of them is \code{tmp.7},
+  which copies \code{t} and so does not interfere with it. Its
+  saturation goes down from $4$ (the registers of \code{s} and
+  \code{n}, the callee-saved register, and the stack location of
+  \code{a}) to $3$.
+\item The variable \code{b} comes out of the queue again, because it
+  has the highest saturation, and finds no free register. Its neighbor
+  \code{t} holds the callee-saved register, and $22$ is not less than
+  $12$, so \code{b} gets a stack location. Now \code{tmp.7} sees the
+  stack location of \code{b}, so its saturation is $4$ again. Later,
+  move biasing gives \code{tmp.7} the callee-saved register of
+  \code{t}, so \code{t.5 = (+ tmp.7 tmp.8);} becomes a single
+  instruction that adds \code{s} to that register.
+\fi
+\if\edition\pythonEd
 \item The variable \code{b} goes back into the queue. One of its
   neighbors is still in the queue: \code{tmp.0}, the temporary that
   holds \code{s + t} for the first \code{print}. It interferes with
@@ -17885,12 +18159,29 @@ from the point where \code{t} finds no free register.
   location. Now \code{tmp.0} sees the stack locations of \code{a} and
   \code{b}, so its saturation is $2$ again, and later it gets a
   register.
+\fi
 \end{enumerate}
 
 As step 2 shows, when a holder loses its register, the saturation of
 its neighbors can go down: a neighbor that does not interfere with
 $v$, and has no other neighbor with that register, no longer sees the
-register. So the unavailable colors of the neighbors of the holder
+register.
+\if\edition\racketEd
+So the unavailable colors of the neighbors of the holder must be
+recomputed, and the priority queue needs an operation that moves an
+item toward the back of the queue, the
+opposite of \code{pqueue-decrease-key!}
+(figure~\ref{fig:priority-queue}). The file
+\code{priority\_queue.rkt} does not provide one, but the heap that it
+is built on, in \code{heap.rkt}, moves an item toward the back with
+its function \code{heapify-down}. (In the example, \code{b} has the
+highest saturation and comes out next anyway, so the result would be
+the same without this operation. In general, a heap in which the
+saturation of an item went down without the item moving can give out
+the variables in the wrong order.)
+\fi
+\if\edition\pythonEd
+So the unavailable colors of the neighbors of the holder
 must be recomputed, and the priority queue needs a
 \code{decrease\_key} operation next to \code{increase\_key}. The
 \code{PriorityQueue} in \code{priority\_queue.py} is a max-heap, so
@@ -17899,7 +18190,9 @@ must be recomputed, and the priority queue needs a
 saturation and comes out next anyway, so the result would be the same
 without \code{decrease\_key}. In general, a heap in which a key went
 down without the item moving can give out the variables in the wrong
-order.) If no eviction happens, then the allocator does exactly what
+order.)
+\fi
+If no eviction happens, then the allocator does exactly what
 it did with ties broken by spill cost alone.
 
 Eviction is also the central idea of the greedy register allocator of
@@ -17907,10 +18200,13 @@ LLVM~\citep{Olesen:2011aa}. It allocates the large live ranges first,
 a live range may evict assigned live ranges of lower spill weight,
 which go back into the queue, and a live range that can evict nothing
 may be split into smaller pieces instead of being spilled. Here
-eviction is added to DSATUR~\citep{Brelaz:1979eu} instead. On the benchmark
+eviction is added to DSATUR~\citep{Brelaz:1979eu} instead.
+\if\edition\pythonEd
+On the benchmark
 programs of the reference compiler, the two enhancements together
 reduce the memory accesses of the x86 code by about 10\% compared to
 plain DSATUR, but the running time by only about 1\%.
+\fi
 
 \begin{exercise}\normalfont\normalsize
 Compute the spill costs of the variables in \code{allocate\_registers},
@@ -17925,7 +18221,6 @@ other variables in turn. Explain why the allocator nevertheless
 terminates. Hint: spill costs are positive integers. Consider the sum
 of the spill costs of the variables that hold registers.
 \end{exercise}
-\fi}
 
 
 
