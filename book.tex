@@ -16919,6 +16919,112 @@ reads both. At this point our approximations have converged, so $m_2$ is the
 solution.
 
 \end{arch}
+\begin{arch}[paragraph]{arm}
+Let us return to the example of computing the sum of the first five
+positive integers. Here is the program after \code{lower\_calls},
+which is the program that the register allocator analyzes
+(section~\ref{sec:reg-alloc-pass-order}).
+\begin{center}
+% sum5.py (tests/loop/while-positive.py): the output of lower_calls of
+% python-compiler 3ea1774 loop_arm.WhileLoopsArm
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+block.1:
+    sum = (sum + i)
+    i = (i - 1)
+    goto loop.0
+
+block.2:
+    %x0 = sum
+    print(%x0)
+    return 0
+\end{lstlisting}
+\end{minipage}
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+loop.0:
+    if i > 0:
+      goto block.1
+    else:
+      goto block.2
+
+start:
+    sum = 0
+    i = 5
+    goto loop.0
+\end{lstlisting}
+\end{minipage}
+\end{center}
+Recall that liveness analysis works backward, starting at the end
+of each function. For this example we could start with \code{block.2}
+because it does not jump to another block, so nothing is live after
+its \code{return}. Its live-before set is therefore \code{\{sum\}}.
+%
+Next we might try to analyze \code{loop.0} or \code{block.1}, but
+\code{loop.0} jumps to \code{block.1} and vice versa, so it seems that
+we are stuck.
+
+The way out of this impasse is to realize that we can compute an
+underapproximation of each live-before set by starting with empty
+live-after sets.  By \emph{underapproximation}, we mean that the set
+contains only variables that are live for some execution of the
+program, but the set may be missing some variables that are live.
+Next, the underapproximations for each block can be improved by (1)
+updating the live-after set for each block using the approximate
+live-before sets from the other blocks, and (2) performing liveness
+analysis again on each block.  In fact, by iterating this process, the
+underapproximations eventually become the correct solutions!
+%
+This approach of iteratively analyzing a control-flow graph is
+applicable to many static analysis problems and goes by the name
+\emph{dataflow analysis}\index{subject}{dataflow analysis}.  It was invented by
+\citet{Kildall:1973vn} in his PhD thesis at the University of
+Washington.
+
+Let us apply this approach to the previously presented example. We use
+the empty set for the initial live-before set for each block. Let
+$m_0$ be the following mapping from label names to sets of locations
+(variables and registers):
+\begin{center}
+\begin{lstlisting}
+start: {}, loop.0: {}, block.1: {}, block.2: {}
+\end{lstlisting}
+\end{center}
+Using the above live-before approximations, we determine the
+live-after for each block and then apply liveness analysis to each
+block.  This produces our next approximation $m_1$ of the live-before
+sets.
+\begin{center}
+  \begin{lstlisting}
+start: {}, loop.0: {i}, block.1: {i, sum}, block.2: {sum}
+\end{lstlisting}
+\end{center}
+
+For the second round, the live-after for \code{start} is the
+current live-before for \code{loop.0}, which is \code{\{i\}}.  Therefore
+the liveness analysis for \code{start} computes the empty set. The
+live-after for \code{loop.0} is the union of the live-before sets for
+\code{block.1} and \code{block.2}, which is \code{\{i, sum\}}.
+So the liveness analysis for \code{loop.0} computes \code{\{i, sum\}}.
+The live-after for \code{block.1} is the live-before for
+\code{loop.0} (from the previous iteration), which is \code{\{i\}}.
+So the liveness analysis for \code{block.1} remains \code{\{i, sum\}}.
+Together these yield the following approximation $m_2$ of
+the live-before sets:
+\begin{center}
+  \begin{lstlisting}
+start: {}, loop.0: {i, sum}, block.1: {i, sum}, block.2: {sum}
+\end{lstlisting}
+\end{center}
+In the preceding iteration, only \code{loop.0} changed, so we can
+limit our attention to \code{start} and \code{block.1}, the two
+blocks that jump to \code{loop.0}. Analyzing them again with the
+live-after set \code{\{i, sum\}} does not change their live-before
+sets, because \code{start} assigns both variables and \code{block.1}
+reads both. At this point our approximations have converged, so $m_2$ is the
+solution.
+
+\end{arch}
 \fi}
 
 This iteration process is guaranteed to converge to a solution by the
@@ -17730,6 +17836,71 @@ block.3:
 \end{minipage}
 \end{center}
 \end{arch}
+\begin{arch}[paragraph]{arm}
+The registers are \code{x0}, \code{x1}, and \code{x19}. DSATUR spills
+\code{b} and \code{t}, so the loop makes three loads and stores in
+each iteration: a load and a store of \code{t} and a load of
+\code{b}. Breaking ties by spill cost spills \code{a} and \code{t}
+instead, which leaves a load and a store of \code{t}. With eviction,
+\code{t} gets \code{x19}, \code{a} and \code{b} are spilled, and one
+load is left, the load of \code{b}.
+% tests/loop/spill_costs.py compiled by python-compiler 3ea1774 with
+% --small-register-set for ARM: the compiler loop, loop with the tie
+% variant of experiments/spill-costs/allocators.py, and loop_ch
+% (b3/ch5/spill.py of phase-b).
+\begin{center}
+\begin{minipage}[t]{0.33\textwidth}
+DSATUR
+\begin{lstlisting}
+loop.2:
+    cmp x0, #0
+    b.gt block.3
+    b block.4
+block.3:
+    ldr x9, [x29, #-24]
+    add x9, x9, x1
+    str x9, [x29, #-24]
+    ldr x10, [x29, #-16]
+    add x1, x1, x10
+    sub x0, x0, #1
+    b loop.2
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.33\textwidth}
+ties broken by spill cost
+\begin{lstlisting}
+loop.2:
+    cmp x1, #0
+    b.gt block.3
+    b block.4
+block.3:
+    ldr x9, [x29, #-24]
+    add x9, x9, x0
+    str x9, [x29, #-24]
+    add x0, x0, x19
+    sub x1, x1, #1
+    b loop.2
+\end{lstlisting}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.33\textwidth}
+with eviction
+\begin{lstlisting}
+loop.2:
+    cmp x1, #0
+    b.gt block.3
+    b block.4
+block.3:
+    add x19, x19, x0
+    ldr x10, [x29, #-24]
+    add x0, x0, x10
+    sub x1, x1, #1
+    b loop.2
+\end{lstlisting}
+\end{minipage}
+\end{center}
+\end{arch}
 
 \subsection{Spill Costs}
 
@@ -17773,6 +17944,10 @@ the later calls to \code{input\_int} write, and with \code{rsi} and
 \begin{arch}[paragraph]{riscv}
 In the example, \code{a} and \code{b} interfere with \code{a0} and
 \code{a1}, so they come first, both with saturation $2$.
+\end{arch}
+\begin{arch}[paragraph]{arm}
+In the example, \code{a} and \code{b} interfere with \code{x0} and
+\code{x1}, so they come first, both with saturation $2$.
 \end{arch}
 
 Plain DSATUR breaks this tie by name, so \code{a} goes first and
