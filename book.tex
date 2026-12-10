@@ -19634,6 +19634,90 @@ Variable \key{init.3} was spilled to the root stack, at
 \code{-8(\%s11)}, because its type is \key{tuple[int]} and it is live
 during a call to \key{collect}.
 \end{arch}
+\begin{arch}[paragraph]{arm}
+The root stack pointer is \code{x28}, so the home of the first spill
+is \code{-8(\%x28)}.
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/tuple/get_get.py: the output of allocate_registers of
+% python-compiler 3ea1774 tuples_arm.TuplesArm (without the blank line that
+% the printer puts after collect(16)).
+\begin{tabular}{@{}ll@{}}
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.8:
+    %x0 = allocate(1,tuple[tuple[int]])
+    %x0[0] = -8(%x28)
+    %x0 = %x0
+    %x0 = %x0[0]
+    %x0 = %x0[0]
+    %x0 = %x0
+    print(%x0)
+    return 0
+
+block.9:
+    collect(16)
+    goto block.8
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.10:
+    %x0 = allocate(1,tuple[int])
+    %x0[0] = %x19
+    %x0 = %x0
+    -8(%x28) = %x0
+    %x0 = (free_ptr + 16)
+    if %x0 < fromspace_end:
+      goto block.8
+    else:
+      goto block.9
+
+block.11:
+    collect(16)
+    goto block.10
+
+start:
+    %x19 = 42
+    %x0 = (free_ptr + 16)
+    if %x0 < fromspace_end:
+      goto block.10
+    else:
+      goto block.11
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\end{tcolorbox}
+
+\caption{Output of \code{allocate\_registers} on the running example:
+  the output of \code{lower\_calls}, which is the
+  \code{explicate\_control} output of
+  figure~\ref{fig:explicate-control-output-gc} with
+  \code{\%x0 = tmp.7} before the \code{print}, with each variable
+  replaced by its home.}
+\label{arm-fig:reg-alloc-output}
+\end{figure}
+
+Figure~\ref{arm-fig:reg-alloc-output} shows the output of register
+allocation on the running example. Most of the variables were
+assigned to register \key{x0}, which is color 0. Variable
+\key{init.1} was instead assigned to \key{x19}, the callee-saved
+register with the lowest color. The reason is that \key{init.1} is
+live during the call to \key{collect} in \key{block.11}, since
+\key{block.10} reads it, so it interferes with all the caller-saved
+registers.
+Variable \key{tmp.7} was also assigned to \key{x0}. Both locations
+that it is move related to (section~\ref{sec:move-biasing}) have
+color 0: \key{x0}, because \code{lower\_calls} put the move
+\code{\%x0 = tmp.7} before the call to \code{print\_int}, and
+\key{tmp.6}. So the move becomes \code{\%x0 = \%x0}, for which
+\code{select\_instructions} emits no instruction.
+Variable \key{init.3} was spilled to the root stack, at
+\code{-8(\%x28)}, because its type is \key{tuple[int]} and it is live
+during a call to \key{collect}.
+\end{arch}
 \fi}
 
 
@@ -19852,6 +19936,77 @@ is live during \code{\_.2 = (vector-set! alloc.1 0 42);}, because
 \key{a1}) and \key{\_.2} (in \key{a0}) interfere.
 Variable \key{vecinit.5} was spilled to the root stack, at
 \code{-8(\%s11)}, because its type is \key{(Vector Integer)} and it is
+live during the call to \key{collect} in \key{block.17}, since
+\key{block.15} reads it.
+\end{arch}
+\begin{arch}[paragraph]{arm}
+The root stack pointer is \code{x28}, so the home of the first spill
+is \code{-8(\%x28)}.
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+% tests/vectors_test_17.rkt: the output of allocate-registers of
+% course-compiler 54d6f70 (vectors-passes of arm.rkt).
+\begin{minipage}{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    (collect 16)
+    goto block.18;
+block.19:
+    %x0 = (void);
+    goto block.18;
+block.18:
+    %x1 = (allocate 1 (Vector Integer));
+    %x0 = (vector-set! %x1 0 42);
+    -8(%x28) = %x1;
+    %x0 = (global-value free_ptr);
+    %x0 = (+ %x0 16);
+    %x1 = (global-value fromspace_end);
+    if (< %x0 %x1)
+       goto block.16;
+    else
+       goto block.17;
+block.17:
+    (collect 16)
+    goto block.15;
+block.16:
+    %x0 = (void);
+    goto block.15;
+block.15:
+    %x0 = (allocate 1 (Vector (Vector Integer)));
+    %x1 = (vector-set! %x0 0 -8(%x28));
+    %x0 = (vector-ref %x0 0);
+    return (vector-ref %x0 0);
+start:
+    %x1 = (global-value free_ptr);
+    %x1 = (+ %x1 16);
+    %x0 = (global-value fromspace_end);
+    if (< %x1 %x0)
+       goto block.19;
+    else
+       goto block.20;
+\end{lstlisting}
+\end{minipage}
+\end{tcolorbox}
+
+\caption{Output of \code{allocate\_registers} on the running example:
+  the output of \code{lower\_calls}, which is the
+  \code{explicate\_control} output of
+  figure~\ref{fig:explicate-control-output-gc}, with each variable
+  replaced by its home.}
+\label{arm-fig:reg-alloc-output}
+\end{figure}
+
+Figure~\ref{arm-fig:reg-alloc-output} shows the output of register
+allocation on the running example. Each variable other than
+\key{vecinit.5} was assigned to \key{x0} or \key{x1}, the registers
+with colors 0 and 1. Two variables get different registers when one
+of them is live while the other is written. For example, \key{alloc.1}
+is live during \code{\_.2 = (vector-set! alloc.1 0 42);}, because
+\code{vecinit.5 = alloc.1;} comes next, so \key{alloc.1} (in
+\key{x1}) and \key{\_.2} (in \key{x0}) interfere.
+Variable \key{vecinit.5} was spilled to the root stack, at
+\code{-8(\%x28)}, because its type is \key{(Vector Integer)} and it is
 live during the call to \key{collect} in \key{block.17}, since
 \key{block.15} reads it.
 \end{arch}
@@ -20974,6 +21129,594 @@ conclusion:
 \label{riscv-fig:print-x86-output-gc}
 \end{figure}
 \end{arch}
+\newcommand{\ARMGrammarXGlobal}{
+\begin{array}{lcl}
+  \Instr &::=& \key{and}~\Reg\key{,}~\Reg\key{,}~\Arg
+          \MID \key{asr}~\Reg\key{,}~\Reg\key{,}~\Arg
+          \MID \key{adrp}~\key{x16}\key{,}~\itm{label} \\
+     &\MID& \key{ldr}~\Reg\key{,}~\key{[x16, :lo12:}\itm{label}\key{]} \\
+     &\MID& \key{str}~\Reg\key{,}~\key{[x16, :lo12:}\itm{label}\key{]}
+\end{array}
+}%
+\newcommand{\ARMASTXGlobal}{
+\begin{array}{lcl}
+  \Arg &::=&  \GLOBAL{\itm{label}} \\
+  \Instr &::=& \TERINSTR{\itm{op}}{\Arg}{\Arg}{\Arg}
+  \quad\text{where } \itm{op} \text{ is } \scode{and} \text{ or } \scode{asr}
+\end{array}
+}%
+
+\begin{arch}[subsection]{arm}
+The tuple read and write forms translate into a load and a store
+whose memory operand adds the offset of the element to the address of
+the tuple.  (The $+1$ in the offset serves to move past the tag at the
+beginning of the tuple representation.) Let $\itm{tup}'$,
+$\itm{lhs}'$, and $\itm{rhs}'$ be the homes of the variables, and let
+$r$ be $\itm{tup}'$ if that is a register.
+\begin{center}
+\begin{minipage}{\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (vector-ref |$\itm{tup}$| |$n$|);
+   |$\Longrightarrow$|
+   ldr |$\itm{lhs}'$|, [|$r$|, |\#$8(n+1)$|]
+
+   |$\itm{lhs}$| = (vector-set! |$\itm{tup}$| |$n$| |$\itm{rhs}$|);
+   |$\Longrightarrow$|
+   str |$\itm{rhs}'$|, [|$r$|, |\#$8(n+1)$|]
+   mov |$\itm{lhs}'$|, #0
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = |$\itm{tup}$|[|$n$|]
+   |$\Longrightarrow$|
+   ldr |$\itm{lhs}'$|, [|$r$|, |\#$8(n+1)$|]
+
+   |$\itm{tup}$|[|$n$|] = |$\itm{rhs}$|
+   |$\Longrightarrow$|
+   str |$\itm{rhs}'$|, [|$r$|, |\#$8(n+1)$|]
+\end{lstlisting}
+\fi}
+\end{minipage}
+\end{center}
+\racket{For example, register allocation turned
+\code{tmp.14 = (vector-ref alloc.4 0);} into
+\code{\%x0 = (vector-ref \%x0 0);}
+(figure~\ref{arm-fig:reg-alloc-output}),
+because \code{alloc.4} and \code{tmp.14} are both in \code{x0}, and
+selection translates that into \code{ldr x0, [x0, \#8]}
+(figure~\ref{arm-fig:select-instr-output-gc}).}\python{For example, register allocation turned \code{tmp.6 = v2[0]} into
+\code{\%x0 = \%x0[0]} (figure~\ref{arm-fig:reg-alloc-output}),
+because \code{v2} and \code{tmp.6} are both in \code{x0}, and
+selection translates that into \code{ldr x0, [x0, \#8]}
+(figure~\ref{arm-fig:select-instr-output-gc}).}
+The offset $8(n+1)$ is a multiple of $8$ and at most $400$, because a
+tuple has at most fifty elements, so it is always within the reach of
+\code{ldr} and \code{str}.
+The base of a memory operand must be a register. If $\itm{tup}'$ is a
+location on the root stack, we first load it into the scratch register
+\code{x9} and use \code{x9} as $r$. We use \code{x9} because register
+allocation has already happened, so no variable is available to hold
+the address, and because the allocator never places a variable in
+\code{x9}. As for any instruction, an $\itm{lhs}'$ on the stack
+means that the \code{ldr} writes \code{x9}, which is then stored in
+$\itm{lhs}'$. The store reads two values that may need a scratch
+register, the address and $\itm{rhs}'$, which must be a register
+because \code{str} stores a register. So if $\itm{rhs}'$ is not a
+register, it is loaded into \code{x10}, because \code{x9} may hold the
+address:
+\begin{lstlisting}
+   ldr x9, [x28, #-8]
+   ldr x10, [x29, #-24]
+   str x10, [x9, #8]
+\end{lstlisting}
+In the running example, the spilled
+\racket{\code{vecinit.5}}\python{\code{init.3}} is stored with
+\code{ldr x10, [x28, \#-8]} and \code{str x10, [x0, \#8]}.
+
+The \racket{\code{vector-length}}\python{\code{len}} operation should
+be translated into a sequence of instructions that read the tag of the
+tuple and extract the 6 bits that represent the tuple length, which
+are the bits starting at index 1 and going up to and including bit 6.
+The ARM instructions \code{and} (for bitwise-and) and \code{asr}
+(arithmetic shift right) can accomplish this:
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (vector-length |$\itm{tup}$|);
+   |$\Longrightarrow$|
+   ldr |$\itm{lhs}'$|, [|$r$|]
+   and |$\itm{lhs}'$|, |$\itm{lhs}'$|, #126
+   asr |$\itm{lhs}'$|, |$\itm{lhs}'$|, #1
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = len(|$\itm{tup}$|)
+   |$\Longrightarrow$|
+   ldr |$\itm{lhs}'$|, [|$r$|]
+   and |$\itm{lhs}'$|, |$\itm{lhs}'$|, #126
+   asr |$\itm{lhs}'$|, |$\itm{lhs}'$|, #1
+\end{lstlisting}
+\fi}
+The mask $126$ is $1111110$ in binary, which keeps bits 1 to 6. The
+immediate of \code{and} is not a 12-bit number, as for \code{add}, but
+a \emph{bitmask immediate}: a run of ones, possibly rotated and
+repeated, such as $126$, a run of six ones. These are the masks that
+programs need most, and their encoding fits in the instruction. If
+$\itm{lhs}'$ is on the stack, the three instructions compute in
+\code{x9}, which is then stored in $\itm{lhs}'$.
+
+We compile the \code{allocate} form to operations on the
+\code{free\_ptr}, as shown next.  This approach is called
+\emph{inline allocation} because it implements allocation without a
+function call by simply incrementing the allocation pointer. It is much
+more efficient than calling a function for each allocation. The
+address in the \code{free\_ptr} is the next free address in the
+FromSpace, so we copy it into a register $p$ and then move it forward by
+enough space for the tuple being allocated, which is $8(\itm{len}+1)$
+bytes because each element is 8 bytes (64 bits) and we use 8 bytes for
+the tag.  We then initialize the \itm{tag} and finally copy the
+address in $p$ to the left-hand side. The register $p$ is
+$\itm{lhs}'$ if that is a register (and then the last store is
+omitted), and otherwise \code{x9}. The new value of \code{free\_ptr},
+and then the tag, go through \code{x10}, because $p$ holds the address
+of the tuple until the end. A tuple has at most fifty
+elements, so the size $8(\itm{len}+1)$ is at most $8 \cdot 51 = 408$
+bytes, which fits in the 12-bit immediate of \code{add}.
+Refer to figure~\ref{fig:tuple-rep} to see how the tag is organized.
+%
+\racket{We recommend using the Racket operations
+\code{bitwise-ior} and \code{arithmetic-shift} to compute the tag
+during compilation.}\python{We recommend using the bitwise-or operator \code{|} and the
+  shift-left operator \code{<<} to compute the tag during
+  compilation.}
+%
+The type annotation in the \code{allocate} form is used to determine
+the pointer mask region of the tag.
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (allocate |$\itm{len}$| (Vector |$\itm{type} \ldots$|));
+   |$\Longrightarrow$|
+   ldr |$p$|, free_ptr
+   add x10, |$p$|, |\#$8(\itm{len}+1)$|
+   str x10, free_ptr
+   mov x10, |\#$\itm{tag}$|
+   str x10, [|$p$|]
+   str |$p$|, |$\itm{lhs}'$|
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = allocate(|$\itm{len}$|, TupleType([|$\itm{type}, \ldots$])|)
+   |$\Longrightarrow$|
+   ldr |$p$|, free_ptr
+   add x10, |$p$|, |\#$8(\itm{len}+1)$|
+   str x10, free_ptr
+   mov x10, |\#$\itm{tag}$|
+   str x10, [|$p$|]
+   str |$p$|, |$\itm{lhs}'$|
+\end{lstlisting}
+\fi}
+A tag that no single instruction can create, such as that of a tuple
+with many pointers, is put in \code{x10} with \code{movz} and
+\code{movk} instead of \code{mov} (section~\ref{sec:select-Lvar}).
+The global variable \code{free\_ptr} is an operand
+$\GLOBAL{\QUOTE{\code{free\_ptr}}}$ of the abstract syntax. An ARM
+instruction is 32 bits long, so it has no room for the 64-bit address
+of a global variable, and the printer turns each \code{ldr} or
+\code{str} of a global into two instructions. For example,
+\code{ldr x1, free\_ptr} becomes
+\begin{lstlisting}
+   adrp x16, free_ptr
+   ldr x1, [x16, :lo12:free_ptr]
+\end{lstlisting}
+The instruction \code{adrp} puts in \code{x16} the address of the
+4096-byte page that holds \code{free\_ptr}, which it computes from the
+address of the instruction itself, and the load adds the last 12 bits
+of the address of \code{free\_ptr} (\code{:lo12:}), its offset within
+the page. The register \code{x16} is reserved for this, so the
+allocator never places a variable in it and \code{select\_instructions}
+does not use it otherwise. In particular, a store to a global
+variable needs no third scratch register: in \code{str x10, free\_ptr},
+\code{x10} holds the value and \code{x16} the address.
+
+The \code{collect} form is compiled to a call to the \code{collect}
+function in the runtime. The arguments to \code{collect} are (1) the
+top of the root stack, and (2) the number of bytes that need to be
+allocated.  The top of the root stack is in the dedicated register
+\code{x28} (section~\ref{sec:reg-alloc-gc}). Because \code{x28} is a
+callee-saved register, the functions of the runtime, such as
+\racket{\code{read\_int}}\python{\code{print\_int}}, preserve it.
+{\if\edition\racketEd
+\begin{lstlisting}
+   (collect |$\itm{bytes}$|)
+   |$\Longrightarrow$|
+   mov x0, x28
+   mov x1, |\#$\itm{bytes}$|
+   bl collect
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+   collect(|$\itm{bytes}$|)
+   |$\Longrightarrow$|
+   mov x0, x28
+   mov x1, |\#$\itm{bytes}$|
+   bl collect
+\end{lstlisting}
+\fi}
+
+\racket{Because the value of a tuple is its address, \code{eq?} on
+tuples is compiled like \code{eq?} on integers
+(section~\ref{sec:select-Lif}).}\python{The \code{is} comparison is compiled like \code{==}
+(section~\ref{sec:select-Lif}). Because the value of a
+tuple is its address, \code{is} is a simple check
+for equality.}
+
+\begin{figure}[tp]
+  \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \gray{\ARMGrammarXIntRacket} \\ \hline
+  \gray{\ARMGrammarXIfRacket} \\ \hline
+  \ARMGrammarXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
+\[
+\begin{array}{l}
+  \gray{\ARMGrammarXIntPython} \\ \hline
+  \gray{\ARMGrammarXIfPython} \\ \hline
+  \ARMGrammarXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= &  \key{.globl main} \\
+      &    & (\key{.align 2} \; \itm{label}\key{:} \; \Instr^{*})^{*}
+\end{array}
+\end{array}
+\]
+\fi}
+  \end{tcolorbox}
+\caption{The concrete syntax of \LangXGlobal{}  (extends \LangXIf{} shown in figure~\ref{arm-fig:x86-1-concrete}).}
+\label{arm-fig:x86-2-concrete}
+\end{figure}
+
+\begin{figure}[tp]
+\begin{tcolorbox}[colback=white]
+    \small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+  \gray{\ARMASTXIntRacket} \\ \hline
+  \gray{\ARMASTXIfRacket} \\ \hline
+  \ARMASTXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd
+\[
+\begin{array}{l}
+  \gray{\ARMASTXIntPython} \\ \hline
+  \gray{\ARMASTXIfPython} \\ \hline
+  \ARMASTXGlobal \\
+\begin{array}{lcl}
+\LangXGlobalM{} &::= & \XPROGRAM{\itm{info}}{\LC\itm{label} \,\key{:}\, \Block \key{,} \ldots \RC }
+\end{array}
+\end{array}
+\]
+\fi}
+\end{tcolorbox}
+
+\caption{The abstract syntax of \LangXGlobal{} (extends \LangXIf{} shown in figure~\ref{arm-fig:x86-1}).}
+\label{arm-fig:x86-2}
+\end{figure}
+
+The definitions of the concrete and abstract syntax of the
+\LangXGlobal{} language are shown in figures~\ref{arm-fig:x86-2-concrete}
+and \ref{arm-fig:x86-2}.  It differs from \LangXIf{} with the addition
+of global variables, loads and stores of them, and the instructions
+needed to compile tuple length: \code{and} and \code{asr}.
+%
+Figure~\ref{arm-fig:select-instr-output-gc} shows the output of the
+\code{select\_instructions} pass on the running example.
+
+\begin{figure}[tbp]
+\centering
+\begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the output of select-instructions of
+% course-compiler 54d6f70 (vectors-passes of arm.rkt), without the
+% .align 2 lines and the main and conclusion blocks.
+\begin{tabular}{@{}ll@{}}
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.20:
+    mov x0, x28
+    mov x1, #16
+    bl collect
+    b block.18
+block.19:
+    mov x0, #0
+    b block.18
+block.18:
+    adrp x16, free_ptr
+    ldr x1, [x16, :lo12:free_ptr]
+    add x10, x1, #16
+    adrp x16, free_ptr
+    str x10, [x16, :lo12:free_ptr]
+    mov x10, #3
+    str x10, [x1]
+    mov x10, #42
+    str x10, [x1, #8]
+    mov x0, #0
+    str x1, [x28, #-8]
+    adrp x16, free_ptr
+    ldr x0, [x16, :lo12:free_ptr]
+    add x0, x0, #16
+    adrp x16, fromspace_end
+    ldr x1, [x16, :lo12:fromspace_end]
+    cmp x0, x1
+    b.lt block.16
+    b block.17
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.17:
+    mov x0, x28
+    mov x1, #16
+    bl collect
+    b block.15
+block.16:
+    mov x0, #0
+    b block.15
+block.15:
+    adrp x16, free_ptr
+    ldr x0, [x16, :lo12:free_ptr]
+    add x10, x0, #16
+    adrp x16, free_ptr
+    str x10, [x16, :lo12:free_ptr]
+    mov x10, #131
+    str x10, [x0]
+    ldr x10, [x28, #-8]
+    str x10, [x0, #8]
+    mov x1, #0
+    ldr x0, [x0, #8]
+    ldr x0, [x0, #8]
+    b conclusion
+start:
+    adrp x16, free_ptr
+    ldr x1, [x16, :lo12:free_ptr]
+    add x1, x1, #16
+    adrp x16, fromspace_end
+    ldr x0, [x16, :lo12:fromspace_end]
+    cmp x1, x0
+    b.lt block.19
+    b block.20
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
+% tests/tuple/get_get.py, compiled by python-compiler 3ea1774
+% tuples_arm.TuplesArm: the output of select_instructions, without
+% the .align 2 directives and the main and conclusion blocks.
+\begin{tabular}{@{}ll@{}}
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.8:
+    adrp x16, free_ptr
+    ldr x0, [x16, :lo12:free_ptr]
+    add x10, x0, #16
+    adrp x16, free_ptr
+    str x10, [x16, :lo12:free_ptr]
+    mov x10, #131
+    str x10, [x0]
+    ldr x10, [x28, #-8]
+    str x10, [x0, #8]
+    ldr x0, [x0, #8]
+    ldr x0, [x0, #8]
+    bl print_int
+    mov x0, #0
+    b conclusion
+
+block.9:
+    mov x0, x28
+    mov x1, #16
+    bl collect
+    b block.8
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}[t]{0.48\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+block.10:
+    adrp x16, free_ptr
+    ldr x0, [x16, :lo12:free_ptr]
+    add x10, x0, #16
+    adrp x16, free_ptr
+    str x10, [x16, :lo12:free_ptr]
+    mov x10, #3
+    str x10, [x0]
+    str x19, [x0, #8]
+    str x0, [x28, #-8]
+    adrp x16, free_ptr
+    ldr x9, [x16, :lo12:free_ptr]
+    add x0, x9, #16
+    adrp x16, fromspace_end
+    ldr x10, [x16, :lo12:fromspace_end]
+    cmp x0, x10
+    b.lt block.8
+    b block.9
+
+block.11:
+    mov x0, x28
+    mov x1, #16
+    bl collect
+    b block.10
+
+start:
+    mov x19, #42
+    adrp x16, free_ptr
+    ldr x9, [x16, :lo12:free_ptr]
+    add x0, x9, #16
+    adrp x16, fromspace_end
+    ldr x10, [x16, :lo12:fromspace_end]
+    cmp x0, x10
+    b.lt block.10
+    b block.11
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+\end{tcolorbox}
+
+\caption{Output of \code{select\_instructions} on the running
+  example, from the output of \code{allocate\_registers} in
+  figure~\ref{arm-fig:reg-alloc-output}.}
+\label{arm-fig:select-instr-output-gc}
+\end{figure}
+
+\index{subject}{prelude}\index{subject}{conclusion}%
+The prelude and conclusion of \code{main}, which
+\code{select\_instructions} generates
+(section~\ref{sec:select-reg-alloc}), now also set up the root
+stack. Figure~\ref{arm-fig:print-x86-output-gc} shows them for the running example.
+In the prelude of the \code{main} function, we allocate space
+on the root stack to make room for the spills of tuple-typed
+variables. We do so by incrementing the root stack pointer (\code{x28}),
+taking care that the root stack grows up instead of down.  For the
+running example, there was just one spill, so we increment \code{x28}
+by 8 bytes. In the conclusion we subtract 8 bytes from \code{x28}.
+
+One issue that deserves special care is that there may be a call to
+\code{collect} prior to the initializing assignments for all the
+variables in the root stack. We do not want the garbage collector to
+mistakenly determine that some uninitialized variable is a pointer that
+needs to be followed. Thus, we zero out all locations on the root
+stack in the prelude of \code{main}. In
+figure~\ref{arm-fig:print-x86-output-gc}, the instruction
+\code{str xzr, [x28]}, which stores the value of the register
+\code{xzr},
+is sufficient to accomplish this task because there is only one spill.
+In general, we have to clear as many words as there are spills of
+tuple-typed variables. The garbage collector tests each root to see
+if it is null prior to dereferencing it. The homes on the root stack
+are at negative offsets from \code{x28}, like the homes in the frame
+from \code{x29}, so beyond $32$ spills they are out of the reach of
+\code{ldr} and \code{str} and are accessed through \code{x17}
+(section~\ref{sec:select-Lvar}).
+
+{\if\edition\racketEd
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{x0} and the size
+of the heap (also $65536$ bytes) in \code{x1}. Then
+\code{ldr x28, rootstack\_begin} loads the address of the root stack,
+which \code{initialize} stored in the global variable
+\code{rootstack\_begin}. Because \code{main} changes \code{x28}, a
+callee-saved register, the prelude saves \code{x28} at
+\code{[x29, \#-8]} and the conclusion restores it, as if the register
+allocator had assigned \code{x28} to a variable. So the prelude moves
+\code{sp} $16$ bytes below the saved frame pointer and return address,
+$8$ bytes rounded up to a multiple of 16
+(section~\ref{sec:select-reg-alloc}).
+\fi}
+{\if\edition\pythonEd
+Before that, the prelude calls \code{initialize} in the runtime with
+the size of the root stack ($65536$ bytes) in \code{x0} and the size
+of the heap in \code{x1}. Our compiler uses a heap of only 16 bytes in
+this chapter, so that even small test programs call the garbage
+collector. Then \code{ldr x28, rootstack\_begin} loads the address of
+the root stack, which \code{initialize} stored in the global variable
+\code{rootstack\_begin}. The prelude also saves \code{x19}, which the
+register allocator assigned to \code{init.1}, at \code{[x29, \#-8]}.
+\fi}
+
+\begin{figure}[htbp]
+  \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% tests/vectors_test_17.rkt: the main and conclusion blocks of the
+% output of select-instructions of course-compiler 54d6f70
+% (vectors-passes of arm.rkt).
+\begin{minipage}[t]{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .globl main
+    .align 2
+main:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    sub sp, sp, #16
+    str x28, [x29, #-8]
+    mov x0, #65536
+    mov x1, #65536
+    bl initialize
+    adrp x16, rootstack_begin
+    ldr x28, [x16, :lo12:rootstack_begin]
+    str xzr, [x28]
+    add x28, x28, #8
+    b start
+
+    .align 2
+conclusion:
+    sub x28, x28, #8
+    ldr x28, [x29, #-8]
+    mov sp, x29
+    ldp x29, x30, [sp], #16
+    ret
+\end{lstlisting}
+\end{minipage}
+\fi}
+{\if\edition\pythonEd
+% tests/tuple/get_get.py: the main and conclusion blocks of the output
+% of select_instructions of python-compiler 3ea1774
+% tuples_arm.TuplesArm.
+\begin{minipage}[t]{0.6\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    .globl main
+    .align 2
+main:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    sub sp, sp, #16
+    str x19, [x29, #-8]
+    mov x0, #65536
+    mov x1, #16
+    bl initialize
+    adrp x16, rootstack_begin
+    ldr x28, [x16, :lo12:rootstack_begin]
+    str xzr, [x28]
+    add x28, x28, #8
+    b start
+
+    .align 2
+conclusion:
+    sub x28, x28, #8
+    ldr x19, [x29, #-8]
+    mov sp, x29
+    ldp x29, x30, [sp], #16
+    ret
+\end{lstlisting}
+\end{minipage}
+\fi}
+  \end{tcolorbox}
+
+  \caption{The prelude and conclusion for the running example: the
+    \code{main} and \code{conclusion} blocks of the output of
+    \code{select\_instructions}.}
+\label{arm-fig:print-x86-output-gc}
+\end{figure}
+\end{arch}
 
 
 
@@ -21934,6 +22677,23 @@ its second as an unsigned number, and \code{sltu} gives the value of a
     j block.11
 \end{lstlisting}
 \end{minipage}
+\end{arch}
+
+\begin{arch}[subsubsection]{arm}
+After \code{cmp}, the condition \code{lo} (lower) holds if the first
+operand is less than the second as an unsigned number. So the bounds
+check jumps with \code{b.lo}, and \code{cset} with \code{lo} gives the
+value of a \code{<u} comparison. In the example, the index \code{i} is
+in \code{x0} and the length in \code{x1}.\\
+\begin{minipage}{0.5\textwidth}
+\begin{lstlisting}
+    cmp x0, x1
+    b.lo block.10
+    b block.11
+\end{lstlisting}
+\end{minipage}
+% The program above, compiled by python-compiler 3ea1774
+% arrays_arm.ArraysArm: the end of block.12.
 \end{arch}
 \fi}
 
