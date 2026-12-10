@@ -30786,6 +30786,41 @@ whose syntax definition is shown in figure~\ref{fig:c5-syntax}.
 \end{figure}
 
 
+\section{Register Allocation for \LangAny{} }
+\label{sec:register-allocation-Lany}
+\index{subject}{register allocation}
+
+As in chapter~\ref{ch:Lfun}, register allocation runs on \LangCAny{}
+after \code{lower\_calls} and before \code{select\_instructions}.
+There is an interesting interaction between tagged values and garbage
+collection that has an impact on register allocation.  A variable of
+type \ANYTY{} might refer to a tuple, and therefore it might be a root
+that needs to be inspected and copied during garbage collection. Thus,
+we need to treat variables of type \ANYTY{} in a similar way to
+variables of tuple type for purposes of register allocation,
+with particular attention to the following:
+\begin{itemize}
+\item If a variable of type \ANYTY{} is live during a function call,
+  then it must be spilled. This can be accomplished by changing
+  \code{build\_interference} to mark all variables of type \ANYTY{}
+  that are live after a call to be interfering with all the
+  registers.
+
+\item If a variable of type \ANYTY{} is spilled, it must be spilled to
+  the root stack instead of the normal procedure call stack.
+\end{itemize}
+
+Another concern regarding the root stack is that the garbage collector
+needs to differentiate among (1) plain old pointers to tuples, (2) a
+tagged value that points to a tuple, and (3) a tagged value that is
+not a tuple. We enable this differentiation by choosing not to use the
+tag $000$ in the $\itm{tagof}$ function. Instead, that bit pattern is
+reserved for identifying plain old pointers to tuples. That way, if
+one of the first three bits is set, then we have a tagged value and
+inspecting the tag can differentiate between tuples ($010$) and the
+other kinds of values.
+
+
 \section{Select Instructions}
 \label{sec:select-Lany}
 \index{subject}{select instructions}
@@ -31550,38 +31585,6 @@ ldr |$\itm{lhs}'$|, [x9, #8]
 %% \racket{\code{any-vector-set!}}\python{\code{any\_store}} is
 %% analogous to the above translation for reading from a tuple.
 
-
-\section{Register Allocation for \LangAny{} }
-\label{sec:register-allocation-Lany}
-\index{subject}{register allocation}
-
-There is an interesting interaction between tagged values and garbage
-collection that has an impact on register allocation.  A variable of
-type \ANYTY{} might refer to a tuple, and therefore it might be a root
-that needs to be inspected and copied during garbage collection. Thus,
-we need to treat variables of type \ANYTY{} in a similar way to
-variables of tuple type for purposes of register allocation,
-with particular attention to the following:
-\begin{itemize}
-\item If a variable of type \ANYTY{} is live during a function call,
-  then it must be spilled. This can be accomplished by changing
-  \code{build\_interference} to mark all variables of type \ANYTY{}
-  that are live after a call to be interfering with all the
-  registers.
-
-\item If a variable of type \ANYTY{} is spilled, it must be spilled to
-  the root stack instead of the normal procedure call stack.
-\end{itemize}
-
-Another concern regarding the root stack is that the garbage collector
-needs to differentiate among (1) plain old pointers to tuples, (2) a
-tagged value that points to a tuple, and (3) a tagged value that is
-not a tuple. We enable this differentiation by choosing not to use the
-tag $000$ in the $\itm{tagof}$ function. Instead, that bit pattern is
-reserved for identifying plain old pointers to tuples. That way, if
-one of the first three bits is set, then we have a tagged value and
-inspecting the tag can differentiate between tuples ($010$) and the
-other kinds of values.
 
 %% \begin{exercise}\normalfont
 %% Expand your compiler to handle \LangAny{} as discussed in the last few
