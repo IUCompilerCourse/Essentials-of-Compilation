@@ -67,9 +67,8 @@
 % \label{label}.
 % \SetArchitectures{list} typesets the architectures of the list from
 % here on, and \SetArchitectures{\AllArchitectures} goes back to those
-% of \architectures. In the Racket edition, the chapters on lexically
-% scoped functions and generics have only x86 text, so it sets {x86}
-% for them.
+% of \architectures. In the Racket edition, the chapter on generics
+% has only x86 text, so it sets {x86} for it.
 \makeatletter
 \edef\AllArchitectures{\architectures}
 \let\arch@list\architectures
@@ -26969,8 +26968,6 @@ main.conclusion:
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% The Racket edition does not yet have RISC-V text from here on (#238).
-\if\edition\racketEd\SetArchitectures{x86}\fi
 \chapter{Lexically Scoped Functions}
 \label{ch:Llambda}
 \setcounter{footnote}{0}
@@ -28348,6 +28345,16 @@ instructions that access the tag from position $0$ of the tuple
 (representing a closure) and extract the $5$ bits starting at position
 $57$ from the tag.}
 
+A call through a closure needs no new instructions. Closure conversion
+translated the application of a closure into a call of the function
+pointer at index $0$ of the closure, with the closure itself as the
+first argument (section~\ref{sec:closure-conversion}). So
+\code{remove\_complex\_operands} assigns the function pointer to a
+temporary variable with an ordinary element access,
+\code{lower\_calls} moves the closure and the other arguments into the
+argument-passing registers, and the call becomes an indirect call
+(section~\ref{sec:select-r4}).
+
 Figure~\ref{fig:Llambda-passes} provides an overview of the passes
 needed for the compilation of \LangLam{}.
 
@@ -28449,6 +28456,568 @@ needed for the compilation of \LangLam{}.
 \label{fig:Llambda-passes}
 \end{figure}
 
+\begin{arch}[subsection]{x86}
+The \code{AllocateClosure} form becomes the instructions for
+\code{allocate} (section~\ref{sec:select-instructions-gc}) with the
+arity in the tag. If the arity is not zero, the tag has a bit set at
+position $57$ or above, so it does not fit in the 32-bit immediate of a
+\key{movq} to memory, and it goes through \code{rax}:
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (allocate-closure |$\itm{len}$| (Vector |$\itm{type} \ldots$|) |$\itm{arity}$|);
+   |$\Longrightarrow$|
+   movq free_ptr(%rip), |$p$|
+   addq |$8(\itm{len}+1)$|, free_ptr(%rip)
+   movq $|$\itm{tag}$|, %rax
+   movq %rax, 0(|$p$|)
+   movq |$p$|, |$\itm{lhs}'$|
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
+\begin{lstlisting}
+   |$\itm{lhs}$| = alloc_clos(|$\itm{len}$|,tuple[|$\itm{type}, \ldots$|],|$\itm{arity}$|)
+   |$\Longrightarrow$|
+   movq free_ptr(%rip), |$p$|
+   addq |$8(\itm{len}+1)$|, free_ptr(%rip)
+   movq $|$\itm{tag}$|, %rax
+   movq %rax, 0(|$p$|)
+   movq |$p$|, |$\itm{lhs}'$|
+\end{lstlisting}
+\fi}
+As for \code{allocate}, the register $p$ is $\itm{lhs}'$ if that is a
+register (and then the last move is omitted), and otherwise
+\code{r11}. For example, the closure for the \code{lambda} in
+figure~\ref{fig:lexical-functions-example} has length $3$, for the
+function pointer and the values of \code{x} and \code{y}, and arity
+$1$. \racket{None of its elements is a tuple, so its tag is
+  $2^{57} + 2 \cdot 3 + 1 = 144115188075855879$.}\python{Its element
+  at index $2$, the box of \code{y}, is a tuple, so bit $7+2$ of the
+  tag is also set, and the tag is
+  $2^{57} + 2^{9} + 2 \cdot 3 + 1 = 144115188075856391$.}
+The left side of figure~\ref{fig:select-Llambda} shows the block of
+\racket{\code{f.1}}\python{\code{fun.f}} that allocates the closure in
+\code{rcx} and fills it in. Its stores show the layout of the closure:
+the tag at offset $0$, the function pointer at offset $8$, and the
+values of \code{x} and \code{y} at offsets $16$ and $24$.
+\racket{Each \code{movq \$0} is the void result of a
+  \code{vector-set!}.}\python{The box of \code{y} is on the root
+  stack, so it is stored through \code{rax}.}
+
+The \racket{\code{procedure-arity}}\python{\code{arity}} operation
+reads the tag of the closure. Then \key{sarq} shifts bits $57$ to $61$
+of the tag down to bits $0$ to $4$, and \key{andq} with $31$ ($11111$
+in binary) keeps those five bits and clears the bits above them, which
+come from bits $62$ and $63$ of the tag:
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (procedure-arity |$e$|);
+   |$\Longrightarrow$|
+   movq 0(|$r$|), |$\itm{lhs}'$|
+   sarq $57, |$\itm{lhs}'$|
+   andq $31, |$\itm{lhs}'$|
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
+\begin{lstlisting}
+   |$\itm{lhs}$| = arity(|$e$|)
+   |$\Longrightarrow$|
+   movq 0(|$r$|), |$\itm{lhs}'$|
+   sarq $57, |$\itm{lhs}'$|
+   andq $31, |$\itm{lhs}'$|
+\end{lstlisting}
+\fi}
+Here $r$ is $e'$ if that is a register. Otherwise $e'$ is first moved
+into the register that computes the result, which is $\itm{lhs}'$, or
+\code{rax} if $\itm{lhs}'$ is on the stack, and then \code{rax} is
+moved to $\itm{lhs}'$.
+
+The right side of figure~\ref{fig:select-Llambda} shows the call
+\racket{\code{(g 11)}}\python{\code{g(11)}} in \code{main}, after
+register allocation (top) and after \code{select\_instructions}
+(bottom). The closure \code{g} is a tuple that is live during later
+calls, such as the call of \code{h}, so register allocation placed it
+on the root stack, at \code{-8(\%r15)}
+(section~\ref{sec:reg-alloc-gc}).
+\racket{The function pointer is read with that root stack location as
+  the tuple, so, as for any element access, the address of the closure
+  goes through \code{r11} (section~\ref{sec:select-instructions-gc}).
+  Then the closure is moved again, into \code{rdi}, the first
+  argument-passing register.}\python{Closure conversion assigned the
+  closure to \code{clos.7}, which \code{lower\_calls} then moves into
+  \code{rdi}, the first argument-passing register. Register allocation
+  placed \code{clos.7} in \code{rdi} itself, so the function pointer is
+  read through \code{rdi}, and the move of \code{clos.7} into
+  \code{rdi} produces no instruction.}
+The function pointer is at offset $8$, just past the tag. Register
+allocation placed it in \code{rcx}, the first register in the order of
+section~\ref{sec:graph-coloring}, and \key{callq} jumps to the address
+in \code{rcx}. The result, in \code{rax}, is moved to \code{rbx}, a
+callee-saved register, because it is live during the call of \code{h}
+that follows.
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% Generated by course-compiler 54d6f70 (lambda-passes of x86.rkt) on
+% tests/lambda_test_6.rkt: block.42 of f.1 in the output of
+% select-instructions (left), and the five statements of block.45 of
+% main that call g.5, in the output of allocate-registers and as
+% select-instructions translates them (right).
+\begin{tabular}{ll}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.42:
+    movq free_ptr(%rip), %rcx
+    addq $32, free_ptr(%rip)
+    movq $144115188075855879, %rax
+    movq %rax, 0(%rcx)
+    movq %rbx, 8(%rcx)
+    movq $0, %rbx
+    movq %r12, 16(%rcx)
+    movq $0, %r12
+    movq %r13, 24(%rcx)
+    movq $0, %r13
+    movq %rcx, %rax
+    jmp f.1_conclusion
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+%rcx = (vector-ref -8(%r15) 0);
+%rdi = -8(%r15);
+%rsi = 11;
+%rax = (call %rcx %rdi %rsi);
+%rbx = %rax;
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+movq -8(%r15), %r11
+movq 8(%r11), %rcx
+movq -8(%r15), %rdi
+movq $11, %rsi
+callq *%rcx
+movq %rax, %rbx
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd\pythonColor
+% tests/lambda/free_var.py, compiled by python-compiler ea2ceb9
+% lambdas_x86.LambdasX86: block.32 of fun.f in the output of
+% select_instructions (left), and the six statements of block.36 of
+% main that call g, in the output of allocate_registers and as
+% select_instructions translates them (right).
+\begin{tabular}{ll}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.32:
+    movq free_ptr(%rip), %rcx
+    addq $32, free_ptr(%rip)
+    movq $144115188075856391, %rax
+    movq %rax, 0(%rcx)
+    movq %rbx, 8(%rcx)
+    movq %r12, 16(%rcx)
+    movq -8(%r15), %rax
+    movq %rax, 24(%rcx)
+    movq %rcx, %rax
+    jmp fun.f.conclusion
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+%rdi = -8(%r15)
+%rcx = %rdi[0]
+%rdi = %rdi
+%rsi = 11
+%rax = %rcx(%rdi, %rsi)
+%rbx = %rax
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+movq -8(%r15), %rdi
+movq 8(%rdi), %rcx
+movq $11, %rsi
+callq *%rcx
+movq %rax, %rbx
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+\end{tcolorbox}
+\caption{The closure of figure~\ref{fig:lexical-functions-example} on
+  x86: the block of \racket{\code{f.1}}\python{\code{fun.f}} that
+  allocates it and fills it in (left), and the call
+  \racket{\code{(g 11)}}\python{\code{g(11)}} in \code{main} after
+  register allocation (top right) and after
+  \code{select\_instructions} (bottom right).}
+\label{fig:select-Llambda}
+\end{figure}
+\end{arch}
+\begin{arch}[subsection]{riscv}
+The \code{AllocateClosure} form becomes the instructions for
+\code{allocate} (section~\ref{sec:select-instructions-gc}) with the
+arity in the tag. The tag goes into \code{t1} with \key{li}, which puts
+any 64-bit integer in a register, so a tag with a bit set at position
+$57$ needs no other instructions. (The assembler expands such an
+\key{li} into several instructions, because no single instruction has
+room for a 64-bit immediate.) For example, the closure for the
+\code{lambda} in figure~\ref{fig:lexical-functions-example} has length
+$3$, for the function pointer and the values of \code{x} and \code{y},
+and arity $1$. \racket{None of its elements is a tuple, so its tag is
+  $2^{57} + 2 \cdot 3 + 1 = 144115188075855879$.}\python{Its element
+  at index $2$, the box of \code{y}, is a tuple, so bit $7+2$ of the
+  tag is also set, and the tag is
+  $2^{57} + 2^{9} + 2 \cdot 3 + 1 = 144115188075856391$.}
+The left side of figure~\ref{riscv-fig:select-Llambda} shows the block
+of \racket{\code{f.1}}\python{\code{fun.f}} that allocates the closure
+in \code{a0} and fills it in. Its stores show the layout of the
+closure: the tag at offset $0$, the function pointer at offset $8$, and
+the values of \code{x} and \code{y} at offsets $16$ and $24$.
+\racket{Each \code{li} of $0$ is the void result of a
+  \code{vector-set!}.}\python{The box of \code{y} is on the root
+  stack, so it is stored through \code{t1}.}
+
+The \racket{\code{procedure-arity}}\python{\code{arity}} operation
+reads the tag of the closure. Then \key{srai} shifts bits $57$ to $61$
+of the tag down to bits $0$ to $4$, and \key{andi} with $31$ ($11111$
+in binary) keeps those five bits and clears the bits above them, which
+come from bits $62$ and $63$ of the tag:
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (procedure-arity |$e$|);
+   |$\Longrightarrow$|
+   ld |$\itm{lhs}'$|, 0(|$r$|)
+   srai |$\itm{lhs}'$|, |$\itm{lhs}'$|, 57
+   andi |$\itm{lhs}'$|, |$\itm{lhs}'$|, 31
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = arity(|$e$|)
+   |$\Longrightarrow$|
+   ld |$\itm{lhs}'$|, 0(|$r$|)
+   srai |$\itm{lhs}'$|, |$\itm{lhs}'$|, 57
+   andi |$\itm{lhs}'$|, |$\itm{lhs}'$|, 31
+\end{lstlisting}
+\fi}
+Here $r$ is $e'$ if that is a register, and otherwise $e'$ is first
+loaded into \code{t0}, which is then $r$. If $\itm{lhs}'$ is on the
+stack, the three instructions compute in \code{t0}, which is then
+stored in $\itm{lhs}'$.
+
+The right side of figure~\ref{riscv-fig:select-Llambda} shows the call
+\racket{\code{(g 11)}}\python{\code{g(11)}} in \code{main}, after
+register allocation (top) and after \code{select\_instructions}
+(bottom). The closure \code{g} is a tuple that is live during later
+calls, such as the call of \code{h}, so register allocation placed it
+on the root stack, at \code{-8(s11)}
+(section~\ref{sec:reg-alloc-gc}).
+\racket{The function pointer is read with that root stack location as
+  the tuple, so, as for any element access, the address of the closure
+  goes through \code{t0} (section~\ref{sec:select-instructions-gc}).
+  Then the closure is loaded again, into \code{a0}, the first
+  argument-passing register.}\python{Closure conversion assigned the
+  closure to \code{clos.7}, which \code{lower\_calls} then moves into
+  \code{a0}, the first argument-passing register. Register allocation
+  placed \code{clos.7} in \code{a0} itself, so the function pointer is
+  read through \code{a0}, and the move of \code{clos.7} into \code{a0}
+  produces no instruction.}
+The function pointer is at offset $8$, just past the tag. It is live
+while \code{a0} and \code{a1} are assigned the arguments, so it
+interferes with them, and register allocation placed it in the next
+register in the order of section~\ref{sec:graph-coloring}, \code{a2}.
+Then \key{jalr} jumps to the address in \code{a2}. The result, in
+\code{a0}, is moved to \code{s1}, a callee-saved register, because it
+is live during the call of \code{h} that follows.
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% Generated by course-compiler 54d6f70 (lambda-passes of riscv.rkt) on
+% tests/lambda_test_6.rkt: block.42 of f.1 in the output of
+% select-instructions (left), and the five statements of block.45 of
+% main that call g.5, in the output of allocate-registers and as
+% select-instructions translates them (right).
+\begin{tabular}{ll}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.42:
+    ld a0, free_ptr
+    addi t1, a0, 32
+    sd t1, free_ptr, t2
+    li t1, 144115188075855879
+    sd t1, 0(a0)
+    sd s1, 8(a0)
+    li s1, 0
+    sd s2, 16(a0)
+    li s2, 0
+    sd s3, 24(a0)
+    li s3, 0
+    j f.1_conclusion
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+%a2 = (vector-ref -8(%s11) 0);
+%a0 = -8(%s11);
+%a1 = 11;
+%a0 = (call %a2 %a0 %a1);
+%s1 = %a0;
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+ld t0, -8(s11)
+ld a2, 8(t0)
+ld a0, -8(s11)
+li a1, 11
+jalr a2
+mv s1, a0
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
+% tests/lambda/free_var.py, compiled by python-compiler ea2ceb9
+% lambdas_riscv.LambdasRiscV: block.32 of fun.f in the output of
+% select_instructions (left), and the six statements of block.36 of
+% main that call g, in the output of allocate_registers and as
+% select_instructions translates them (right).
+\begin{tabular}{ll}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.32:
+    ld a0, free_ptr
+    addi t1, a0, 32
+    sd t1, free_ptr, t2
+    li t1, 144115188075856391
+    sd t1, 0(a0)
+    sd s1, 8(a0)
+    sd s2, 16(a0)
+    ld t1, -8(s11)
+    sd t1, 24(a0)
+    j fun.f.conclusion
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+%a0 = -8(%s11)
+%a2 = %a0[0]
+%a0 = %a0
+%a1 = 11
+%a0 = %a2(%a0, %a1)
+%s1 = %a0
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+ld a0, -8(s11)
+ld a2, 8(a0)
+li a1, 11
+jalr a2
+mv s1, a0
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+\end{tcolorbox}
+\caption{The closure of figure~\ref{fig:lexical-functions-example} on
+  RISC-V: the block of \racket{\code{f.1}}\python{\code{fun.f}} that
+  allocates it and fills it in (left), and the call
+  \racket{\code{(g 11)}}\python{\code{g(11)}} in \code{main} after
+  register allocation (top right) and after
+  \code{select\_instructions} (bottom right).}
+\label{riscv-fig:select-Llambda}
+\end{figure}
+\end{arch}
+\begin{arch}[subsection]{arm}
+The \code{AllocateClosure} form becomes the instructions for
+\code{allocate} (section~\ref{sec:select-instructions-gc}) with the
+arity in the tag. For example, the closure for the \code{lambda} in
+figure~\ref{fig:lexical-functions-example} has length $3$, for the
+function pointer and the values of \code{x} and \code{y}, and arity
+$1$. \racket{None of its elements is a tuple, so its tag is
+  $2^{57} + 2 \cdot 3 + 1$.}\python{Its element at index $2$, the box
+  of \code{y}, is a tuple, so bit $7+2$ of the tag is also set, and the
+  tag is $2^{57} + 2^{9} + 2 \cdot 3 + 1$.} The nonzero bits of this
+tag are in two of its four 16-bit parts, bits $0$ to $15$ and bits $48$
+to $63$, and it is not a bitmask immediate, so no single \key{mov} can
+create it. So it is put in \code{x10} with \key{movz} and \key{movk}
+(section~\ref{sec:select-Lvar}): \key{movz} puts
+\racket{$7$}\python{$2^{9} + 7 = 519$} in bits $0$ to $15$, and
+\key{movk} puts $2^{9} = 512$ in bits $48$ to $63$, which sets bit
+$48 + 9 = 57$.
+The left side of figure~\ref{arm-fig:select-Llambda} shows the block of
+\racket{\code{f.1}}\python{\code{fun.f}} that allocates the closure in
+\code{x0} and fills it in. Its stores show the layout of the closure:
+the tag at offset $0$, the function pointer at offset $8$, and the
+values of \code{x} and \code{y} at offsets $16$ and $24$.
+\racket{Each \code{mov} of $0$ is the void result of a
+  \code{vector-set!}.}\python{The box of \code{y} is on the root
+  stack, so it is stored through \code{x10}.}
+
+The \racket{\code{procedure-arity}}\python{\code{arity}} operation
+reads the tag of the closure. Then \key{asr} shifts bits $57$ to $61$
+of the tag down to bits $0$ to $4$, and \key{and} with $31$ ($11111$ in
+binary, a bitmask immediate) keeps those five bits and clears the bits
+above them, which come from bits $62$ and $63$ of the tag:
+{\if\edition\racketEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = (procedure-arity |$e$|);
+   |$\Longrightarrow$|
+   ldr |$\itm{lhs}'$|, [|$r$|]
+   asr |$\itm{lhs}'$|, |$\itm{lhs}'$|, #57
+   and |$\itm{lhs}'$|, |$\itm{lhs}'$|, #31
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+\begin{lstlisting}
+   |$\itm{lhs}$| = arity(|$e$|)
+   |$\Longrightarrow$|
+   ldr |$\itm{lhs}'$|, [|$r$|]
+   asr |$\itm{lhs}'$|, |$\itm{lhs}'$|, #57
+   and |$\itm{lhs}'$|, |$\itm{lhs}'$|, #31
+\end{lstlisting}
+\fi}
+Here $r$ is $e'$ if that is a register, and otherwise $e'$ is first
+loaded into \code{x9}, which is then $r$. If $\itm{lhs}'$ is on the
+stack, the three instructions compute in \code{x9}, which is then
+stored in $\itm{lhs}'$.
+
+The right side of figure~\ref{arm-fig:select-Llambda} shows the call
+\racket{\code{(g 11)}}\python{\code{g(11)}} in \code{main}, after
+register allocation (top) and after \code{select\_instructions}
+(bottom). The closure \code{g} is a tuple that is live during later
+calls, such as the call of \code{h}, so register allocation placed it
+on the root stack, at \code{[x28, \#-8]}
+(section~\ref{sec:reg-alloc-gc}).
+\racket{The function pointer is read with that root stack location as
+  the tuple, so, as for any element access, the address of the closure
+  goes through \code{x9} (section~\ref{sec:select-instructions-gc}).
+  Then the closure is loaded again, into \code{x0}, the first
+  argument-passing register.}\python{Closure conversion assigned the
+  closure to \code{clos.7}, which \code{lower\_calls} then moves into
+  \code{x0}, the first argument-passing register. Register allocation
+  placed \code{clos.7} in \code{x0} itself, so the function pointer is
+  read through \code{x0}, and the move of \code{clos.7} into \code{x0}
+  produces no instruction.}
+The function pointer is at offset $8$, just past the tag. It is live
+while \code{x0} and \code{x1} are assigned the arguments, so it
+interferes with them, and register allocation placed it in the next
+register in the order of section~\ref{sec:graph-coloring}, \code{x2}.
+Then \key{blr} jumps to the address in \code{x2}, which must be a
+register. The result, in \code{x0}, is moved to \code{x19}, a
+callee-saved register, because it is live during the call of \code{h}
+that follows.
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+% Generated by course-compiler 54d6f70 (lambda-passes of arm.rkt) on
+% tests/lambda_test_6.rkt: block.42 of f.1 in the output of
+% select-instructions (left), and the five statements of block.45 of
+% main that call g.5, in the output of allocate-registers and as
+% select-instructions translates them (right).
+\begin{tabular}{ll}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.42:
+    adrp x16, free_ptr
+    ldr x0, [x16, :lo12:free_ptr]
+    add x10, x0, #32
+    adrp x16, free_ptr
+    str x10, [x16, :lo12:free_ptr]
+    movz x10, #7, lsl #0
+    movk x10, #512, lsl #48
+    str x10, [x0]
+    str x19, [x0, #8]
+    mov x19, #0
+    str x20, [x0, #16]
+    mov x20, #0
+    str x21, [x0, #24]
+    mov x21, #0
+    b f.1_conclusion
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+%x2 = (vector-ref -8(%x28) 0);
+%x0 = -8(%x28);
+%x1 = 11;
+%x0 = (call %x2 %x0 %x1);
+%x19 = %x0;
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+ldr x9, [x28, #-8]
+ldr x2, [x9, #8]
+ldr x0, [x28, #-8]
+mov x1, #11
+blr x2
+mov x19, x0
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+{\if\edition\pythonEd
+% tests/lambda/free_var.py, compiled by python-compiler ea2ceb9
+% lambdas_arm.LambdasArm: block.32 of fun.f in the output of
+% select_instructions (left), and the six statements of block.36 of
+% main that call g, in the output of allocate_registers and as
+% select_instructions translates them (right).
+\begin{tabular}{ll}
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+block.32:
+    adrp x16, free_ptr
+    ldr x0, [x16, :lo12:free_ptr]
+    add x10, x0, #32
+    adrp x16, free_ptr
+    str x10, [x16, :lo12:free_ptr]
+    movz x10, #519, lsl #0
+    movk x10, #512, lsl #48
+    str x10, [x0]
+    str x19, [x0, #8]
+    str x20, [x0, #16]
+    ldr x10, [x28, #-8]
+    str x10, [x0, #24]
+    b fun.f.conclusion
+\end{lstlisting}
+\end{minipage}
+&
+\begin{minipage}{0.45\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+%x0 = -8(%x28)
+%x2 = %x0[0]
+%x0 = %x0
+%x1 = 11
+%x0 = %x2(%x0, %x1)
+%x19 = %x0
+\end{lstlisting}
+$\Downarrow$
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+ldr x0, [x28, #-8]
+ldr x2, [x0, #8]
+mov x1, #11
+blr x2
+mov x19, x0
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
+\end{tcolorbox}
+\caption{The closure of figure~\ref{fig:lexical-functions-example} on
+  ARM: the block of \racket{\code{f.1}}\python{\code{fun.f}} that
+  allocates it and fills it in (left), and the call
+  \racket{\code{(g 11)}}\python{\code{g(11)}} in \code{main} after
+  register allocation (top right) and after
+  \code{select\_instructions} (bottom right).}
+\label{arm-fig:select-Llambda}
+\end{figure}
+\end{arch}
 
 \clearpage
 
@@ -28724,7 +29293,6 @@ and used in Chez Scheme version 1~\citep{Dybvig:2006aa}.
 % compilers)
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\if\edition\racketEd\SetArchitectures{\AllArchitectures}\fi
 \chapter{Dynamic Typing}
 \label{ch:Ldyn}
 \index{subject}{dynamic typing}
