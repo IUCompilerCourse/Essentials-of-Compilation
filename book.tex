@@ -5026,23 +5026,25 @@ The output of the previous pass is shown next, on the left, and the
 output of \code{explicate\_control} is on the right. Recall that the
 right-hand side of a \key{let} executes before its body, so that the order
 of evaluation for this program is to assign \code{20} to \code{x.1},
-\code{22} to \code{x.2}, and \code{(+ x.1 x.2)} to \code{y}, and then to
-return \code{y}. Indeed, the output of \code{explicate\_control} makes
+\code{22} to \code{x.2}, and \code{(+ x.1 x.2)} to \code{y.3}, and then to
+return \code{y.3}. Indeed, the output of \code{explicate\_control} makes
 this ordering explicit.
+% tests/var_test_11.rkt: the outputs of remove-complex-opera* and
+% explicate-control of course-compiler 54d6f70 (var-passes of x86.rkt).
 \begin{transformation}
 \begin{lstlisting}
-(let ([y (let ([x.1 20]) 
-           (let ([x.2 22])
-             (+ x.1 x.2)))])
- y)
+(let ([y.3 (let ([x.1 20])
+             (let ([x.2 22])
+               (+ x.1 x.2)))])
+  y.3)
 \end{lstlisting}
 \compilesto
 \begin{lstlisting}[language=C]
 start:
   x.1 = 20;
   x.2 = 22;
-  y = (+ x.1 x.2);
-  return y;
+  y.3 = (+ x.1 x.2);
+  return y.3;
 \end{lstlisting}
 \end{transformation}
 
@@ -13007,7 +13009,9 @@ As a motivating example, consider the following \LangIfANF{} program that has an
     expressions, but they do write nested expressions involving
     logical \code{and}, which, as we have seen, translates to
     \code{if}.}}
-% cond_test_41.rkt, if_lt_eq.py
+% cond_test_41.rkt; in the Python edition, the output of
+% remove_complex_operands of python-compiler 3ea1774 on
+% tests/if/if_lt_eq.py.
 \begin{center}
 \begin{minipage}{0.96\textwidth}
 {\if\edition\racketEd        
@@ -13061,7 +13065,9 @@ As a motivating example, consider the following \LangIfANF{} program that has an
     expressions, but they do write nested expressions involving
     logical \code{and}, which, as we have seen, translates to
     \code{if}.}}
-% cond_test_41.rkt, if_lt_eq.py
+% cond_test_41.rkt; in the Python edition, the output of
+% remove_complex_operands of python-compiler 3ea1774 on
+% tests/if/if_lt_eq.py.
 \begin{center}
 \begin{minipage}{0.96\textwidth}
 {\if\edition\racketEd
@@ -13110,7 +13116,9 @@ As a motivating example, consider the following \LangIfANF{} program that has an
     expressions, but they do write nested expressions involving
     logical \code{and}, which, as we have seen, translates to
     \code{if}.}}
-% cond_test_41.rkt, if_lt_eq.py
+% cond_test_41.rkt; in the Python edition, the output of
+% remove_complex_operands of python-compiler 3ea1774 on
+% tests/if/if_lt_eq.py.
 \begin{center}
 \begin{minipage}{0.96\textwidth}
 {\if\edition\racketEd
@@ -13329,15 +13337,16 @@ enable sharing of code.
 {\if\edition\racketEd        
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
-% cond_test_41.rkt
+% tests/cond_test_41.rkt: the outputs of remove-complex-opera* and
+% explicate-control of course-compiler 54d6f70 (cond-passes of x86.rkt).
 \begin{lstlisting}
-(let ([x (read)])
-   (let ([y (read)])
-      (if (if (< x 1)
-             (eq? x 0)
-             (eq? x 2))
-         (+ y 2)
-         (+ y 10))))
+(let ([x.1 (read)])
+  (let ([y.2 (read)])
+    (if (if (< x.1 1)
+            (eq? x.1 0)
+            (eq? x.1 2))
+        (+ y.2 2)
+        (+ y.2 10))))
 \end{lstlisting}
 \end{minipage}
 &
@@ -13345,27 +13354,27 @@ $\Rightarrow$
 &
 \begin{minipage}{0.55\textwidth}
 \begin{lstlisting}
+block.6:
+    if (eq? x.1 2)
+       goto block.3;
+    else
+       goto block.4;
+block.5:
+    if (eq? x.1 0)
+       goto block.3;
+    else
+       goto block.4;
+block.4:
+    return (+ y.2 10);
+block.3:
+    return (+ y.2 2);
 start:
-    x = (read);
-    y = (read);
-    if (< x 1)
-       goto block_4;
+    x.1 = (read);
+    y.2 = (read);
+    if (< x.1 1)
+       goto block.5;
     else
-       goto block_5;
-block_4:
-    if (eq? x 0)
-       goto block_2;
-    else
-       goto block_3;
-block_5:
-    if (eq? x 2)
-       goto block_2;
-    else
-       goto block_3;
-block_2:
-    return (+ y 2);
-block_3:
-    return (+ y 10);
+       goto block.6;
 \end{lstlisting}
 \end{minipage}
 \end{tabular} 
@@ -13373,7 +13382,8 @@ block_3:
 {\if\edition\pythonEd\pythonColor
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
-% tests/if/if_lt_eq.py
+% tests/if/if_lt_eq.py: the outputs of remove_complex_operands and
+% explicate_control of python-compiler 3ea1774 cond_x86.ConditionalsX86.
 \begin{lstlisting}
 x = input_int()
 y = input_int()
@@ -13390,13 +13400,15 @@ $\Rightarrow\qquad$
 &
 \begin{minipage}{0.55\textwidth}
 \begin{lstlisting}
-start:
-    x = input_int()
-    y = input_int()
-    if x < 1:
-      goto block.4
-    else:
-      goto block.5
+block.1:
+    print(tmp.0)
+    return 0
+block.2:
+    tmp.0 = (y + 2)
+    goto block.1
+block.3:
+    tmp.0 = (y + 10)
+    goto block.1
 block.4:
     if x == 0:
       goto block.2
@@ -13407,15 +13419,13 @@ block.5:
       goto block.2
     else:
       goto block.3
-block.2:
-    tmp.0 = (y + 2)
-    goto block.1
-block.3:
-    tmp.0 = (y + 10)
-    goto block.1
-block.1:
-    print(tmp.0)
-    return 0
+start:
+    x = input_int()
+    y = input_int()
+    if x < 1:
+      goto block.4
+    else:
+      goto block.5
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
@@ -13923,29 +13933,29 @@ the output program.
 %
 Following the order of evaluation in the output of
 \code{remove\_complex\_operands}, we first have two calls to \CREAD{}
-and then the comparison \racket{\code{(< x 1)}}\python{\code{x < 1}}
+and then the comparison \racket{\code{(< x.1 1)}}\python{\code{x < 1}}
 in the predicate of the inner \key{if}.  In the output of
 \code{explicate\_control}, in the
 block labeled \code{start}, two assignment statements are followed by an
-\code{if} statement that branches to \racket{\code{block\_4}}\python{\code{block.4}}
-or \racket{\code{block\_5}}\python{\code{block.5}}.
+\code{if} statement that branches to \racket{\code{block.5}}\python{\code{block.4}}
+or \racket{\code{block.6}}\python{\code{block.5}}.
 The blocks associated with those labels contain the
 translations of the code
-\racket{\code{(eq? x 0)}}\python{\code{x == 0}}
+\racket{\code{(eq? x.1 0)}}\python{\code{x == 0}}
 and
-\racket{\code{(eq? x 2)}}\python{\code{x == 2}},
+\racket{\code{(eq? x.1 2)}}\python{\code{x == 2}},
 respectively.  In particular, we start
-\racket{\code{block\_4}}\python{\code{block.4}}
+\racket{\code{block.5}}\python{\code{block.4}}
 with the comparison
-\racket{\code{(eq? x 0)}}\python{\code{x == 0}}
-and then branch to \racket{\code{block\_2}}\python{\code{block.2}}
-or \racket{\code{block\_3}}\python{\code{block.3}},
+\racket{\code{(eq? x.1 0)}}\python{\code{x == 0}}
+and then branch to \racket{\code{block.3}}\python{\code{block.2}}
+or \racket{\code{block.4}}\python{\code{block.3}},
 which correspond to the two branches of the outer \key{if}, that is,
-\racket{\code{(+ y 2)}}\python{\code{y + 2}} and
-\racket{\code{(+ y 10)}}\python{\code{y + 10}}.
+\racket{\code{(+ y.2 2)}}\python{\code{y + 2}} and
+\racket{\code{(+ y.2 10)}}\python{\code{y + 10}}.
 %
-The story for \racket{\code{block\_5}}\python{\code{block.5}}
-is similar to that of \racket{\code{block\_4}}\python{\code{block.4}}.
+The story for \racket{\code{block.6}}\python{\code{block.5}}
+is similar to that of \racket{\code{block.5}}\python{\code{block.4}}.
 %
 \python{The \code{block.1} is the translation of the \code{print} statement.}
 
@@ -14117,7 +14127,7 @@ For example, consider the program
 \code{print(42 if input\_int() == 1 else 0)}. The output of
 \code{lower\_calls} is shown on the left, and the output of
 \code{allocate\_registers} on the right.
-% Generated by python-compiler cond_x86.ConditionalsX86 and
+% Generated by python-compiler 3ea1774 cond_x86.ConditionalsX86 and
 % cond_riscv.ConditionalsRiscV on eq_input.py.
 \begin{arch}[paragraph]{x86}
 \begin{transformation}
@@ -15581,15 +15591,17 @@ else:
 \end{minipage}
 $\Rightarrow\qquad\qquad$
 \begin{minipage}{0.4\textwidth}
+% tests/if/if_true.py: the output of explicate_control of python-compiler
+% 3ea1774 cond_x86.ConditionalsX86.
 \begin{lstlisting}
-start:
-    print(0)
-    goto block.0
+block.0:
+    return 0
 block.1:
     print(x)
     goto block.0
-block.0:
-    return 0
+start:
+    print(0)
+    goto block.0
 \end{lstlisting}
 \end{minipage}
 \end{center}
@@ -15751,9 +15763,9 @@ improved \code{explicate\_control} on this example.
 $\quad\Rightarrow\quad$
 &
 \begin{minipage}{0.4\textwidth}
-% The output of explicate-control of course-compiler (see
-% figure~\ref{fig:if-example-x86}) with the optimizations on
-% (run-tests.rkt -o).
+% tests/cond_test_82.rkt: the output of explicate-control of
+% course-compiler 54d6f70 (cond-passes of x86.rkt) with the optimizations
+% on (run-tests.rkt -o).
 \begin{lstlisting}
 block.4:
     return (+ y.2 2);
@@ -15780,13 +15792,16 @@ else:
 $\Rightarrow$
 &
 \begin{minipage}{0.55\textwidth}
+% tests/if/if_true.py: the output of explicate_control of python-compiler
+% 3ea1774 cond_challenge_x86.ConditionalsChallengeX86 (the cond_ch
+% compiler of run-tests.py).
 \begin{lstlisting}
+block.0:
+    return 0
+
 start:
     print(0)
     goto block.0
-
-block.0:
-    return 0
 \end{lstlisting}
 \end{minipage}
 \end{tabular} 
@@ -16713,8 +16728,8 @@ positive integers. Here is the program after \code{lower\_calls},
 which is the program that the register allocator analyzes
 (section~\ref{sec:reg-alloc-pass-order}).
 \begin{center}
-% sum5.py: the output of lower_calls of python-compiler
-% loop_x86.WhileLoopsX86
+% sum5.py (tests/loop/while-positive.py): the output of lower_calls of
+% python-compiler 3ea1774 loop_x86.WhileLoopsX86
 \begin{minipage}{0.45\textwidth}
 \begin{lstlisting}
 block.1:
@@ -16819,8 +16834,8 @@ positive integers. Here is the program after \code{lower\_calls},
 which is the program that the register allocator analyzes
 (section~\ref{sec:reg-alloc-pass-order}).
 \begin{center}
-% sum5.py: the output of lower_calls of python-compiler
-% loop_riscv.WhileLoopsRiscV
+% sum5.py (tests/loop/while-positive.py): the output of lower_calls of
+% python-compiler 3ea1774 loop_riscv.WhileLoopsRiscV
 \begin{minipage}{0.45\textwidth}
 \begin{lstlisting}
 block.1:
@@ -17417,16 +17432,20 @@ expression, so it is fine to place \code{begin} there.
 \begin{center}
 \begin{tabular}{lcl}
 \begin{minipage}{0.4\textwidth}
+% The output of uncover-get! (left) and remove-complex-opera* (right)
+% of course-compiler 54d6f70 (loop-passes of x86.rkt) on
+% (let ([x 10]) (let ([y 0]) (+ (+ (begin (set! y (read)) x)
+% (begin (set! x (read)) y)) x))), phase-b/progs/rco_begin.rkt.
 \begin{lstlisting}
-(let ([x2 10])
-(let ([y3 0])
-   (+ (+ (begin 
-            (set! y3 (read))
-            (get! x2))
-         (begin 
-            (set! x2 (read))
-            (get! y3)))
-      (get! x2))))
+(let ([x.1 10])
+(let ([y.2 0])
+   (+ (+ (begin
+            (set! y.2 (read))
+            (get! x.1))
+         (begin
+            (set! x.1 (read))
+            (get! y.2)))
+      (get! x.1))))
 \end{lstlisting}
 \end{minipage}
 &
@@ -17434,17 +17453,17 @@ $\Rightarrow$
 &
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}  
-(let ([x2 10])
-(let ([y3 0])
-(let ([tmp4 (begin 
-               (set! y3 (read))
-               x2)])
-(let ([tmp5 (begin 
-               (set! x2 (read))
-               y3)])
-(let ([tmp6 (+ tmp4 tmp5)])
-(let ([tmp7 x2])
-   (+ tmp6 tmp7)))))))
+(let ([x.1 10])
+(let ([y.2 0])
+(let ([tmp.3 (begin
+               (set! y.2 (read))
+               x.1)])
+(let ([tmp.4 (begin
+               (set! x.1 (read))
+               y.2)])
+(let ([tmp.5 (+ tmp.3 tmp.4)])
+(let ([tmp.6 x.1])
+   (+ tmp.5 tmp.6)))))))
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
@@ -17717,10 +17736,11 @@ listings show the loop as compiled by plain DSATUR, by DSATUR with
 ties broken by spill cost, and by DSATUR with ties broken by spill
 cost and with eviction.
 
-%% The listings below are the loop blocks of tests/loop/spill_costs.py,
-%% compiled by the python-compiler (#69, rebased onto #76) with
-%% --small-register-set: loop for DSATUR, the tie variant of
-%% experiments/spill-costs/allocators.py, and loop_ch.
+% The listings below are the loop blocks of tests/loop/spill_costs.py,
+% compiled by python-compiler 3ea1774 with --small-register-set: the
+% compiler loop for DSATUR, loop with the tie variant of
+% experiments/spill-costs/allocators.py, and loop_ch (b3/ch5/spill.py of
+% phase-b), in the order the compiler prints the blocks.
 \begin{arch}[paragraph]{x86}
 The registers are \code{rsi}, \code{rdi}, and \code{rbx}. DSATUR
 spills \code{b} and \code{t}, so the loop makes three memory accesses
@@ -17734,45 +17754,45 @@ and one access is left, the read of \code{b}.
 \begin{minipage}[t]{0.32\textwidth}
 DSATUR
 \begin{lstlisting}
-loop.2:
-    cmpq $0, %rsi
-    jg block.3
-    jmp block.4
 block.3:
     addq %rdi, -24(%rbp)
     addq -16(%rbp), %rdi
     subq $1, %rsi
     jmp loop.2
+loop.2:
+    cmpq $0, %rsi
+    jg block.3
+    jmp block.4
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.32\textwidth}
 ties broken by spill cost
 \begin{lstlisting}
-loop.2:
-    cmpq $0, %rdi
-    jg block.3
-    jmp block.4
 block.3:
     addq %rsi, -24(%rbp)
     addq %rbx, %rsi
     subq $1, %rdi
     jmp loop.2
+loop.2:
+    cmpq $0, %rdi
+    jg block.3
+    jmp block.4
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.32\textwidth}
 with eviction
 \begin{lstlisting}
-loop.2:
-    cmpq $0, %rdi
-    jg block.3
-    jmp block.4
 block.3:
     addq %rsi, %rbx
     addq -24(%rbp), %rsi
     subq $1, %rdi
     jmp loop.2
+loop.2:
+    cmpq $0, %rdi
+    jg block.3
+    jmp block.4
 \end{lstlisting}
 \end{minipage}
 \end{center}
@@ -17790,26 +17810,23 @@ load is left, the load of \code{b}.
 \begin{minipage}[t]{0.33\textwidth}
 DSATUR
 \begin{lstlisting}
-loop.2:
-    blt zero, a0, block.3
-    j block.4
 block.3:
     ld t0, -24(fp)
     add t0, t0, a1
     sd t0, -24(fp)
-    ld t0, -16(fp)
-    add a1, a1, t0
+    ld t1, -16(fp)
+    add a1, a1, t1
     addi a0, a0, -1
     j loop.2
+loop.2:
+    blt zero, a0, block.3
+    j block.4
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.33\textwidth}
 ties broken by spill cost
 \begin{lstlisting}
-loop.2:
-    blt zero, a1, block.3
-    j block.4
 block.3:
     ld t0, -24(fp)
     add t0, t0, a0
@@ -17817,21 +17834,24 @@ block.3:
     add a0, a0, s1
     addi a1, a1, -1
     j loop.2
+loop.2:
+    blt zero, a1, block.3
+    j block.4
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.33\textwidth}
 with eviction
 \begin{lstlisting}
+block.3:
+    add s1, s1, a0
+    ld t1, -24(fp)
+    add a0, a0, t1
+    addi a1, a1, -1
+    j loop.2
 loop.2:
     blt zero, a1, block.3
     j block.4
-block.3:
-    add s1, s1, a0
-    ld t0, -24(fp)
-    add a0, a0, t0
-    addi a1, a1, -1
-    j loop.2
 \end{lstlisting}
 \end{minipage}
 \end{center}
@@ -17844,18 +17864,10 @@ each iteration: a load and a store of \code{t} and a load of
 instead, which leaves a load and a store of \code{t}. With eviction,
 \code{t} gets \code{x19}, \code{a} and \code{b} are spilled, and one
 load is left, the load of \code{b}.
-% tests/loop/spill_costs.py compiled by python-compiler 3ea1774 with
-% --small-register-set for ARM: the compiler loop, loop with the tie
-% variant of experiments/spill-costs/allocators.py, and loop_ch
-% (b3/ch5/spill.py of phase-b).
 \begin{center}
 \begin{minipage}[t]{0.33\textwidth}
 DSATUR
 \begin{lstlisting}
-loop.2:
-    cmp x0, #0
-    b.gt block.3
-    b block.4
 block.3:
     ldr x9, [x29, #-24]
     add x9, x9, x1
@@ -17864,16 +17876,16 @@ block.3:
     add x1, x1, x10
     sub x0, x0, #1
     b loop.2
+loop.2:
+    cmp x0, #0
+    b.gt block.3
+    b block.4
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.33\textwidth}
 ties broken by spill cost
 \begin{lstlisting}
-loop.2:
-    cmp x1, #0
-    b.gt block.3
-    b block.4
 block.3:
     ldr x9, [x29, #-24]
     add x9, x9, x0
@@ -17881,22 +17893,26 @@ block.3:
     add x0, x0, x19
     sub x1, x1, #1
     b loop.2
+loop.2:
+    cmp x1, #0
+    b.gt block.3
+    b block.4
 \end{lstlisting}
 \end{minipage}
 \hfill
 \begin{minipage}[t]{0.33\textwidth}
 with eviction
 \begin{lstlisting}
-loop.2:
-    cmp x1, #0
-    b.gt block.3
-    b block.4
 block.3:
     add x19, x19, x0
     ldr x10, [x29, #-24]
     add x0, x0, x10
     sub x1, x1, #1
     b loop.2
+loop.2:
+    cmp x1, #0
+    b.gt block.3
+    b block.4
 \end{lstlisting}
 \end{minipage}
 \end{center}
@@ -19043,28 +19059,30 @@ Figure~\ref{fig:expose-alloc-output} shows the output of the
 
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
-    % tests/s2_17.rkt
+    % tests/vectors_test_17.rkt: the output of expose-allocation of
+    % course-compiler 54d6f70 (vectors-passes of x86.rkt), with line
+    % breaks and indentation added.
 {\if\edition\racketEd
 \begin{lstlisting}
 (vector-ref
  (vector-ref
-  (let ([vecinit6
-         (let ([_4 (if (< (+ (global-value free_ptr) 16)
-                                 (global-value fromspace_end))
-                           (void)
-                           (collect 16))])
-         (let ([alloc2 (allocate 1 (Vector Integer))])
-         (let ([_3 (vector-set! alloc2 0 42)])
-           alloc2)))])
-  (let ([_8 (if (< (+ (global-value free_ptr) 16)
-                          (global-value fromspace_end))
-                    (void)
-                    (collect 16))])
-  (let ([alloc5 (allocate 1 (Vector (Vector Integer)))])
-  (let ([_7 (vector-set! alloc5 0 vecinit6)])
-    alloc5))))
+  (let ([vecinit.5
+         (let ([_.3 (if (< (+ (global-value free_ptr) 16)
+                           (global-value fromspace_end))
+                        (void)
+                        (collect 16))])
+         (let ([alloc.1 (allocate 1 (Vector Integer))])
+         (let ([_.2 (vector-set! alloc.1 0 42)])
+           alloc.1)))])
+  (let ([_.7 (if (< (+ (global-value free_ptr) 16)
+                    (global-value fromspace_end))
+                 (void)
+                 (collect 16))])
+  (let ([alloc.4 (allocate 1 (Vector (Vector Integer)))])
+  (let ([_.6 (vector-set! alloc.4 0 vecinit.5)])
+    alloc.4))))
   0)
-0)
+ 0)
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -27792,6 +27810,8 @@ renamed to \code{x.0} and \code{y.1}, and the parameters of the two
 \code{lambda} expressions are renamed to \code{x.2} and \code{y.3}.
 The local variables \code{g} and \code{h} keep their names.
 
+% tests/lambda/shadow.py: the output of uniquify of python-compiler
+% 3ea1774 lambdas_x86.LambdasX86.
 \begin{lstlisting}
 def fun.f(x.0:int, y.1:int) -> Callable[[int], int] :
   g : Callable[[int], int] = (lambda x.2: x.2 + y.1)
@@ -32680,27 +32700,29 @@ inserts around \code{array\_load} and \code{array\_store}.
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]  
 {\if\edition\racketEd    
+% The output of lower-casts of course-compiler 54d6f70 (gradual-passes
+% of x86.rkt) on the program of figure~\ref{fig:map-bang}.
 \begin{lstlisting}
 (define (map_inplace [f : (Any -> Any)] [v : (Vector Any Any)]) : Void
-   (begin 
-      (vector-set! v 0 (f (vector-ref v 0)))
-      (vector-set! v 1 (f (vector-ref v 1)))))
-  
+  (begin
+    (vector-set! v 0 (f (vector-ref v 0)))
+    (vector-set! v 1 (f (vector-ref v 1)))))
+
 (define (inc [x : Any]) : Any
-   (inject (+ (project x Integer) 1) Integer))
+  (inject (+ (project x Integer) 1) Integer))
 
 (let ([v (vector 0 41)])
-   (begin 
-      (map_inplace inc (vector-proxy v
-                           (raw-vector (lambda: ([x9 : Integer]) : Any
-                                          (inject x9 Integer))
-                                        (lambda: ([x9 : Integer]) : Any
-                                          (inject x9 Integer)))
-                           (raw-vector (lambda: ([x9 : Any]) : Integer
-                                          (project x9 Integer))
-                                       (lambda: ([x9 : Any]) : Integer
-                                          (project x9 Integer)))))
-      (vector-ref v 1)))
+  (begin
+    (map_inplace inc (vector-proxy v
+                        (raw-vector (lambda: ([x.1 : Integer]) : Any
+                                      (inject x.1 Integer))
+                                    (lambda: ([x.1 : Integer]) : Any
+                                      (inject x.1 Integer)))
+                        (raw-vector (lambda: ([x.1 : Any]) : Integer
+                                      (project x.1 Integer))
+                                    (lambda: ([x.1 : Any]) : Integer
+                                      (project x.1 Integer)))))
+    (vector-ref v 1)))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -32751,18 +32773,21 @@ call to \code{map} is wrapped in a \code{lambda}.
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]  
 {\if\edition\racketEd    
+% The output of lower-casts of course-compiler 54d6f70 (gradual-passes
+% of x86.rkt) on the program of figure~\ref{fig:gradual-map}.
 \begin{lstlisting}
 (define (map [f : (Integer -> Integer)]
-                   [v : (Vector Integer Integer)])
-                   : (Vector Integer Integer)
+             [v : (Vector Integer Integer)])
+   : (Vector Integer Integer)
   (vector (f (vector-ref v 0)) (f (vector-ref v 1))))
 
 (define (inc [x : Any]) : Any
   (inject (+ (project x Integer) 1) Integer))
 
-(vector-ref (map (lambda: ([x9 : Integer]) : Integer
-                        (project (inc (inject x9 Integer)) Integer))
-                      (vector 0 41)) 1)
+(vector-ref (map (lambda: ([x.1 : Integer]) : Integer
+                   (project (inc (inject x.1 Integer)) Integer))
+                 (vector 0 41))
+            1)
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
