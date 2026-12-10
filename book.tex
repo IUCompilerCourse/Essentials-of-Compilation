@@ -35237,8 +35237,15 @@ In this chapter we use the mixed representation approach, partly
 because of its favorable attributes and partly because it is
 straightforward to implement using the tools that we have already
 built to support gradual typing. The work of compiling generic
+\if\edition\racketEd
+functions is performed by the type checker, which makes instantiation
+explicit, and by the \code{erase\_types} pass, both of which we
+discuss next. The output of
+\fi
+\if\edition\pythonEd
 functions is performed in two passes, \code{resolve} and
 \code{erase\_types}, that we discuss next. The output of
+\fi
 \code{erase\_types} is \LangCast{}
 (section~\ref{sec:gradual-insert-casts}), so the rest of the
 compilation is handled by the compiler of chapter~\ref{ch:Lgrad}.
@@ -35247,7 +35254,31 @@ compilation is handled by the compiler of chapter~\ref{ch:Lgrad}.
 \label{sec:generic-resolve}
 
 Recall that the type checker for \LangPoly{} deduces the type
-arguments at call sites to a generic function. The purpose of the
+arguments at call sites to a generic function.
+\if\edition\racketEd
+The type checker also turns this implicit instantiation into an
+explicit one: when the operator of an application has an \code{All}
+type, \code{type-check-apply} (figure~\ref{fig:type-check-Lpoly})
+wraps the operator in an \code{Inst} node, which records the generic
+type of the operator and the deduced type arguments.
+The semantics of the \code{Inst}
+node is to instantiate the result of its first argument, a generic
+function, to produce a monomorphic function. However, because the
+interpreter never analyzes type annotations, instantiation can be a
+no-op and simply return the generic function.
+%
+The output language of the type checker is therefore \LangInst{},
+for which the definition is shown in figure~\ref{fig:Lpoly-prime-syntax}.
+
+The type checker also combines each type declaration with the function
+definition that follows it, using \code{combine-decls-defs}
+(figure~\ref{fig:type-check-Lpoly-aux}), because the definition alone
+does not give the types of the parameters and the return type. A
+declaration with an \code{All} type produces a \code{Generic} form,
+which holds the type parameters and the combined definition.
+\fi
+\if\edition\pythonEd
+The purpose of the
 \code{resolve} pass is to turn this implicit instantiation into an
 explicit one, by adding \code{inst} nodes to the syntax of the
 intermediate language.  An \code{inst} node records the mapping of
@@ -35259,20 +35290,14 @@ no-op and simply return the generic function.
 %
 The output language of the \code{resolve} pass is \LangInst{},
 for which the definition is shown in figure~\ref{fig:Lpoly-prime-syntax}.
-
-{\if\edition\racketEd    
-The \code{resolve} pass combines the type declaration and polymorphic
-function into a single definition, using the \code{Poly} form, to make
-polymorphic functions more convenient to process in the next pass of the
-compiler.
-\fi}
+\fi
 
 \newcommand{\LinstASTRacket}{
 \begin{array}{lcl}
   \Type &::=& \LP\key{All}~\LP\Var\ldots\RP~ \Type\RP \MID \Var \\
   \Exp &::=& \INST{\Exp}{\Type}{\LP\Type\ldots\RP} \\
   \Def &::=& \gray{ \DEF{\Var}{\LP\LS\Var \key{:} \Type\RS \ldots\RP}{\Type}{\code{'()}}{\Exp} } \\
-   &\MID& \LP\key{Poly}~\LP\Var\ldots\RP~ \DEF{\Var}{\LP\LS\Var \key{:} \Type\RS \ldots\RP}{\Type}{\code{'()}}{\Exp}\RP 
+   &\MID& \LP\key{Generic}~\LP\Var\ldots\RP~ \DEF{\Var}{\LP\LS\Var \key{:} \Type\RS \ldots\RP}{\Type}{\code{'()}}{\Exp}\RP 
 \end{array}
 }  
 
@@ -35288,6 +35313,7 @@ compiler.
 \begin{tcolorbox}[colback=white]
 \small
 {\if\edition\racketEd
+\footnotesize
 \[
 \begin{array}{l}
   \gray{\LintOpAST} \\ \hline
@@ -35329,9 +35355,10 @@ compiler.
 \index{subject}{Linst@\LangInst{} abstract syntax}
 \end{figure}
 
-The output of the \code{resolve} pass on the generic \code{map}
+The output of \racket{the type checker}\python{the \code{resolve} pass}
+on the generic \code{map}
 example is listed in figure~\ref{fig:map-resolve}. Note that the use
-of \code{map} is wrapped in an \code{inst} node, with the parameter
+of \code{map} is wrapped in an \racket{\code{Inst}}\python{\code{inst}} node, with the parameter
 \code{T} chosen to be \racket{\code{Integer}}\python{\code{int}}.
 %
 \python{In the concrete syntax of the example programs, we write
@@ -35346,14 +35373,17 @@ of \code{map} is wrapped in an \code{inst} node, with the parameter
 \begin{tcolorbox}[colback=white]  
 {\if\edition\racketEd    
 \begin{lstlisting}
-(poly (T) (define (map [f : (T -> T)] [v : (Vector T T)]) : (Vector T T)
-  (vector (f (vector-ref v 0)) (f (vector-ref v 1)))))
+(Generic (T)
+  (define (map [f : (T -> T)] [v : (Vector T T)]) : (Vector T T)
+    (vector (f (vector-ref v 0)) (f (vector-ref v 1)))))
+(define (inc [x : Integer]) : Integer
+  (+ x 1))
 
-(define (inc [x : Integer]) : Integer (+ x 1))
-
-(vector-ref ((inst map (All (T) ((T -> T) (Vector T T) -> (Vector T T)))
-                           (Integer))
-              inc (vector 0 41)) 1)
+(vector-ref ((Inst map
+                   (All (T) ((T -> T) (Vector T T) -> (Vector T T)))
+                   (Integer))
+             inc (vector 0 41))
+            1)
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -35371,7 +35401,7 @@ def main() -> int:
 \end{lstlisting}
 \fi}
 \end{tcolorbox}
-\caption{Output of the \code{resolve} pass on the \code{map} example.}
+\caption{Output of \racket{the type checker}\python{the \code{resolve} pass} on the \code{map} example.}
 \label{fig:map-resolve}
 \end{figure}
 
@@ -35388,18 +35418,18 @@ type parameter \code{T} are replaced by \CANYTY{}, and the generic
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]  
 {\if\edition\racketEd    
-\begin{lstlisting}
-(define (map [f : (Any -> Any)] [v : (Vector Any Any)])
-                   : (Vector Any Any)
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define (map [f : (Any -> Any)] [v : (Vector Any Any)]) : (Vector Any Any)
   (vector (f (vector-ref v 0)) (f (vector-ref v 1))))
-
-(define (inc [x : Integer]) : Integer (+ x 1))
+(define (inc [x : Integer]) : Integer
+  (+ x 1))
 
 (vector-ref ((cast map
-                     ((Any -> Any) (Vector Any Any) -> (Vector Any Any))  
-                     ((Integer -> Integer) (Vector Integer Integer)
-                               -> (Vector Integer Integer)))
-             inc (vector 0 41)) 1)
+                   ((Any -> Any) (Vector Any Any) -> (Vector Any Any))
+                   ((Integer -> Integer) (Vector Integer Integer)
+                    -> (Vector Integer Integer)))
+             inc (vector 0 41))
+            1)
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -35484,7 +35514,7 @@ latter. (Recall that the \CANYTY{} type is consistent with any type.)
 
 To implement the \code{erase\_types} pass, we first recommend defining
 a recursive function that translates types, named
-\code{erase\_type}. It replaces type variables with \CANYTY{} as
+\racket{\code{erase-type}}\python{\code{erase\_type}}. It replaces type variables with \CANYTY{} as
 follows.
 %
 {\if\edition\racketEd
@@ -35502,7 +35532,7 @@ Any
 \end{lstlisting}
 \fi}
 %
-\noindent The \code{erase\_type} function also removes the generic
+\noindent The \racket{\code{erase-type}}\python{\code{erase\_type}} function also removes the generic
 \code{All} types.
 %
 {\if\edition\racketEd
@@ -35519,10 +35549,10 @@ AllType(|$xs$|, |$T_1$|)
 |$T'_1$|
 \end{lstlisting}
 \fi}
-\noindent where $T'_1$ is the result of applying \code{erase\_type} to
+\noindent where $T'_1$ is the result of applying \racket{\code{erase-type}}\python{\code{erase\_type}} to
 $T_1$.
 %
-In this compiler pass, apply the \code{erase\_type} function to all 
+In this compiler pass, apply the \racket{\code{erase-type}}\python{\code{erase\_type}} function to all 
 the type annotations in the program.
 
 Regarding the translation of expressions, the case for \code{Inst} is
@@ -35544,7 +35574,7 @@ erasure.
 (Cast |$e'$| |$T_s$| |$T_t$|)
 \end{lstlisting}
 %
-where $T_t = \LP\code{erase\_type}~\LP\code{substitute\_type}~s~T\RP\RP$,
+where $T_t = \LP\code{erase-type}~\LP\code{subst-type}~s~T\RP\RP$,
 and $s = \LP\code{map}~\code{cons}~xs~ts\RP$.
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -35566,7 +35596,7 @@ Finally, each generic function is translated to a regular
 function in which type erasure has been applied to all the type
 annotations and the body.
 %% \begin{lstlisting}
-%% (Poly |$ts$| (Def |$f$| ([|$x_1$| : |$T_1$|] |$\ldots$|) |$T_r$| |$\itm{info}$| |$e$|))
+%% (Generic |$ts$| (Def |$f$| ([|$x_1$| : |$T_1$|] |$\ldots$|) |$T_r$| |$\itm{info}$| |$e$|))
 %% |$\Rightarrow$|          
 %% (Def |$f$| ([|$x_1$| : |$T'_1$|] |$\ldots$|) |$T'_r$| |$\itm{info}$| |$e'$|)
 %% \end{lstlisting}
