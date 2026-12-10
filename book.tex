@@ -35,8 +35,8 @@
 \fi
 
 % The architectures to typeset, as a comma-separated list:
-% {x86,riscv} for all of them, or {x86} or {riscv} for just one.
-\def\architectures{x86,riscv}
+% {x86,riscv,arm} for all of them, or {x86}, {riscv} or {arm} for just one.
+\def\architectures{x86,riscv,arm}
 
 % Text for one architecture goes in an arch environment:
 %   \begin{arch}{riscv} ... \end{arch}
@@ -49,14 +49,16 @@
 %
 % \ArchName is the name of the current architecture: that of the
 % enclosing arch environment, or else the first one listed.
-% \TargetArchs names the architectures of the text: "x86 or RISC-V"
-% in shared text when both are typeset, "RISC-V" inside an arch
-% environment for RISC-V.
+% \TargetArchs names the architectures of the text: "x86, RISC-V, or
+% ARM" in shared text when all three are typeset ("x86 or RISC-V" for
+% two), "RISC-V" inside an arch environment for RISC-V.
 % \archref{label} refers to the current architecture's version of an
-% object: \ref{label} for x86 and \ref{riscv-label} for RISC-V, and
-% both, as in "2.8 or 2.14", in shared text when both are typeset.
-% \archcitep{x86 key}{RISC-V key} cites the references of the current
-% architectures, such as their instruction set manuals, in one \citep.
+% object: \ref{label} for x86, \ref{riscv-label} for RISC-V and
+% \ref{arm-label} for ARM, and all of them, as in "2.8, 2.14, or
+% 2.20", in shared text when more than one is typeset.
+% \archcitep{x86 key}{RISC-V key}{ARM key} cites the references of the
+% current architectures, such as their instruction set manuals, in one
+% \citep.
 % \MultiArch{text} typesets the text only when more than one
 % architecture is typeset.
 % \ArchSubsectionRef{label} is "Section~\ref{label}" when more than one
@@ -73,16 +75,18 @@
 \let\arch@list\architectures
 \@namedef{arch@name@x86}{x86}
 \@namedef{arch@name@riscv}{RISC-V}
-\def\arch@xeightysix{x86}
+\@namedef{arch@name@arm}{ARM}
 \def\arch@first#1,#2\@nil{#1}
 \edef\curarch{\expandafter\arch@first\architectures,\@nil}
 \newcommand{\ArchName}{\csname arch@name@\curarch\endcsname}
 % The names of the assembly languages (math mode): \XName{Int} is
-% x86_Int or RISC_Int, and \XNameSS{Var}{If} is x86^Var_If or
-% RISC^Var_If. In shared text when more than one architecture is
-% typeset, \curlangarch is any and both print just "assembly".
+% x86_Int, RISC_Int or ARM_Int, and \XNameSS{Var}{If} is x86^Var_If,
+% RISC^Var_If or ARM^Var_If. In shared text when more than one
+% architecture is typeset, \curlangarch is any and they print just
+% "assembly".
 \@namedef{arch@lang@x86}{x86}
 \@namedef{arch@lang@riscv}{RISC}
+\@namedef{arch@lang@arm}{ARM}
 \def\arch@any{any}
 \edef\arch@tmp{\noexpand\in@{,}{\architectures}}\arch@tmp
 \ifin@\let\curlangarch\arch@any\else\let\curlangarch\curarch\fi
@@ -91,14 +95,34 @@
   \textrm{\ArchLang}_{#1}\fi}
 \newcommand{\XNameSS}[2]{\ifx\curlangarch\arch@any\textrm{assembly}\else
   \textrm{\ArchLang}^{#1}_{#2}\fi}
-\def\arch@names#1,#2\@nil{\csname arch@name@#1\endcsname
-  \ifx\relax#2\relax\else\space or \arch@names#2\@nil\fi}
-\newcommand{\TargetArchs}{\expandafter\arch@names\arch@list,\@nil}
+% \arch@enum\cmd typesets \cmd{a} for each architecture a of
+% \arch@list, joined as "A", "A or B", or "A, B, or C".
+\def\arch@enum#1{\expandafter\arch@enum@first\expandafter#1\arch@list,\@nil}
+\def\arch@enum@first#1#2,#3\@nil{#1{#2}%
+  \ifx\relax#3\relax\else\arch@enum@second#1#3\@nil\fi}
+\def\arch@enum@second#1#2,#3\@nil{%
+  \ifx\relax#3\relax\space or #1{#2}%
+  \else, #1{#2}\arch@enum@rest#1#3\@nil\fi}
+\def\arch@enum@rest#1#2,#3\@nil{%
+  \ifx\relax#3\relax, or #1{#2}%
+  \else, #1{#2}\arch@enum@rest#1#3\@nil\fi}
+\def\arch@nameof#1{\csname arch@name@#1\endcsname}
+\newcommand{\TargetArchs}{\arch@enum\arch@nameof}
+% \ArchLangNames{\LangXInt{}} names that language of each architecture:
+% "x86_Int, RISC_Int, or ARM_Int".
+\def\arch@langof#1{{\def\curlangarch{#1}\arch@langcmd}}
+\newcommand{\ArchLangNames}[1]{\def\arch@langcmd{#1}\arch@enum\arch@langof}
 \newcommand{\arch@in}[2]{%
   \edef\arch@tmp{\noexpand\in@{,#1,}{,#2,}}\arch@tmp}
+% the prefix of the labels of an architecture's objects
+\@namedef{arch@prefix@x86}{}
+\@namedef{arch@prefix@riscv}{riscv-}
+\@namedef{arch@prefix@arm}{arm-}
+\def\arch@refone#1{\ref{\csname arch@prefix@#1\endcsname\arch@reflabel}}
 \newcommand{\archref}[1]{%
-  \ifx\curlangarch\arch@any\ref{#1} or \ref{riscv-#1}%
-  \else\ifx\curarch\arch@xeightysix\ref{#1}\else\ref{\curarch-#1}\fi\fi}
+  \def\arch@reflabel{#1}%
+  \ifx\curlangarch\arch@any\arch@enum\arch@refone
+  \else\arch@refone\curarch\fi}
 \newcommand{\MultiArch}[1]{%
   \edef\arch@tmp{\noexpand\in@{,}{\architectures}}\arch@tmp
   \ifin@#1\fi}
@@ -111,10 +135,14 @@
   \edef\curarch{\expandafter\arch@first\architectures,\@nil}%
   \edef\arch@tmp{\noexpand\in@{,}{\architectures}}\arch@tmp
   \ifin@\let\curlangarch\arch@any\else\let\curlangarch\curarch\fi}
-\newcommand{\archcitep}[2]{%
-  \arch@in{x86}{\arch@list}%
-  \ifin@\arch@in{riscv}{\arch@list}\ifin@\citep{#1,#2}\else\citep{#1}\fi
-  \else\citep{#2}\fi}
+\def\arch@addkey#1{\ifx\arch@keys\@empty\def\arch@keys{#1}\else
+  \expandafter\def\expandafter\arch@keys\expandafter{\arch@keys,#1}\fi}
+\newcommand{\archcitep}[3]{%
+  \let\arch@keys\@empty
+  \arch@in{x86}{\arch@list}\ifin@\arch@addkey{#1}\fi
+  \arch@in{riscv}{\arch@list}\ifin@\arch@addkey{#2}\fi
+  \arch@in{arm}{\arch@list}\ifin@\arch@addkey{#3}\fi
+  \expandafter\citep\expandafter{\arch@keys}}
 \def\arch@subsection{subsection}
 \newcommand{\arch@heading}[2]{%
   \ifx\relax#1\relax\else
@@ -578,15 +606,15 @@ the following location:
   https://github.com/IUCompilerCourse/
 \end{center}
 
-The compiler targets \TargetArchs{} assembly language~\archcitep{Intel:2015aa}{Waterman:2019aa}, so it
+The compiler targets \TargetArchs{} assembly language~\archcitep{Intel:2015aa}{Waterman:2019aa}{Arm:2024aa}, so it
 is helpful but not necessary for the reader to have taken a computer
 systems course~\citep{Bryant:2010aa}. We introduce the parts of \TargetArchs{}
 assembly language that are needed in the compiler.%
-\MultiArch{ The reader need not learn both assembly languages. Where the
-two differ, the book has a separate subsection for each, headed by the
-name of its architecture. So the reader may pick one of the two
-assembly languages, read the subsections for it, and skip the
-subsections for the other.}
+\MultiArch{ The reader need not learn more than one of these assembly
+languages. Where they differ, the book has a separate subsection for
+each, headed by the name of its architecture. So the reader may pick
+one of the assembly languages, read the subsections for it, and skip
+the subsections for the others.}
 %
 \begin{arch}[paragraph]{x86}
 We follow the System V calling
@@ -608,6 +636,17 @@ when both are compiled using the Clang C compiler (\code{clang}) with
 the option \code{--target=riscv64-linux-gnu}. The resulting
 executable runs under the RISC-V emulator \code{qemu-riscv64}, so the
 reader does not need RISC-V hardware.
+\end{arch}
+\begin{arch}[paragraph]{arm}
+We follow the standard calling conventions of 64-bit ARM
+(AArch64)~\citep{Arm:2024ab}, so the assembly code that we generate
+works with the runtime system (written in C) when both are compiled
+using the Clang C compiler (\code{clang}) with the option
+\code{--target=aarch64-linux-gnu}. The resulting executable runs
+under the ARM emulator \code{qemu-aarch64}, so the reader does not
+need ARM hardware. On a Mac with an Apple processor, which is ARM
+hardware, the support code instead prints the code in the form that
+Apple's assembler expects, and the executable runs directly.
 \end{arch}
 
 \section*{Acknowledgments}
@@ -1934,7 +1973,7 @@ appendix~\ref{appendix:utilities}.\\
 
 This chapter covers compiling a subset of
 \racket{Racket}\python{Python} to \TargetArchs{} assembly
-code~\archcitep{Intel:2015aa}{Waterman:2019aa}. The subset, named \LangVar{}, includes
+code~\archcitep{Intel:2015aa}{Waterman:2019aa}{Arm:2024aa}. The subset, named \LangVar{}, includes
 integer arithmetic and local variables.
 \begin{arch}{x86}
 By x86 we mean x86-64, the 64-bit version of the x86
@@ -2637,14 +2676,13 @@ one of which stores
 and the abstract syntax \LangXInt{} that our compiler uses for RISC-V
 programs.
 \end{arch}
-\MultiArch{You do not need to learn both assembly languages. You may pick one,
-read its subsection, and skip the other one. The rest of the book
-is organized the same way, so you can also skip every later subsection
-that is headed by the name of the other architecture. The subsections
-name the assembly languages of each chapter, such as
-{\def\curlangarch{x86}\LangXInt{}} and {\def\curlangarch{riscv}\LangXInt{}},
-but text that applies to both architectures calls them just
-assembly.}
+\MultiArch{You do not need to learn more than one of these assembly
+languages. You may pick one, read its subsection, and skip the others.
+The rest of the book is organized the same way, so you can also skip
+every later subsection that is headed by the name of another
+architecture. The subsections name the assembly languages of each
+chapter, such as \ArchLangNames{\LangXInt{}}, but text that applies to all
+architectures calls them just assembly.}
 
 \newcommand{\allregisters}{\key{rsp} \MID \key{rbp} \MID \key{rax} \MID \key{rbx} \MID \key{rcx}
               \MID \key{rdx} \MID \key{rsi} \MID \key{rdi} \MID \\
@@ -5279,8 +5317,8 @@ The \key{compiler-tests} function (appendix~\ref{appendix:utilities})
 tests your complete compiler by executing the generated assembly code.
 It translates the \TargetArchs{} AST that you produce into a string
 with the printer for the architecture named by the parameter
-\code{target-arch}, either \code{'x86} or \code{'riscv} (\code{'x86}
-unless you set it, as in \code{(target-arch 'riscv)}).
+\code{target-arch}, which is \code{'x86}, \code{'riscv}, or \code{'arm}
+(\code{'x86} unless you set it, as in \code{(target-arch 'riscv)}).
 \begin{arch}{x86}
 Compile the provided \key{runtime.c} file to \key{runtime.o} with
 \code{make runtime.o}\MultiArch{ for x86}.
@@ -5301,8 +5339,9 @@ Run the \code{run-tests.py} script to check whether the output
 programs produce the same result as the input programs. That script
 translates the \TargetArchs{} AST that you produce into a string with
 \code{str}, which prints the assembly of the architecture named by the
-variable \code{arch} in \code{compiler.py}, either \code{'x86'} or
-\code{'riscv'} (\code{'x86'} if \code{compiler.py} does not define it).
+variable \code{arch} in \code{compiler.py}, which is \code{'x86'},
+\code{'riscv'}, or \code{'arm'} (\code{'x86'} if \code{compiler.py} does
+not define it).
 \fi}
 \end{exercise}
 
