@@ -2436,15 +2436,23 @@ compile such programs (Section~\ref{sec:interp_Lint}).\footnote{In
          (define r (read))
          (cond [(fixnum? r) r]
                [else (error 'interp_exp "expected an integer" r)])]
-        [(Prim '- (list e)) (fx- 0 ((interp_exp env) e))]
+        [(Prim '- (list e))
+         (define v ((interp_exp env) e))
+         (fx- 0 v)]
         [(Prim '+ (list e1 e2))
-         (fx+ ((interp_exp env) e1) ((interp_exp env) e2))]
+         (define v1 ((interp_exp env) e1))
+         (define v2 ((interp_exp env) e2))
+         (fx+ v1 v2)]
         [(Prim '- (list e1 e2))
-         (fx- ((interp_exp env) e1) ((interp_exp env) e2))]))
+         (define v1 ((interp_exp env) e1))
+         (define v2 ((interp_exp env) e2))
+         (fx- v1 v2)]
+        ))
 
-    (define/public (interp_program p)
+    (define/public (interp-program p)
       (match p
-        [(Program '() e) ((interp_exp '()) e)]))
+        [(Program '() e) ((interp_exp '()) e)]
+        ))
     ))
 \end{lstlisting}
 \fi}
@@ -2509,12 +2517,14 @@ def interp_Lint(p):
         [(Var x) (dict-ref env x)]
         [(Let x e body)
          (define new-env (dict-set env x ((interp_exp env) e)))
-          ((interp_exp new-env) body)]
-        [else ((super interp_exp env) e)]))
+         ((interp_exp new-env) body)]
+        [else ((super interp_exp env) e)]
+        ))
+
     ))
 
 (define (interp_Lvar p)
-  (send (new interp-Lvar-class) interp_program p))
+  (send (new interp-Lvar-class) interp-program p))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -11569,7 +11579,7 @@ evaluated if $e_1$ evaluates to \TRUE{}.
 \racket{With the increase in the number of primitive operations, the
   interpreter would become repetitive without some care.  We refactor
   the case for \code{Prim}, moving the code that differs with each
-  operation into the \code{interp\_op} method shown in
+  operation into the \code{interp-op} method shown in
   figure~\ref{fig:interp-op-Lif}. We handle the \code{and} and
   \code{or} operations separately because of their short-circuiting
   behavior.}
@@ -11582,18 +11592,20 @@ evaluated if $e_1$ evaluates to \TRUE{}.
   (class interp-Lvar-class
     (super-new)
 
-    (define/public (interp_op op) ...)
+    (define/public (interp-op op) ...)
 
     (define/override ((interp_exp env) e)
       (define recur (interp_exp env))
       (match e
         [(Bool b) b]
         [(If cnd thn els)
-         (match (recur cnd)
+         (define b (recur cnd))
+         (match b
            [#t (recur thn)]
            [#f (recur els)])]
         [(Prim 'and (list e1 e2))
-         (match (recur e1)
+         (define v1 (recur e1))
+         (match v1
            [#t (match (recur e2) [#t #t] [#f #f])]
            [#f #f])]
         [(Prim 'or (list e1 e2))
@@ -11602,12 +11614,13 @@ evaluated if $e_1$ evaluates to \TRUE{}.
            [#t #t]
            [#f (match (recur e2) [#t #t] [#f #f])])]
         [(Prim op args)
-         (apply (interp_op op) (for/list ([e args]) (recur e)))]
-        [else ((super interp_exp env) e)]))
+         (apply (interp-op op) (for/list ([e args]) (recur e)))]
+        [else ((super interp_exp env) e)]
+        ))
     ))
 
 (define (interp-Lif p)
-  (send (new interp-Lif-class) interp_program p))
+  (send (new interp-Lif-class) interp-program p))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -11663,7 +11676,7 @@ class InterpLif(InterpLvar):
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]    
 \begin{lstlisting}
-(define/public (interp_op op)
+(define/public (interp-op op)
   (match op
     ['+ fx+]
     ['- fx-]
@@ -11686,7 +11699,8 @@ class InterpLif(InterpLvar):
     ['>= (lambda (v1 v2)
            (cond [(and (fixnum? v1) (fixnum? v2))
                   (>= v1 v2)]))]
-    [else (error 'interp_op "unknown operator")]))
+    [else (error 'interp-op "unknown operator ~a" op)]
+    ))
 \end{lstlisting}
 \end{tcolorbox}
 
@@ -11789,6 +11803,14 @@ and
 \racket{\code{type-check-Lif.rkt}}\python{\code{type\_check\_Lif.py}}
 of the support code.
 %
+\racket{The type checkers for the intermediate languages \LangCVar{}
+  and \LangCIf{} need many of the same methods, so the support code
+  defines those methods in \emph{mixins}, which are functions from a
+  class to a class, named \code{type-check-var-mixin} and
+  \code{type-check-if-mixin}. The figures in this book show the methods
+  of a mixin as part of the class that uses it, here and in the
+  type checkers of later chapters.}
+%
 Each type checker is a structurally recursive function over the AST.
 Given an input expression \code{e}, the type checker either signals an
 error or returns \racket{an expression and its type.}\python{its type.}
@@ -11796,7 +11818,8 @@ error or returns \racket{an expression and its type.}\python{its type.}
 \racket{It returns an expression because there are situations in which
   we want to change or update the expression.}
 
-Next we discuss the \code{type\_check\_exp} function of \LangVar{}
+Next we discuss the
+\racket{\code{type-check-exp} method}\python{\code{type\_check\_exp} function} of \LangVar{}
 shown in figure~\ref{fig:type-check-Lvar}.  The type of an integer
 constant is \INTTY{}.  To handle variables, the type checker uses the
 environment \code{env} to map variables to types.
@@ -11818,7 +11841,7 @@ environment \code{env} to map variables to types.
   variable \code{x}, it can find its type in the environment.}
 %
 \racket{Regarding primitive operators, we recursively analyze the
-  arguments and then invoke \code{type\_check\_op} to check whether
+  arguments and then invoke \code{type-check-op} to check whether
   the argument types are allowed.}
 %
 \python{Regarding addition, subtraction, and negation, we recursively analyze the
@@ -11868,8 +11891,8 @@ environment \code{env} to map variables to types.
     (define/public (type-check-exp env)
       (lambda (e)
         (match e
-          [(Int n)  (values (Int n) 'Integer)]
           [(Var x)  (values (Var x) (dict-ref env x))]
+          [(Int n)  (values (Int n) 'Integer)]
           [(Let x e body)
            (define-values (e^ Te) ((type-check-exp env) e))
            (define-values (b Tb) ((type-check-exp (dict-set env x Te)) body))
@@ -11878,7 +11901,7 @@ environment \code{env} to map variables to types.
            (define-values (new-es ts)
              (for/lists (exprs types) ([e es]) ((type-check-exp env) e)))
            (values (Prim op new-es) (type-check-op op ts e))]
-          [else (error 'type-check-exp "couldn't match" e)])))
+          [else (error 'type-check-exp "couldn't match ~a" e)])))
 
     (define/public (type-check-program e)
       (match e
@@ -11966,7 +11989,8 @@ class TypeCheckLvar:
                 (<= . ((Integer Integer) . Boolean))
                 (> . ((Integer Integer) . Boolean))
                 (>= . ((Integer Integer) . Boolean))
-                (not . ((Boolean) . Boolean)))
+                (not . ((Boolean) . Boolean))
+                )
               (super operator-types)))
 
     (define/override (type-check-exp env)
@@ -16257,7 +16281,9 @@ and \code{Void}, and we make changes to the cases for \code{Var} and
 to make their lifetimes indefinite (see the second example in
 section~\ref{sec:assignment-scoping}), we box the value that is bound
 to each variable (in \code{Let}). The case for \code{Var} unboxes the
-value.
+value. So does the case for \code{GetBang}, a form that does not occur
+in \LangLoop{} programs; the \code{uncover-get!} pass
+(section~\ref{sec:uncover-get-bang}) introduces it.
 %
 Now we discuss the new cases. For \code{SetBang}, we find the
 variable in the environment to obtain a boxed value, and then we change
@@ -16292,13 +16318,14 @@ method, in which we repeatedly interpret the \code{body} so long as the
   (class interp-Lif-class
     (super-new)
 
-    (define/override ((interp-exp env) e)
-      (define recur (interp-exp env))
+    (define/override ((interp_exp env) e)
+      (define recur (interp_exp env))
       (match e
         [(Let x e body)
          (define new-env (dict-set env x (box (recur e))))
-         ((interp-exp new-env) body)]
+         ((interp_exp new-env) body)]
         [(Var x) (unbox (dict-ref env x))]
+        [(GetBang x) (unbox (dict-ref env x))]
         [(SetBang x rhs)
          (set-box! (dict-ref env x) (recur rhs))]
         [(WhileLoop cnd body)
@@ -16310,7 +16337,7 @@ method, in which we repeatedly interpret the \code{body} so long as the
          (for ([e es]) (recur e))
          (recur body)]
         [(Void)  (void)]
-        [else ((super interp-exp env) e)]))
+        [else ((super interp_exp env) e)]))
     ))
 
 (define (interp-Lwhile p)
@@ -16344,7 +16371,8 @@ The type checking of the \code{SetBang} expression requires the type
 of the variable and the right-hand side to agree. The result type is
 \code{Void}. For \code{while}, the condition must be a \BOOLTY{}
 and the result type is \code{Void}.  For \code{Begin}, the result type
-is the type of its last subexpression.
+is the type of its last subexpression. The type of \code{(GetBang x)}
+is the type of \code{x}, and the type of \code{(Void)} is \code{Void}.
 %
 \fi}
 %
@@ -16374,6 +16402,8 @@ well typed.
            (define varT (dict-ref env x))
            (check-type-equal? rhsT varT e)
            (values (SetBang x rhs^) 'Void)]
+          [(GetBang x)
+           (values (GetBang x) (dict-ref env x))]
           [(WhileLoop cnd body)
            (define-values (cnd^ Tc) (recur cnd))
            (check-type-equal? Tc 'Boolean e)
@@ -16384,6 +16414,7 @@ well typed.
              (for/lists (l1 l2) ([e es]) (recur e)))
            (define-values (body^ Tbody) (recur body))
            (values (Begin es^ body^) Tbody)]
+          [(Void) (values (Void) 'Void)]
           [else ((super type-check-exp env) e)])))
     ))
 
@@ -18231,10 +18262,11 @@ Figure~\ref{fig:interp-Lvec} shows the definitional interpreter for the
         [else (super interp-op op)]
         ))
 
-    (define/override ((interp-exp env) e)
+    (define/override ((interp_exp env) e)
+      (define recur (interp_exp env))
       (match e
-        [(HasType e t)  ((interp-exp env) e)]
-        [else ((super interp-exp env) e)]
+        [(HasType e t)  (recur e)]
+        [else ((super interp_exp env) e)]
         ))
     ))
 
@@ -18270,7 +18302,8 @@ class InterpLtup(InterpLwhile):
 \label{fig:interp-Lvec}
 \end{figure}
 
-Figure~\ref{fig:type-check-Lvec} shows the type checker for
+\racket{Figures~\ref{fig:type-check-Lvec} and
+\ref{fig:type-check-Lvec-part2} show}\python{Figure~\ref{fig:type-check-Lvec} shows} the type checker for
 \LangVec{}.
 %
 The type of a tuple is a
@@ -18292,7 +18325,17 @@ can determine the element's type given the tuple type.
 \racket{
   Regarding writing an element to a tuple, the element's type must
   be equal to the ith element type of the tuple's type.
-  The result type is \code{Void}.}
+  The result type is \code{Void}.
+  The type checker rejects a tuple with more than fifty elements
+  because the tag of a tuple has room for a pointer mask of only fifty
+  bits (section~\ref{sec:data-rep-gc}).
+  When the \code{typed-vec} parameter is true, the type checker wraps
+  each tuple creation in a \code{HasType} node that records the type
+  of the tuple; the \code{type-check-Lvec-has-type} function
+  type checks a program in this way for the expose allocation pass
+  (section~\ref{sec:expose-allocation}). The cases for
+  \code{GlobalValue}, \code{Allocate}, and \code{Collect} handle forms
+  that the expose allocation pass introduces.}
 %
 \python{The \code{is} operator requires its two operands to have the
   same type. On the other hand, the type checker rejects \code{==} and
@@ -18320,8 +18363,10 @@ can determine the element's type given the tuple type.
   \begin{tcolorbox}[colback=white]
     {\if\edition\racketEd
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+(define typed-vec (make-parameter #f))
+
 (define type-check-Lvec-class
-  (class type-check-Lif-class
+  (class type-check-Lwhile-class
     (super-new)
     (inherit check-type-equal?)
 
@@ -18330,46 +18375,43 @@ can determine the element's type given the tuple type.
         (define recur (type-check-exp env))
         (match e
           [(Prim 'vector es)
+           (unless (<= (length es) 50)
+             (error 'type-check "vector too large ~a, max is 50" (length es)))
            (define-values (e* t*) (for/lists (e* t*) ([e es]) (recur e)))
            (define t `(Vector ,@t*))
-           (values (Prim 'vector e*)  t)]
-          [(Prim 'vector-ref (list e1 (Int i)))
+           (values (cond [(typed-vec) (HasType (Prim 'vector e*) t)]
+                         [else (Prim 'vector e*)])
+                   t)]
+          [(Prim 'vector-ref (list e1 e2))
            (define-values (e1^ t) (recur e1))
            (match t
              [`(Vector ,ts ...)
-              (unless (and (0 . <= . i) (i . < . (length ts)))
-                (error 'type-check "index ~a out of bounds\nin ~v" i e))
-              (values (Prim 'vector-ref (list e1^ (Int i))) (list-ref ts i))]
+              (match e2
+                [(Int i)
+                 (unless (and (0 . <= . i) (i . < . (length ts)))
+                   (error 'type-check "index ~a out of bounds\nin ~v" i e))
+                 (values (Prim 'vector-ref (list e1^ (Int i)))
+                         (list-ref ts i))]
+                [else
+                 (error 'type-check
+                        "expected constant index, not ~a" e2)])]
              [else (error 'type-check "expect Vector, not ~a\nin ~v" t e)])]
-          [(Prim 'vector-set! (list e1 (Int i) elt) )
+          [(Prim 'vector-set! (list e1 e2 arg) )
            (define-values (e-vec t-vec) (recur e1))
-           (define-values (e-elt^ t-elt) (recur elt))
+           (define-values (e-arg^ t-arg) (recur arg))
            (match t-vec
              [`(Vector ,ts ...)
-              (unless (and (0 . <= . i) (i . < . (length ts)))
-                (error 'type-check "index ~a out of bounds\nin ~v" i e))
-              (check-type-equal? (list-ref ts i) t-elt e)
-              (values (Prim 'vector-set! (list e-vec (Int i) e-elt^)) 'Void)]
+              (match e2
+                [(Int i)
+                 (unless (and (0 . <= . i) (i . < . (length ts)))
+                   (error 'type-check "index ~a out of bounds\nin ~v" i e))
+                 (check-type-equal? (list-ref ts i) t-arg e)
+                 (values (Prim 'vector-set! (list e-vec (Int i) e-arg^))
+                         'Void)]
+                [else
+                 (error 'type-check
+                        "expected constant index, not ~a" e2)])]
              [else (error 'type-check "expect Vector, not ~a\nin ~v" t-vec e)])]
-          [(Prim 'vector-length (list e))
-           (define-values (e^ t) (recur e))
-           (match t
-             [`(Vector ,ts ...)
-              (values (Prim 'vector-length (list e^))  'Integer)]
-             [else (error 'type-check "expect Vector, not ~a\nin ~v" t e)])]
-          [(Prim 'eq? (list arg1 arg2))
-           (define-values (e1 t1) (recur arg1))
-           (define-values (e2 t2) (recur arg2))
-           (match* (t1 t2)
-             [(`(Vector ,ts1 ...)  `(Vector ,ts2 ...))  (void)]
-             [(other wise)  (check-type-equal? t1 t2 e)])
-           (values (Prim 'eq? (list e1 e2)) 'Boolean)]
-          [else ((super type-check-exp env) e)]
-          )))
-    ))
-
-(define (type-check-Lvec p)
-  (send (new type-check-Lvec-class) type-check-program p))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -18410,9 +18452,51 @@ class TypeCheckLtup(TypeCheckLwhile):
 \fi}
   \end{tcolorbox}
 
-  \caption{Type checker for the \LangVec{} language.}
+  \caption{Type checker for the \LangVec{} language\racket{, part 1}.}
 \label{fig:type-check-Lvec}
 \end{figure}
+
+{\if\edition\racketEd
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+          [(Prim 'vector-length (list e))
+           (define-values (e^ t) (recur e))
+           (match t
+             [`(Vector ,ts ...)
+              (values (Prim 'vector-length (list e^))  'Integer)]
+             [else (error 'type-check "expect Vector, not ~a\nin ~v" t e)])]
+          [(Prim 'eq? (list arg1 arg2))
+           (define-values (e1 t1) (recur arg1))
+           (define-values (e2 t2) (recur arg2))
+           (match* (t1 t2)
+             [(`(Vector ,ts1 ...)  `(Vector ,ts2 ...))  (void)]
+             [(other wise)  (check-type-equal? t1 t2 e)])
+           (values (Prim 'eq? (list e1 e2)) 'Boolean)]
+          [(GlobalValue name)
+           (values (GlobalValue name) 'Integer)]
+          [(Allocate size t)
+           (values (Allocate size t) t)]
+          [(Collect size)
+           (values (Collect size) 'Void)]
+          [else ((super type-check-exp env) e)]
+          )))
+    ))
+
+(define (type-check-Lvec p)
+  (send (new type-check-Lvec-class) type-check-program p))
+
+(define (type-check-Lvec-has-type p)
+  (typed-vec #t)
+  (define result (send (new type-check-Lvec-class) type-check-program p))
+  (typed-vec #f)
+  result)
+\end{lstlisting}
+  \end{tcolorbox}
+  \caption{Type checker for the \LangVec{} language, part 2.}
+\label{fig:type-check-Lvec-part2}
+\end{figure}
+\fi}
 
 
 \section{Garbage Collection}
@@ -21990,18 +22074,31 @@ print(prod)
 
 {\if\edition\racketEd
 %
-Figure~\ref{fig:type-check-Lvecof} shows the definition of the type
+Figures~\ref{fig:type-check-Lvecof} and
+\ref{fig:type-check-Lvecof-part2} show the definition of the type
 checker for \LangArray{}. The result type of
 \code{make-vector} is \code{(Vectorof T)}, where \code{T} is the type
-of the initializing expression.  The length expression is required to
-have type \code{Integer}. The type checking of the operators
+of the initializing expression.  The type checking of the operators
 \code{vector-length}, \code{vector-ref}, and \code{vector-set!}  is
 updated to handle the situation in which the vector has type
-\code{Vectorof}. In these cases we translate the operators to their
-\code{vectorof} form so that later passes can easily distinguish
-between operations on tuples versus arrays. We override the
+\code{Vectorof}; the index must then have type \code{Integer}.
+In the other situations these cases defer to the type checker for
+\LangVec{}. We override the
 \code{operator-types} method to provide the type signature for
 multiplication: it takes two integers and returns an integer.
+%
+The type checker also handles forms that later passes introduce.
+The \code{resolve} pass (section~\ref{sec:array-resolution})
+translates the operations on arrays into \code{vectorof-ref},
+\code{vectorof-set!}, and \code{vectorof-length}, and the bounds
+checks (section~\ref{sec:check-bounds-Lvecof}) call \code{exit},
+which never returns, so its return type is the dummy type \code{\_},
+which the type checker considers equal to every type. Expose
+allocation introduces \code{AllocateArray}.
+When the \code{typed-vecof} parameter is true, the type checker wraps
+each array creation, and the array operand of each array operation, in
+a \code{HasType} node that records the array's type, as
+\code{typed-vec} does for tuples.
 \fi}
 %
 {\if\edition\pythonEd\pythonColor
@@ -22024,15 +22121,18 @@ to reject list types.
   \begin{tcolorbox}[colback=white]
 {\if\edition\racketEd    
     \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define typed-vecof (make-parameter #f))
+
 (define type-check-Lvecof-class
   (class type-check-Lvec-class
     (super-new)
     (inherit check-type-equal?)
 
     (define/override (operator-types)
-      (append '((* . ((Integer Integer) . Integer)))
+      (append '((* . ((Integer Integer) . Integer))
+                (exit . (() . _)))
               (super operator-types)))
-    
+
     (define/override (type-check-exp env)
       (lambda (e)
         (define recur (type-check-exp env))
@@ -22041,35 +22141,34 @@ to reject list types.
            (define-values (e1^ t1) (recur e1))
            (define-values (e2^ elt-type) (recur e2))
            (define vec-type `(Vectorof ,elt-type))
-           (values (Prim 'make-vector (list e1^ e2^)) vec-type)]
+           (define mk-vec (Prim 'make-vector (list e1^ e2^)))
+           (values (cond [(typed-vecof) (HasType mk-vec vec-type)]
+                         [else mk-vec])
+                   vec-type)]
           [(Prim 'vector-ref (list e1 e2))
            (define-values (e1^ t1) (recur e1))
-           (define-values (e2^ t2) (recur e2))
-           (match* (t1 t2)
-             [(`(Vectorof ,elt-type) 'Integer)
-              (values (Prim 'vectorof-ref (list e1^ e2^)) elt-type)]
-             [(other wise) ((super type-check-exp env) e)])]
+           (match t1
+             [`(Vectorof ,elt-type)
+              (define-values (e2^ t2) (recur e2))
+              (define e1^^ (cond [(typed-vecof) (HasType e1^ t1)]
+                                 [else e1^]))
+              (check-type-equal? t2 'Integer e2)
+              (values (Prim 'vector-ref (list e1^^ e2^))
+                      elt-type)]
+             [else ((super type-check-exp env) e)])]
           [(Prim 'vector-set! (list e1 e2 e3) )
            (define-values (e-vec t-vec) (recur e1))
-           (define-values (e2^ t2) (recur e2))
-           (define-values (e-arg^ t-arg) (recur e3))
            (match t-vec
              [`(Vectorof ,elt-type)
+              (define e-vec^ (cond [(typed-vecof) (HasType e-vec t-vec)]
+                                   [else e-vec]))
+              (define-values (e2^ t2) (recur e2))
+              (define-values (e-arg^ t-arg) (recur e3))
+              (check-type-equal? t2 'Integer e2)
               (check-type-equal? elt-type t-arg e)
-              (values (Prim 'vectorof-set! (list e-vec e2^ e-arg^))  'Void)]
+              (values (Prim 'vector-set! (list e-vec^ e2^ e-arg^))  'Void)]
              [else ((super type-check-exp env) e)])]
-          [(Prim 'vector-length (list e1))
-           (define-values (e1^ t1) (recur e1))
-           (match t1
-             [`(Vectorof ,t)
-              (values (Prim 'vectorof-length (list e1^))  'Integer)]
-             [else ((super type-check-exp env) e)])]
-          [else ((super type-check-exp env) e)])))
-    ))
-
-(define (type-check-Lvecof p)
-  (send (new type-check-Lvecof-class) type-check-program p))
-    \end{lstlisting}
+\end{lstlisting}
     \fi}
 {\if\edition\pythonEd\pythonColor    
 \begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
@@ -22121,9 +22220,66 @@ class TypeCheckLarray(TypeCheckLtup):
 \fi}
   \end{tcolorbox}
 
-  \caption{Type checker for the \LangArray{} language\python{, part 1}.}
+  \caption{Type checker for the \LangArray{} language, part 1.}
 \label{fig:type-check-Lvecof}
 \end{figure}
+
+{\if\edition\racketEd
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+    \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+          [(Prim 'vector-length (list e1))
+           (define-values (e1^ t1) (recur e1))
+           (define e1^^ (cond [(typed-vecof) (HasType e1^ t1)]
+                              [else e1^]))
+           (match t1
+             [`(Vectorof ,t)
+              (values (Prim 'vector-length (list e1^^))  'Integer)]
+             [else ((super type-check-exp env) e)])]
+          [(Prim 'vectorof-ref (list e1 e2))
+           (define-values (e1^ t1) (recur e1))
+           (define-values (e2^ t2) (recur e2))
+           (check-type-equal? t2 'Integer e2)
+           (match t1
+             [`(Vectorof ,elt-type)
+              (values (Prim 'vectorof-ref (list e1^ e2^)) elt-type)]
+             [else
+              (error 'type-check
+                     "expected a vectorof in vectorof-ref, not " t1)])]
+          [(Prim 'vectorof-set! (list e1 e2 e3) )
+           (define-values (e-vec t-vec) (recur e1))
+           (define-values (e2^ t2) (recur e2))
+           (define-values (e-arg^ t-arg) (recur e3))
+           (check-type-equal? t2 'Integer e2)
+           (match t-vec
+             [`(Vectorof ,elt-type)
+              (check-type-equal? elt-type t-arg e)
+              (values (Prim 'vectorof-set! (list e-vec e2^ e-arg^))  'Void)]
+             [else ((super type-check-exp env) e)])]
+          [(Prim 'vectorof-length (list e1))
+           (define-values (e1^ t1) (recur e1))
+           (match t1
+             [`(Vectorof ,t)
+              (values (Prim 'vectorof-length (list e1^))  'Integer)]
+             [else
+              ((super type-check-exp env) e)])]
+          [(AllocateArray e1 t)
+           (define-values (e1^ t1) (recur e1))
+           (check-type-equal? t1 'Integer e)
+           (values (AllocateArray e1^ t) t)]
+          [(HasType e t)
+           ((type-check-exp env) e)]
+          [else ((super type-check-exp env) e)])))
+    ))
+
+(define (type-check-Lvecof p)
+  (send (new type-check-Lvecof-class) type-check-program p))
+    \end{lstlisting}
+  \end{tcolorbox}
+  \caption{Type checker for the \LangArray{} language, part 2.}
+\label{fig:type-check-Lvecof-part2}
+\end{figure}
+\fi}
 
 {\if\edition\pythonEd    
 \begin{figure}[tbp]
@@ -22178,6 +22334,9 @@ The definition of the interpreter for \LangArray{} is shown in
   into \code{vectorof-ref} and \code{vectorof-set!} operations,
   which we interpret using \code{vector} operations with additional
   bounds checks that signal a \code{trapped-error}.
+  The \code{exit} operator, which the bounds checks of
+  section~\ref{sec:check-bounds-Lvecof} call, halts the interpreter
+  with an error.
 }
 %
 \python{We implement array creation with a Python list comprehension,
@@ -22202,12 +22361,16 @@ The definition of the interpreter for \LangArray{} is shown in
          (lambda (v i)
            (if (< i (vector-length v))
                (vector-ref v i)
-               (error 'trapped-error "index ~a out of bounds\nin ~v" i v)))]
+               (error 'trapped-error
+                      "vectorof-ref: index ~a out of bounds\nin ~v" i v)))]
         ['vectorof-set!
          (lambda (v i e)
            (if (< i (vector-length v))
                (vector-set! v i e)
-               (error 'trapped-error "index ~a out of bounds\nin ~v" i v)))]
+               (error 'trapped-error
+                      "vectorof-set!: index ~a out of bounds\nin ~v" i v)))]
+        ['* fx*]
+        ['exit (lambda () (error 'interp "exiting"))]
         [else (super interp-op op)]))
     ))
 
@@ -23090,7 +23253,8 @@ class InterpLfun(InterpLtup):
 %\margincomment{TODO: explain type checker}
 
 The type checker for \LangFun{} is shown in
-figure~\ref{fig:type-check-Lfun}.
+\racket{figures~\ref{fig:type-check-Lfun} and
+\ref{fig:type-check-Lfun-part2}}\python{figure~\ref{fig:type-check-Lfun}}.
 %
 \python{(We omit the code that parses function parameters into the
   simpler abstract syntax.)}
@@ -23100,7 +23264,7 @@ Similarly to the interpreter, the case for the
 %
 AST is responsible for setting up the mutual recursion between the
 top-level function definitions. We begin by creating a mapping
-\code{env} from every function name to its type. We then type check
+\racket{\code{new-env}}\python{\code{env}} from every function name to its type. We then type check
 the program using this mapping.
 %
 \python{To check a function definition, we copy and extend the
@@ -23126,7 +23290,8 @@ Comparing functions with \racket{\code{eq?}}\python{\code{==} or
   after \code{h = f} and \code{j = f}} is rejected. (In
 chapter~\ref{ch:Llambda}, each reference to a function produces a new
 closure, so such a comparison would be false.)
-So in addition to the cases shown in figure~\ref{fig:type-check-Lfun},
+So in addition to the cases shown in \racket{figures~\ref{fig:type-check-Lfun} and
+\ref{fig:type-check-Lfun-part2}}\python{figure~\ref{fig:type-check-Lfun}},
 the type checker for \LangFun{} includes the following
 \racket{case for \code{eq?}. It checks that the first operand is not a function
   and then defers to the case for \code{eq?} in the super class, which
@@ -23163,9 +23328,11 @@ def check_comparable(self, t, e):
     {\if\edition\racketEd  
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define type-check-Lfun-class
-  (class type-check-Lvec-class
+  (class type-check-Lvecof-class
     (super-new)
     (inherit check-type-equal?)
+
+    (field [max-parameters 32])
 
     (define/public (type-check-apply env e es)
       (define-values (e^ ty) ((type-check-exp env) e))
@@ -23175,7 +23342,12 @@ def check_comparable(self, t, e):
         [`(,ty^* ... -> ,rt)
          (for ([arg-ty ty*] [param-ty ty^*])
            (check-type-equal? arg-ty param-ty (Apply e es)))
-         (values e^ e* rt)]))
+         (values e^ e* rt)]
+        [else (error 'type-check "expected a function, not ~a" ty)]))
+
+    (define/public (fun-def-type d)
+      (match d [(Def f (list `[,xs : ,ps] ...) rt info body)  `(,@ps -> ,rt)]
+        [else (error 'type-check "ill-formed function definition in ~a" d)]))
 
     (define/override (type-check-exp env)
       (lambda (e)
@@ -23188,33 +23360,9 @@ def check_comparable(self, t, e):
           [(Call e es)
            (define-values (e^ es^ rt) (type-check-apply env e es))
            (values (Call e^ es^) rt)]
-          [else ((super type-check-exp env) e)])))
+          [else ((super type-check-exp env) e)]
+          )))
 
-    (define/public (type-check-def env)
-      (lambda (e)
-        (match e
-          [(Def f (and p:t* (list `[,xs : ,ps] ...)) rt info body)
-           (define new-env (append (map cons xs ps) env))
-           (define-values (body^ ty^) ((type-check-exp new-env) body))
-           (check-type-equal? ty^ rt body)
-           (Def f p:t* rt info body^)])))	 
-
-    (define/public (fun-def-type d)
-      (match d
-        [(Def f (list `[,xs : ,ps] ...) rt info body)  `(,@ps -> ,rt)]))
-
-    (define/override (type-check-program e)
-      (match e
-        [(ProgramDefsExp info ds body)
-         (define env (for/list ([d ds])
-                           (cons (Def-name d) (fun-def-type d))))
-         (define ds^ (for/list ([d ds]) ((type-check-def env) d)))
-         (define-values (body^ ty) ((type-check-exp env) body))
-         (check-type-equal? ty 'Integer body)
-         (ProgramDefsExp info ds^ body^)]))))
-
-(define (type-check-Lfun p)
-  (send (new type-check-Lfun-class) type-check-program p))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -23271,9 +23419,48 @@ class TypeCheckLfun(TypeCheckLtup):
 \fi}
   \end{tcolorbox}
 
-  \caption{Type checker for the \LangFun{} language.}
+  \caption{Type checker for the \LangFun{} language\racket{, part 1}.}
 \label{fig:type-check-Lfun}
 \end{figure}
+
+{\if\edition\racketEd
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+    (define/public (type-check-def env)
+      (lambda (e)
+        (match e
+          [(Def f (and p:t* (list `[,xs : ,ps] ...)) rt info body)
+           (unless (< (length xs) max-parameters)
+             (error 'type-check "~a has too many parameters, max is ~a"
+                    f max-parameters))
+           (define new-env (append (map cons xs ps) env))
+           (define-values (body^ ty^) ((type-check-exp new-env) body))
+           (check-type-equal? ty^ rt body)
+           (Def f p:t* rt info body^)]
+          [else (error 'type-check "ill-formed function definition ~a" e)]
+          )))
+
+    (define/override (type-check-program e)
+      (match e
+        [(ProgramDefsExp info ds body)
+         (define new-env (for/list ([d ds])
+                           (cons (Def-name d) (fun-def-type d))))
+         (define ds^ (for/list ([d ds]) ((type-check-def new-env) d)))
+         (define-values (body^ ty) ((type-check-exp new-env) body))
+         (check-type-equal? ty 'Integer body)
+         (ProgramDefsExp info ds^ body^)]
+        [else (error 'type-check "unrecognized ~a" e)]))
+    ))
+
+(define (type-check-Lfun p)
+  (send (new type-check-Lfun-class) type-check-program p))
+\end{lstlisting}
+  \end{tcolorbox}
+  \caption{Type checker for the \LangFun{} language, part 2.}
+\label{fig:type-check-Lfun-part2}
+\end{figure}
+\fi}
 
 
 \clearpage
@@ -27379,11 +27566,22 @@ class InterpLlambda(InterpLfun):
 
 {\if\edition\racketEd
 %
-Figure~\ref{fig:type-check-Llambda} shows how to type check the new
+Figures~\ref{fig:type-check-Llambda} and
+\ref{fig:type-check-Llambda-part2} show how to type check the new
 \key{lambda} form. The body of the \key{lambda} is checked in an
 environment that includes the current environment (because it is
 lexically scoped) and also includes the \key{lambda}'s parameters.  We
 require the body's type to match the declared return type.
+%
+The type checker also handles the forms that closure conversion
+(section~\ref{sec:closure-conversion}) and expose allocation introduce:
+\code{Closure}, whose type the \code{closure-type} method computes,
+\code{AllocateClosure}, \code{UncheckedCast}, and
+\code{procedure-arity} applied to a closure.
+When the \code{typed-vars} parameter is true, the type checker wraps
+each occurrence of a variable in a \code{HasType} node that records
+the variable's type, which closure conversion uses to obtain the types
+of the free variables.
 %
 \fi}
 
@@ -27433,21 +27631,48 @@ information is used further on in this chapter.
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
     {\if\edition\racketEd 
-\begin{lstlisting}
-(define (type-check-Llambda env)
-  (lambda (e)
-    (match e
-      [(Lambda (and params `([,xs : ,Ts] ...)) rT body)
-       (define-values (new-body bodyT) 
-          ((type-check-exp (append (map cons xs Ts) env)) body))
-       (define ty `(,@Ts -> ,rT))
-       (cond
-         [(equal? rT bodyT)
-           (values (HasType (Lambda params rT new-body) ty) ty)]
-         [else
-           (error "mismatch in return type" bodyT rT)])]
-      ...
-      )))
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+(define typed-vars (make-parameter #f))
+
+(define type-check-Llambda-class
+  (class type-check-Lfun-class
+    (super-new)
+    (inherit check-type-equal?)
+    (inherit-field max-parameters)
+
+    (define/public (closure-type fun-ty)
+      (match fun-ty
+        [`(,clos ,ps ... -> ,rt)
+         `(Vector ((Vector _) ,@ps -> ,rt))]
+        [else (error "closure-type, expected function type")]))
+
+    (define/override (type-check-exp env)
+      (lambda (e)
+        (define recur (type-check-exp env))
+        (match e
+          [(HasType (Var x) t)
+           ((type-check-exp env) (Var x))]
+          [(Var x)
+           (define t (dict-ref env x))
+           (define var (cond [(typed-vars) (HasType (Var x) t)]
+                             [else (Var x)]))
+           (values var t)]
+          [(Closure arity es)
+           (define-values (e* t*) (for/lists (e* t*) ([e es])
+                                             (recur e)))
+           (let ([ct (closure-type (car t*))])
+             (values (HasType (Closure arity e*) `(Vector ,@t*)) ct))]
+          [(Prim 'procedure-arity (list e1))
+           (define-values (e1^ t) (recur e1))
+           (match t
+             ;; before closure conversion
+             [`(,ts ... -> ,rt)
+              (values (Prim 'procedure-arity (list e1^)) 'Integer)]
+             ;; after closure conversion
+             [`(Vector (,clos ,ts ... -> ,rt) ,ts2 ...)
+              (values (Prim 'procedure-arity (list e1^)) 'Integer)]
+             [else (error 'type-check
+                          "expected a function not ~a\nin ~v" t e)])]
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor 
@@ -27497,9 +27722,46 @@ class TypeCheckLlambda(TypeCheckLfun):
 \fi}
   \end{tcolorbox}
 
-  \caption{Type checking \LangLam{}\python{, part 1}.}
+  \caption{Type checking \LangLam{}, part 1.}
 \label{fig:type-check-Llambda}
 \end{figure}
+
+{\if\edition\racketEd
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+          [(HasType (Closure arity es) t)
+           ((type-check-exp env) (Closure arity es))]
+          [(AllocateClosure size t arity)
+           (values (AllocateClosure size t arity) t)]
+          [(UncheckedCast e t)
+           (define-values (new-e new-t) (recur e))
+           (values (UncheckedCast new-e t) t)]
+          [(FunRef f n)
+           (let ([t (dict-ref env f)])
+             (values (FunRef f n) t))]
+          [(Lambda (and params `([,xs : ,Ts] ...)) rT body)
+           (unless (< (length xs) max-parameters)
+             (error 'type-check "lambda has too many parameters, max is ~a"
+                    max-parameters))
+           (define-values (new-body bodyT)
+             ((type-check-exp (append (map cons xs Ts) env)) body))
+           (define ty `(,@Ts -> ,rT))
+           (check-type-equal? rT bodyT e)
+           (values (Lambda params rT new-body) ty)]
+          [else ((super type-check-exp env) e)]
+          )))
+
+    ))
+
+(define (type-check-Llambda p)
+  (send (new type-check-Llambda-class) type-check-program p))
+\end{lstlisting}
+  \end{tcolorbox}
+  \caption{Type checking \LangLam{}, part 2.}
+\label{fig:type-check-Llambda-part2}
+\end{figure}
+\fi}
 
 
 {\if\edition\pythonEd\pythonColor 
@@ -29515,7 +29777,7 @@ There is no type checker for \LangDyn{} because it checks types only
 at runtime.
 
 The definitional interpreter for \LangDyn{} is presented in
-\racket{figure~\ref{fig:interp-Ldyn}}\python{figures~\ref{fig:interp-Ldyn} and \ref{fig:interp-Ldyn-2}}, and definitions of its auxiliary functions
+figures~\ref{fig:interp-Ldyn} and \ref{fig:interp-Ldyn-2}, and definitions of its auxiliary functions
 are shown in figure~\ref{fig:interp-Ldyn-aux}. Consider the match case for
 \INT{n}.  Instead of simply returning the integer \code{n} (as
 in the interpreter for \LangVar{} in figure~\ref{fig:interp-Lvar}), the
@@ -29571,6 +29833,14 @@ raises a \code{trapped-error} error, the compiled code must also
 signal an error by exiting with return code \code{255}.  A
 \code{trapped-error} is also raised if the index is not less than the
 length of the vector.
+%
+As in the interpreter for \LangLoop{} (figure~\ref{fig:interp-Lwhile}),
+the environment maps each variable to a box so that \code{set!} can
+change the variable's value: the cases for \code{Let} and \code{Apply}
+put values in boxes and the case for \code{Var} takes them out. The
+\code{FunRef} and \code{GetBang} forms do not occur in \LangDyn{}
+programs; the \code{reveal\_functions} and \code{uncover-get!} passes
+introduce them.
 }
 %
 \python{If they are not, an exception is raised.  The compiled code
@@ -29585,7 +29855,8 @@ length of the vector.
 (define ((interp-Ldyn-exp env) ast)
   (define recur (interp-Ldyn-exp env))
   (match ast
-    [(Var x) (unbox (lookup x env)]
+    [(Var x) (unbox (lookup x env))]
+    [(FunRef f n) (unbox (lookup f env))]
     [(Int n) (Tagged n 'Integer)]
     [(Bool b) (Tagged b 'Boolean)]
     [(Lambda xs rt body)
@@ -29605,12 +29876,17 @@ length of the vector.
        (error 'trapped-error "index ~a too big\nin ~v" (Tagged-value i) ast))
      (vector-set! (Tagged-value vec) (Tagged-value i) arg)
      (Tagged (void) 'Void)]
-    [(Let x e body) ((interp-Ldyn-exp (cons (cons x (recur e)) env)) body)]
+    [(Let x e body)
+     ((interp-Ldyn-exp (cons (cons x (box (recur e))) env)) body)]
     [(Prim 'and (list e1 e2)) (recur (If e1 e2 (Bool #f)))]
     [(Prim 'or (list e1 e2))
      (define v1 (recur e1))
      (match (Tagged-value v1) [#f (recur e2)] [else v1])]
-    [(Prim 'eq? (list l r)) (Tagged (equal? (recur l) (recur r)) 'Boolean)]
+    [(Prim 'not (list e1))
+     (match (Tagged-value (recur e1)) [#f (Tagged #t 'Boolean)]
+            [else (Tagged #f 'Boolean)])]
+    [(Prim 'eq? (list e1 e2))
+     (Tagged (tagged-eq? (recur e1) (recur e2)) 'Boolean)]
     [(Prim op (list e1))
      #:when (set-member? type-predicates op)
      (tag-value ((interp-op op) (Tagged-value (recur e1))))]
@@ -29622,18 +29898,6 @@ length of the vector.
        (error 'trapped-error "illegal argument tags ~a\nin ~v" tags ast))
      (tag-value
       (apply (interp-op op) (for/list ([a args]) (Tagged-value a))))]
-    [(If q t f)
-     (match (Tagged-value (recur q)) [#f (recur f)] [else (recur t)])]
-    [(Apply f es)
-     (define new-f (recur f)) (define args (map recur es))
-     (check-tag new-f 'Procedure ast) (define f-val (Tagged-value new-f))
-     (match f-val 
-       [(Function xs body lam-env)
-        (unless (eq? (length xs) (length args))
-         (error 'trapped-error "~a != ~a\nin ~v" (length args) (length xs) ast))
-        (define new-env (append (map cons xs args) lam-env))
-        ((interp-Ldyn-exp new-env) body)]
-       [else (error "interp-Ldyn-exp, expected function, not" f-val)])]))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -29685,9 +29949,49 @@ class InterpLdyn(InterpLlambda):
 \fi}
   \end{tcolorbox}
 
-  \caption{Interpreter for the \LangDyn{} language\python{, part 1}.}
+  \caption{Interpreter for the \LangDyn{} language, part 1.}
 \label{fig:interp-Ldyn}
 \end{figure}
+
+{\if\edition\racketEd
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+    [(If q t f)
+     (match (Tagged-value (recur q)) [#f (recur f)] [else (recur t)])]
+    [(GetBang x) (unbox (lookup x env))]
+    [(SetBang x rhs)
+     (set-box! (lookup x env) (recur rhs))
+     (tag-value (void))]
+    [(Begin es body)
+     (for ([e es]) (recur e))
+     (recur body)]
+    [(WhileLoop cnd body)
+     (define (loop)
+       (match (Tagged-value (recur cnd))
+              [#f (tag-value (void))]
+              [else (recur body) (loop)]))
+     (loop)]
+    [(Void)  (tag-value (void))]
+    [(Apply f es)
+     (define new-f (recur f))
+     (define args (map (lambda (arg) (box (recur arg))) es))
+     (check-tag new-f 'Procedure ast)
+     (define f-val (Tagged-value new-f))
+     (match f-val
+       [(Function xs body lam-env)
+        (unless (eq? (length xs) (length args))
+          (error 'trapped-error "number of arguments ~a != arity ~a\nin ~v"
+                 (length args) (length xs) ast))
+        (define new-env (append (map cons xs args) lam-env))
+        ((interp-Ldyn-exp new-env) body)]
+       [else (error "interp-Ldyn-exp, expected function, not" f-val)])]))
+\end{lstlisting}
+  \end{tcolorbox}
+  \caption{Interpreter for the \LangDyn{} language, part 2.}
+\label{fig:interp-Ldyn-2}
+\end{figure}
+\fi}
 
 {\if\edition\pythonEd\pythonColor
   \begin{figure}[tbp]
@@ -29743,7 +30047,12 @@ class InterpLdyn(InterpLlambda):
 \begin{figure}[tbp]
   \begin{tcolorbox}[colback=white]
     {\if\edition\racketEd
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+(define (tagged-eq? v1 v2)
+  (match* (v1 v2)
+    [((Tagged v1 t1) (Tagged v2 t2)) (eq? v1 v2)]
+    [(v1 v2) (eq? v1 v2)]))
+
 (define (interp-op op)
   (match op
     ['+ fx+]
@@ -29751,13 +30060,17 @@ class InterpLdyn(InterpLlambda):
     ['read read-fixnum]
     ['not (lambda (v) (match v [#t #f] [#f #t]))]
     ['< (lambda (v1 v2)
-	  (cond [(and (fixnum? v1) (fixnum? v2)) (< v1 v2)]))]
+          (cond [(and (fixnum? v1) (fixnum? v2))
+                 (< v1 v2)]))]
     ['<= (lambda (v1 v2)
-	   (cond [(and (fixnum? v1) (fixnum? v2)) (<= v1 v2)]))]
+           (cond [(and (fixnum? v1) (fixnum? v2))
+                  (<= v1 v2)]))]
     ['> (lambda (v1 v2)
-	  (cond [(and (fixnum? v1) (fixnum? v2)) (> v1 v2)]))]
+          (cond [(and (fixnum? v1) (fixnum? v2))
+                 (> v1 v2)]))]
     ['>= (lambda (v1 v2)
-	   (cond [(and (fixnum? v1) (fixnum? v2)) (>= v1 v2)]))]
+           (cond [(and (fixnum? v1) (fixnum? v2))
+                  (>= v1 v2)]))]
     ['boolean? boolean?]
     ['integer? fixnum?]
     ['void? void?]
@@ -29765,7 +30078,7 @@ class InterpLdyn(InterpLlambda):
     ['vector-length vector-length]
     ['procedure? (match-lambda [(Function xs body env) #t]
                                [else #f])]
-    [else (error 'interp-op "unknown operator" op)]))
+    [else (error 'interp-op "unknown operator ~a" op)]))
 
 (define (op-tags op)
   (match op
@@ -29777,7 +30090,8 @@ class InterpLdyn(InterpLlambda):
     ['<= '((Integer Integer))]
     ['> '((Integer Integer))]
     ['>= '((Integer Integer))]
-    ['vector-length '((Vector))]))
+    ['vector-length '((Vector))]
+    ))
 
 (define type-predicates
   (set 'boolean? 'integer? 'vector? 'procedure? 'void?))
@@ -29793,7 +30107,7 @@ class InterpLdyn(InterpLlambda):
 (define (check-tag val expected ast)
   (define tag (Tagged-tag val))
   (unless (eq? tag expected)
-    (error 'trapped-error "expected ~a, not ~a\nin ~v" expected tag ast)))
+    (error 'trapped-error "expected ~a tag, not ~a\nin ~v" expected tag ast)))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -29989,8 +30303,19 @@ integer in the grammar but is allowed to be any expression.
 to produce a tagged value; they return  {\TRUE} if the tag corresponds to
 the predicate and return {\FALSE} otherwise.}
 
-\racket{The type checker for \LangAny{} is shown in figure~\ref{fig:type-check-Lany}
-and it uses the auxiliary functions presented in figure~\ref{fig:type-check-Lany-aux}.}
+\racket{The type checker for \LangAny{} is shown in figures~\ref{fig:type-check-Lany}
+and \ref{fig:type-check-Lany-part2},
+and it uses the auxiliary functions presented in figure~\ref{fig:type-check-Lany-aux}.
+  It also handles forms that later passes introduce: closure conversion
+  (section~\ref{sec:closure-conversion}) puts the dummy type \code{\_}
+  in the types of closures, so the case for \code{If} combines the types
+  of the two branches with \code{join-types}, which replaces \code{\_}
+  in one type by the corresponding part of the other, and
+  \code{flat-ty?} accepts \code{\_} and the type of a closure. The
+  \code{reveal\_casts} pass (section~\ref{sec:reveal-casts-Lany})
+  introduces \code{ValueOf} and the operators \code{tag-of-any} and
+  \code{make-any}; the first parameter of \code{make-any} has type
+  \code{\_} because it accepts a value of any flat type.}
 \python{The type checker for \LangAny{} is shown in figure~\ref{fig:type-check-Lany}.}
 The interpreter for \LangAny{} is shown in figure~\ref{fig:interp-Lany} and
 its auxiliary functions are shown in figure~\ref{fig:interp-Lany-aux}.
@@ -30009,6 +30334,13 @@ its auxiliary functions are shown in figure~\ref{fig:interp-Lany-aux}.
       (lambda (e)
         (define recur (type-check-exp env))
         (match e
+          [(If cnd thn els)
+           (define-values (cnd^ Tc) (recur cnd))
+           (define-values (thn^ Tt) (recur thn))
+           (define-values (els^ Te) (recur els))
+           (check-type-equal? Tc 'Boolean cnd)
+           (check-type-equal? Tt Te e)
+           (values (If cnd^ thn^ els^) (join-types Tt Te))]
           [(Inject e1 ty)
            (unless (flat-ty? ty)
              (error 'type-check "may only inject from flat type, not ~a" ty))
@@ -30039,20 +30371,6 @@ its auxiliary functions are shown in figure~\ref{fig:interp-Lany-aux}.
            (check-type-equal? t2 'Integer e)
            (check-type-equal? t3 'Any e)
            (values (Prim 'any-vector-set! (list e1^ e2^ e3^)) 'Void)]
-          [(Prim pred (list e1))
-           #:when (set-member? (type-predicates) pred)
-           (define-values (new-e1 e-ty) (recur e1))
-           (check-type-equal? e-ty 'Any e)
-           (values (Prim pred (list new-e1)) 'Boolean)]
-          [(Prim 'eq? (list arg1 arg2))
-           (define-values (e1 t1) (recur arg1))
-           (define-values (e2 t2) (recur arg2))
-           (match* (t1 t2)
-             [(`(Vector ,ts1 ...) `(Vector ,ts2 ...))   (void)]
-             [(other wise) (check-type-equal? t1 t2 e)])
-           (values (Prim 'eq? (list e1 e2)) 'Boolean)]
-          [else ((super type-check-exp env) e)])))
-))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
@@ -30099,9 +30417,41 @@ class TypeCheckLany(TypeCheckLlambda):
 \fi}
   \end{tcolorbox}
 
-  \caption{Type checker for the \LangAny{} language.}
+  \caption{Type checker for the \LangAny{} language\racket{, part 1}.}
 \label{fig:type-check-Lany}
 \end{figure}
+
+{\if\edition\racketEd
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+          [(ValueOf e ty)
+           (define-values (new-e e-ty) (recur e))
+           (values (ValueOf new-e ty) ty)]
+          [(Prim pred (list e1))
+           #:when (set-member? (type-predicates) pred)
+           (define-values (new-e1 e-ty) (recur e1))
+           (check-type-equal? e-ty 'Any e)
+           (values (Prim pred (list new-e1)) 'Boolean)]
+          [(Prim 'eq? (list arg1 arg2))
+           (define-values (e1 t1) (recur arg1))
+           (define-values (e2 t2) (recur arg2))
+           (match* (t1 t2)
+             ;; functions may not be compared with eq?
+             [(`(,ts ... -> ,rt) _)
+              (error 'type-check "cannot compare functions in ~v" e)]
+             ;; allow comparison of vectors of different element types
+             [(`(Vector ,ts1 ...) `(Vector ,ts2 ...))   (void)]
+             [(other wise) (check-type-equal? t1 t2 e)])
+           (values (Prim 'eq? (list e1 e2)) 'Boolean)]
+          [else ((super type-check-exp env) e)])))
+    ))
+\end{lstlisting}
+  \end{tcolorbox}
+  \caption{Type checker for the \LangAny{} language, part 2.}
+\label{fig:type-check-Lany-part2}
+\end{figure}
+\fi}
 
 {\if\edition\racketEd
 \begin{figure}[tbp]
@@ -30110,21 +30460,49 @@ class TypeCheckLany(TypeCheckLlambda):
 (define/override (operator-types)
   (append
    '((integer? . ((Any) . Boolean))
+     (boolean? . ((Any) . Boolean))
      (vector? . ((Any) . Boolean))
      (procedure? . ((Any) . Boolean))
-     (void? . ((Any) . Boolean)))
+     (void? . ((Any) . Boolean))
+     (tag-of-any . ((Any) . Integer))
+     (make-any . ((_ Integer) . Any))
+     )
    (super operator-types)))
 
 (define/public (type-predicates)
   (set 'boolean? 'integer? 'vector? 'procedure? 'void?))
 
+(define/public (join-types t1 t2)
+  (match (list t1 t2)
+    [(list '_ t2) t2]
+    [(list t1 '_) t1]
+    [(list `(Vector ,ts1 ...)
+           `(Vector ,ts2 ...))
+     `(Vector ,@(for/list ([t1 ts1] [t2 ts2])
+                  (join-types t1 t2)))]
+    [(list `(,ts1 ... -> ,rt1)
+           `(,ts2 ... -> ,rt2))
+     `(,@(for/list ([t1 ts1] [t2 ts2])
+           (join-types t1 t2))
+       -> ,(join-types rt1 rt2))]
+    [else
+     t1]))
+
 (define/public (flat-ty? ty)
   (match ty
-    [(or `Integer `Boolean `Void) #t]
-    [`(Vector ,ts ...) (for/and ([t ts]) (eq? t 'Any))]
+    [(or `Integer `Boolean '_ `Void)
+     #t]
+    ;; The following is a special case to handle programs
+    ;; after closure conversion.
+    [`(Vector ((Vector _) ,ts ... -> Any))
+     (for/and ([t ts]) (eq? t 'Any))]
+    [`(Vector ,ts ...)
+     (for/and ([t ts]) (eq? t 'Any))]
     [`(,ts ... -> ,rt)
-      (and (eq? rt 'Any) (for/and ([t ts]) (eq? t 'Any)))]
-    [else #f]))
+     (and (eq? rt 'Any) (for/and ([t ts]) (eq? t 'Any)))]
+    [else
+     #f]
+    ))
 \end{lstlisting}
 \end{tcolorbox}
 
@@ -30143,36 +30521,31 @@ class TypeCheckLany(TypeCheckLlambda):
 
     (define/override (interp-op op)
       (match op
-        ['boolean? (match-lambda
-                     [`(tagged ,v1 ,tg) (equal? tg (any-tag 'Boolean))]
-                     [else #f])]
-        ['integer? (match-lambda
-                     [`(tagged ,v1 ,tg) (equal? tg (any-tag 'Integer))]
-                     [else #f])]
+        ['boolean? (match-lambda [(Tagged v1 tg) (eq? tg (any-tag 'Boolean))])]
+        ['integer? (match-lambda [(Tagged v1 tg) (eq? tg (any-tag 'Integer))])]
         ['vector? (match-lambda
-                    [`(tagged ,v1 ,tg) (equal? tg (any-tag `(Vector Any)))]
-                    [else #f])]
+                    [(Tagged v1 tg) (eq? tg (any-tag `(Vector Any)))])]
         ['procedure? (match-lambda
-                       [`(tagged ,v1 ,tg) (equal? tg (any-tag `(Any -> Any)))]
-                       [else #f])]
+                       [(Tagged v1 tg) (eq? tg (any-tag `(Any -> Any)))])]
+        ['void? (match-lambda [(Tagged v1 tg) (eq? tg (any-tag 'Void))])]
         ['eq? (match-lambda*
-                [`((tagged ,v1^ ,tg1) (tagged ,v2^ ,tg2))
-                 (and (eq? v1^ v2^) (equal? tg1 tg2))]
+                [(list (Tagged v1^ tg1) (Tagged v2^ tg2))
+                 (and (equal? tg1 tg2) ((interp-op 'eq?) v1^ v2^))]
                 [ls (apply (super interp-op op) ls)])]
         ['any-vector-ref (lambda (v i)
-                           (match v [`(tagged ,v^ ,tg) (vector-ref v^ i)]))]
+                           (match v [(Tagged v^ tg) (vector-ref v^ i)]))]
         ['any-vector-set! (lambda (v i a)
-                            (match v [`(tagged ,v^ ,tg) (vector-set! v^ i a)]))]
+                            (match v [(Tagged v^ tg) (vector-set! v^ i a)]))]
         ['any-vector-length (lambda (v)
-                            (match v [`(tagged ,v^ ,tg) (vector-length v^)]))]
+                              (match v [(Tagged v^ tg) (vector-length v^)]))]
         [else (super interp-op op)]))
 
-    (define/override ((interp-exp env) e)
-      (define recur (interp-exp env))
+    (define/override ((interp_exp env) e)
+      (define recur (interp_exp env))
       (match e
-        [(Inject e ty) `(tagged ,(recur e) ,(any-tag ty))]
+        [(Inject e ty) (apply-inject (recur e) (any-tag ty))]
         [(Project e ty2)  (apply-project (recur e) ty2)]
-        [else ((super interp-exp env) e)]))
+        [else ((super interp_exp env) e)]))
     ))
 
 (define (interp-Lany p)
@@ -32362,7 +32735,8 @@ def check_consistent(self, t1, t2, e):
   (lambda (e)
     (define recur (type-check-exp env))
     (match e
-      [(Prim op es) #:when (not (set-member? explicit-prim-ops op))
+      [(Prim op es)
+       #:when (not (set-member? explicit-prim-ops op))
        (define-values (new-es ts)
          (for/lists (exprs types) ([e es])
            (recur e)))
@@ -32371,6 +32745,12 @@ def check_consistent(self, t1, t2, e):
       [(Prim 'eq? (list e1 e2))
        (define-values (e1^ t1) (recur e1))
        (define-values (e2^ t2) (recur e2))
+       ;; Functions may not be compared with eq?.
+       (for ([t (list t1 t2)])
+         (match t
+           [`(,ts ... -> ,rt)
+            (error 'type-check "cannot compare functions in ~v" e)]
+           [else (void)]))
        (check-consistent? t1 t2 e)
        (define T (meet t1 t2))
        (values (Prim 'eq? (list e1^ e2^)) 'Boolean)]
@@ -32397,12 +32777,6 @@ def check_consistent(self, t1, t2, e):
        (check-consistent? T1 'Boolean e)
        (define-values (e2^ T2) ((type-check-exp env) e2))
        (values (WhileLoop e1^ e2^) 'Void)]
-      [(Prim 'vector-length (list e1))
-       (define-values (e1^ t) (recur e1))
-       (match t
-         [`(Vector ,ts ...)
-          (values (Prim 'vector-length (list e1^)) 'Integer)]
-         ['Any (values (Prim 'vector-length (list e1^)) 'Integer)])]
 \end{lstlisting}
 \end{tcolorbox}
 \caption{Type checker for the \LangGrad{} language, part 1.}
@@ -32412,6 +32786,13 @@ def check_consistent(self, t1, t2, e):
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]  
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+      [(Prim 'vector-length (list e1))
+       (define-values (e1^ t) (recur e1))
+       (match t
+         [`(Vector ,ts ...)
+          (values (Prim 'vector-length (list e1^)) 'Integer)]
+         ['Any (values (Prim 'vector-length (list e1^)) 'Integer)]
+         )]
       [(Prim 'vector-ref (list e1 e2))
        (define-values (e1^ t1) (recur e1))
        (define-values (e2^ t2) (recur e2))
@@ -32424,7 +32805,8 @@ def check_consistent(self, t1, t2, e):
                (error 'type-check "invalid index ~a in ~a" i e))
              (values (Prim 'vector-ref (list e1^ (Int i))) (list-ref ts i))]
             [else (values (Prim 'vector-ref (list e1^ e2^)) 'Any)])]
-         ['Any (values (Prim 'vector-ref (list e1^ e2^)) 'Any)]
+         ['Any
+          (values (Prim 'vector-ref (list e1^ e2^)) 'Any)]
          [else (error 'type-check "expected vector not ~a\nin ~v" t1 e)])]
       [(Prim 'vector-set! (list e1 e2 e3) )
        (define-values (e1^ t1) (recur e1))
@@ -32439,9 +32821,20 @@ def check_consistent(self, t1, t2, e):
                (error 'type-check "invalid index ~a in ~a" i e))
              (check-consistent? (list-ref ts i) t3 e)
              (values (Prim 'vector-set! (list e1^ (Int i) e3^)) 'Void)]
-            [else (values (Prim 'vector-set! (list e1^ e2^ e3^)) 'Void)])]
-         ['Any (values (Prim 'vector-set! (list e1^ e2^ e3^)) 'Void)]
+            [else
+             (values (Prim 'vector-set! (list e1^ e2^ e3^)) 'Void)])]
+         ['Any
+          (values (Prim 'vector-set! (list e1^ e2^ e3^)) 'Void)]
          [else (error 'type-check "expected vector not ~a\nin ~v" t1 e)])]
+\end{lstlisting}
+\end{tcolorbox}
+\caption{Type checker for the \LangGrad{} language, part 2.}
+\label{fig:type-check-Lgradual-2}
+\end{figure}
+
+\begin{figure}[tbp]
+\begin{tcolorbox}[colback=white]
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
       [(Apply e1 e2s)
        (define-values (e1^ T1) (recur e1))
        (define-values (e2s^ T2s) (for/lists (e* ty*) ([e2 e2s]) (recur e2)))
@@ -32450,7 +32843,8 @@ def check_consistent(self, t1, t2, e):
           (for ([T2 T2s] [Tp T1ps])
             (check-consistent? T2 Tp e))
           (values (Apply e1^ e2s^) T1rt)]
-         [`Any (values (Apply e1^ e2s^) 'Any)]
+         [`Any
+          (values (Apply e1^ e2s^) 'Any)]
          [else (error 'type-check "expected function not ~a\nin ~v" T1 e)])]
       [(Lambda params Tr e1)
        (define-values (xs Ts) (for/lists (l1 l2) ([p params])
@@ -32462,17 +32856,9 @@ def check_consistent(self, t1, t2, e):
        (check-consistent? Tr T1 e)
        (values (Lambda (for/list ([x xs] [T Ts]) `[,x : ,T]) Tr e1^)
                `(,@Ts -> ,Tr))]
-      [else ((super type-check-exp env) e)]
+      [else  ((super type-check-exp env) e)]
       )))
-\end{lstlisting}
-\end{tcolorbox}
-\caption{Type checker for the \LangGrad{} language, part 2.}
-\label{fig:type-check-Lgradual-2}
-\end{figure}
 
-\begin{figure}[tbp]
-\begin{tcolorbox}[colback=white]
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define/override (type-check-def env)
   (lambda (e)
     (match e
@@ -32511,7 +32897,7 @@ def check_consistent(self, t1, t2, e):
 
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]  
-\begin{lstlisting}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define/public (join t1 t2)
   (match* (t1 t2)
     [('Integer 'Integer) 'Integer]
@@ -32523,7 +32909,9 @@ def check_consistent(self, t1, t2, e):
      `(Vector ,@(for/list ([t1 ts1] [t2 ts2]) (join t1 t2)))]
     [(`(,ts1 ... -> ,rt1) `(,ts2 ... -> ,rt2))
      `(,@(for/list ([t1 ts1] [t2 ts2]) (join t1 t2))
-       -> ,(join rt1 rt2))]))
+       -> ,(join rt1 rt2))]
+    [(other wise) (error 'join "unhandled case types ~a ~a" t1 t2)]
+    ))
 
 (define/public (meet t1 t2)
   (match* (t1 t2)
@@ -32536,16 +32924,40 @@ def check_consistent(self, t1, t2, e):
      `(Vector ,@(for/list ([t1 ts1] [t2 ts2]) (meet t1 t2)))]
     [(`(,ts1 ... -> ,rt1) `(,ts2 ... -> ,rt2))
      `(,@(for/list ([t1 ts1] [t2 ts2]) (meet t1 t2))
-       -> ,(meet rt1 rt2))]))
+       -> ,(meet rt1 rt2))]
+    [(other wise) (error 'meet "unhandled case types ~a ~a" t1 t2)]
+    ))
 
+\end{lstlisting}
+\end{tcolorbox}
+
+\caption{Auxiliary functions for type checking \LangGrad{}, part 1.}
+\label{fig:type-check-Lgradual-aux}
+\end{figure}
+
+{\if\edition\racketEd
+\begin{figure}[tbp]
+  \begin{tcolorbox}[colback=white]
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define/public (check-consistent? t1 t2 e)
   (unless (consistent? t1 t2)
     (error 'type-check "~a is inconsistent with ~a\nin ~v" t1 t2 e)))
 
+;; Override type-check-op to check for consistency instead of equality.
+(define/override (type-check-op op arg-types e)
+  (match (dict-ref (operator-types) op)
+    [`(,param-types . ,return-type)
+     (for ([at arg-types] [pt param-types])
+       (check-consistent? at pt e))
+     return-type]
+    [else (error 'type-check-op "unrecognized ~a" op)]))
+
+;; These primitive operators are handled explicitly in the
+;; type checkers, so don't use type-check-op on them.
 (define explicit-prim-ops
   (set-union
    (type-predicates)
-   (set 'procedure-arity 'eq? 'not 'and 'or
+   (set 'procedure-arity 'eq? 'and 'or
         'vector 'vector-length 'vector-ref 'vector-set!
         'any-vector-length 'any-vector-ref 'any-vector-set!)))
 
@@ -32559,13 +32971,14 @@ def check_consistent(self, t1, t2, e):
            [(? symbol?) 'Any]
            [else (error 'fun-def-type "unmatched parameter ~a" p)])))
      `(,@ps -> ,rt)]
-    [else (error 'fun-def-type "ill-formed definition in ~a" d)]))
+    [else
+     (error 'fun-def-type "ill-formed function definition in ~a" d)]))
 \end{lstlisting}
-\end{tcolorbox}
-
-\caption{Auxiliary functions for type checking \LangGrad{}.}
-\label{fig:type-check-Lgradual-aux}
+  \end{tcolorbox}
+  \caption{Auxiliary functions for type checking \LangGrad{}, part 2.}
+\label{fig:type-check-Lgradual-aux-2}
 \end{figure}
+\fi}
 
 \fi}
 
@@ -32744,7 +33157,7 @@ print(v[1])
   \begin{tcolorbox}[colback=white]
 {\if\edition\racketEd    
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
-(define/public (apply_cast v s t)
+(define/public (apply-cast v s t)
   (match* (s t)
     [(t1 t2) #:when (equal? t1 t2) v]
     [('Any t2) 
@@ -32752,21 +33165,21 @@ print(v[1])
        [`(,ts ... -> ,rt)
         (define any->any `(,@(for/list ([t ts]) 'Any) -> Any))
         (define v^ (apply-project v any->any))
-        (apply_cast v^ any->any `(,@ts -> ,rt))]
+        (apply-cast v^ any->any `(,@ts -> ,rt))]
        [`(Vector ,ts ...)
         (define vec-any `(Vector ,@(for/list ([t ts]) 'Any)))
         (define v^ (apply-project v vec-any))
-        (apply_cast v^ vec-any `(Vector ,@ts))]
+        (apply-cast v^ vec-any `(Vector ,@ts))]
        [else (apply-project v t2)])]
     [(t1 'Any) 
      (match t1
        [`(,ts ... -> ,rt)
         (define any->any `(,@(for/list ([t ts]) 'Any) -> Any))
-        (define v^ (apply_cast v `(,@ts -> ,rt) any->any))
+        (define v^ (apply-cast v `(,@ts -> ,rt) any->any))
         (apply-inject v^ (any-tag any->any))]
        [`(Vector ,ts ...)
         (define vec-any `(Vector ,@(for/list ([t ts]) 'Any)))
-        (define v^ (apply_cast v `(Vector ,@ts) vec-any))
+        (define v^ (apply-cast v `(Vector ,@ts) vec-any))
         (apply-inject v^ (any-tag vec-any))]
        [else (apply-inject v (any-tag t1))])]
     [(`(Vector ,ts1 ...) `(Vector ,ts2 ...))
@@ -32850,18 +33263,18 @@ print(v[1])
 \end{lstlisting}
 \fi}
 \end{tcolorbox}
-\caption{The \code{apply\_cast} auxiliary method.}
+\caption{The \racket{\code{apply-cast}}\python{\code{apply\_cast}} auxiliary method.}
   \label{fig:apply_cast}
 \end{figure}
 
 The \LangCast{} interpreter uses an auxiliary function named
-\code{apply\_cast} to cast a value from a source type to a target type,
+\racket{\code{apply-cast}}\python{\code{apply\_cast}} to cast a value from a source type to a target type,
 shown in figure~\ref{fig:apply_cast}. You'll find that it handles all
 the kinds of casts that we've discussed in this section.
 %
 The definition of the interpreter for \LangCast{} is shown in
 figure~\ref{fig:interp-Lcast}, with the case for \code{Cast}
-dispatching to \code{apply\_cast}.
+dispatching to \racket{\code{apply-cast}}\python{\code{apply\_cast}}.
 \racket{To handle the addition of tuple
 proxies, we update the tuple primitives in \code{interp-op} using the
 functions given in figure~\ref{fig:guarded-tuple}.}
@@ -32873,7 +33286,7 @@ Next we turn to the individual passes needed for compiling \LangGrad{}.
 {\if\edition\racketEd    
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 (define interp-Lcast-class
-  (class interp-Llambda-class
+  (class interp-Lany-class
     (super-new)
     (inherit apply-fun apply-inject apply-project)
 
@@ -32883,23 +33296,24 @@ Next we turn to the individual passes needed for compiling \LangGrad{}.
         ['vector-ref guarded-vector-ref]
         ['vector-set! guarded-vector-set!]
         ['any-vector-ref (lambda (v i)
-                           (match v [`(tagged ,v^ ,tg)
+                           (match v [(Tagged v^ tg)
                                      (guarded-vector-ref v^ i)]))]
         ['any-vector-set! (lambda (v i a)
-                            (match v [`(tagged ,v^ ,tg)
+                            (match v [(Tagged v^ tg)
                                       (guarded-vector-set! v^ i a)]))]
         ['any-vector-length (lambda (v)
-                              (match v [`(tagged ,v^ ,tg)
+                              (match v [(Tagged v^ tg)
                                         (guarded-vector-length v^)]))]
         [else (super interp-op op)]
         ))
 
-    (define/override ((interp-exp env) e)
-      (define (recur e) ((interp-exp env) e))
+    (define/override ((interp_exp env) e)
+      (define (recur e) ((interp_exp env) e))
       (match e
         [(Value v) v]
-        [(Cast e src tgt) (apply_cast (recur e) src tgt)]
-        [else ((super interp-exp env) e)]))
+        [(Cast e src tgt)
+         (apply-cast (recur e) src tgt)]
+        [else ((super interp_exp env) e)]))
     ))
 
 (define (interp-Lcast p)
@@ -33089,10 +33503,10 @@ auxiliary function named \code{lower\_cast} that takes an expression
 to an expression in \LangProxy{}.
 
 The \code{lower\_cast} function can follow a code structure similar to
-the \code{apply\_cast} function (figure~\ref{fig:apply_cast}) used in
+the \racket{\code{apply-cast}}\python{\code{apply\_cast}} function (figure~\ref{fig:apply_cast}) used in
 the interpreter for \LangCast{}, because it must handle the same cases
-as \code{apply\_cast} and it needs to mimic the behavior of
-\code{apply\_cast}. The most interesting cases concern
+as \racket{\code{apply-cast}}\python{\code{apply\_cast}} and it needs to mimic the behavior of
+\racket{\code{apply-cast}}\python{\code{apply\_cast}}. The most interesting cases concern
 the casts involving \racket{tuple and function types}\python{tuple, array, and function types}.
 
 
@@ -34975,7 +35389,6 @@ been defined.
         [else ((super type-check-exp env) e)]))
 
     (define/override ((type-check-def env) d)
-      (verbose 'type-check "poly/def" d)
       (match d
         [(Generic ts (Def f (and p:t* (list `[,xs : ,ps] ...)) rt info body))
          (define ts-env (for/list ([t ts]) (cons t 'Type)))
@@ -34999,7 +35412,7 @@ been defined.
          (define-values (body^ ty) ((type-check-exp new-env) body))
          (check-type-equal? ty 'Integer body)
          (ProgramDefsExp info ds^^ body^)]))
-  ))
+    ))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
