@@ -15592,7 +15592,7 @@ else:
 $\Rightarrow\qquad\qquad$
 \begin{minipage}{0.4\textwidth}
 % tests/if/if_true.py: the output of explicate_control of python-compiler
-% 3ea1774 cond_x86.ConditionalsX86.
+% ea2ceb9 cond_x86.ConditionalsX86 (run-tests.py without -o).
 \begin{lstlisting}
 block.0:
     return 0
@@ -15793,8 +15793,8 @@ $\Rightarrow$
 &
 \begin{minipage}{0.55\textwidth}
 % tests/if/if_true.py: the output of explicate_control of python-compiler
-% 3ea1774 cond_challenge_x86.ConditionalsChallengeX86 (the cond_ch
-% compiler of run-tests.py).
+% ea2ceb9 cond_x86.ConditionalsX86 with the optimizations on
+% (run-tests.py -o), with python-student-support-code 5d57603.
 \begin{lstlisting}
 block.0:
     return 0
@@ -15934,13 +15934,12 @@ start:
 There is an opportunity for removing jumps that is apparent in the
 example of figure~\ref{fig:explicate-control-challenge}. The
 \code{start} block ends with a jump to
-\code{block.4}, and there are no
-other jumps to \code{block.4} in
+\racket{\code{block.4}}\python{\code{block.0}}, and there are no
+other jumps to \racket{\code{block.4}}\python{\code{block.0}} in
 the rest of the program.  In this situation we can avoid the runtime
 overhead of this jump by merging
-\code{block.4} into the preceding
+\racket{\code{block.4}}\python{\code{block.0}} into the preceding
 block, which in this case is the \code{start} block.
-{\if\edition\racketEd
 We do this on \LangCIf{}, right after \code{explicate\_control}: the
 \code{remove\_jumps} pass replaces a \code{goto} statement by the
 statements of its target block, if no other statement jumps to that
@@ -15954,6 +15953,7 @@ Figure~\ref{fig:remove-jumps} shows the output of
 optimization on the right.
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 % cond_test_82.rkt: the outputs of explicate-control and remove-jumps
@@ -15978,209 +15978,46 @@ start:
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
+\fi}
+{\if\edition\pythonEd\pythonColor
+\begin{tabular}{lll}
+\begin{minipage}{0.4\textwidth}
+% tests/if/if_true.py: the outputs of explicate_control and remove_jumps
+% of python-compiler ea2ceb9 (cond_x86.ConditionalsX86; cond_riscv and
+% cond_arm print the same) with the optimizations on (run-tests.py -o),
+% with python-student-support-code 5d57603.
+\begin{lstlisting}
+block.0:
+    return 0
+
+start:
+    print(0)
+    goto block.0
+\end{lstlisting}
+\end{minipage}
+&
+$\Rightarrow\qquad$
+\begin{minipage}{0.4\textwidth}
+\begin{lstlisting}
+start:
+    print(0)
+    return 0
+\end{lstlisting}
+\end{minipage}
+\end{tabular}
+\fi}
 \end{tcolorbox}
 
 \caption{Merging basic blocks by removing unnecessary jumps.}
 \label{fig:remove-jumps}
 \end{figure}
-\fi}
-{\if\edition\pythonEd
-\begin{arch}[subsubsection]{x86}
-Figure~\archref{fig:remove-jumps} shows the output of
-\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
-on the left and the result of this
-optimization on the right.
-\begin{figure}[tbp]
-\begin{tcolorbox}[colback=white]
-{\if\edition\pythonEd\pythonColor
-\begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
-% eq_input.py: the output of select_instructions of python-compiler
-% 3ea1774 cond_x86.ConditionalsX86, without the .align 16 directives
-% and the main and conclusion blocks. The right side merges block.4
-% into start by hand (the compiler has no remove_jumps pass).
-\begin{lstlisting}
-block.2:
-    callq print_int
-    movq $0, %rax
-    jmp conclusion
-block.3:
-    movq $42, %rdi
-    jmp block.2
-block.4:
-    movq $0, %rdi
-    jmp block.2
-start:
-    callq read_int
-    movq %rax, %rcx
-    cmpq $1, %rcx
-    je block.3
-    jmp block.4
-\end{lstlisting}
-\end{minipage}
-&
-$\Rightarrow\qquad$
-\begin{minipage}{0.4\textwidth}
-\begin{lstlisting}
-block.2:
-    callq print_int
-    movq $0, %rax
-    jmp conclusion
-block.3:
-    movq $42, %rdi
-    jmp block.2
-start:
-    callq read_int
-    movq %rax, %rcx
-    cmpq $1, %rcx
-    je block.3
-    movq $0, %rdi
-    jmp block.2
-\end{lstlisting}
-\end{minipage}
-\end{tabular}
-\fi}
-\end{tcolorbox}
-
-\caption{Merging basic blocks by removing unnecessary
-  jumps\racket{.}\python{: the output of \code{select\_instructions}
-    for the program of figure~\ref{fig:if-example-x86} on the left,
-    and the result of merging \code{block.4} into \code{start} on the
-    right.}}
-\label{fig:remove-jumps}
-\end{figure}
-\end{arch}
-\begin{arch}[subsubsection]{riscv}
-Figure~\archref{fig:remove-jumps} shows the output of
-\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
-on the left and the result of this
-optimization on the right.
-\begin{figure}[tbp]
-\begin{tcolorbox}[colback=white]
-\begin{tabular}{lll}
-\begin{minipage}{0.5\textwidth}
-% eq_input.py: the output of select_instructions of python-compiler
-% 3ea1774 cond_riscv.ConditionalsRiscV, without the .align 2 directives
-% and the main and conclusion blocks. The right side merges block.4
-% into start by hand (the compiler has no remove_jumps pass).
-\begin{lstlisting}
-block.2:
-    call print_int
-    li a0, 0
-    j conclusion
-block.3:
-    li a0, 42
-    j block.2
-block.4:
-    li a0, 0
-    j block.2
-start:
-    call read_int
-    li t1, 1
-    beq a0, t1, block.3
-    j block.4
-\end{lstlisting}
-\end{minipage}
-&
-$\Rightarrow\qquad$
-\begin{minipage}{0.4\textwidth}
-\begin{lstlisting}
-block.2:
-    call print_int
-    li a0, 0
-    j conclusion
-block.3:
-    li a0, 42
-    j block.2
-start:
-    call read_int
-    li t1, 1
-    beq a0, t1, block.3
-    li a0, 0
-    j block.2
-\end{lstlisting}
-\end{minipage}
-\end{tabular}
-\end{tcolorbox}
-
-\caption{Merging basic blocks by removing unnecessary jumps: the
-  output of \code{select\_instructions} for the program of
-  figure~\ref{riscv-fig:if-example-x86} on the left, and the result of
-  merging \code{block.4} into \code{start} on the right.}
-\label{riscv-fig:remove-jumps}
-\end{figure}
-
-\end{arch}
-\begin{arch}[subsubsection]{arm}
-Figure~\archref{fig:remove-jumps} shows the output of
-\racket{\code{allocate\_registers}}\python{\code{select\_instructions}}
-on the left and the result of this
-optimization on the right.
-\begin{figure}[tbp]
-\begin{tcolorbox}[colback=white]
-\begin{tabular}{lll}
-\begin{minipage}{0.42\textwidth}
-% eq_input.py: the output of select_instructions of python-compiler
-% 3ea1774 cond_arm.ConditionalsArm, without the .align 2 directives
-% and the main and conclusion blocks. The right side merges block.4
-% into start by hand (the compiler has no remove_jumps pass).
-\begin{lstlisting}
-block.2:
-    bl print_int
-    mov x0, #0
-    b conclusion
-block.3:
-    mov x0, #42
-    b block.2
-block.4:
-    mov x0, #0
-    b block.2
-start:
-    bl read_int
-    cmp x0, #1
-    b.eq block.3
-    b block.4
-\end{lstlisting}
-\end{minipage}
-&
-$\Rightarrow\qquad$
-\begin{minipage}{0.4\textwidth}
-\begin{lstlisting}
-block.2:
-    bl print_int
-    mov x0, #0
-    b conclusion
-block.3:
-    mov x0, #42
-    b block.2
-start:
-    bl read_int
-    cmp x0, #1
-    b.eq block.3
-    mov x0, #0
-    b block.2
-\end{lstlisting}
-\end{minipage}
-\end{tabular}
-\end{tcolorbox}
-
-\caption{Merging basic blocks by removing unnecessary jumps: the
-  output of \code{select\_instructions} for the program of
-  figure~\ref{arm-fig:if-example-x86} on the left, and the result of
-  merging \code{block.4} into \code{start} on the right.}
-\label{arm-fig:remove-jumps}
-\end{figure}
-
-\end{arch}
-\fi}
 
 \begin{exercise}\normalfont\normalsize
 %
 Implement a pass named \code{remove\_jumps} that merges basic blocks
 into their preceding basic block, when there is only one preceding
-block. The pass should translate from
-\racket{\LangCIf{} to \LangCIf{}, after \code{explicate\_control}}\python{\LangXIf{} to
-  \LangXIf{}, after \code{select\_instructions}}.
+block. The pass should translate from \LangCIf{} to \LangCIf{}, after
+\code{explicate\_control}.
 %
 {\if\edition\racketEd
 In the \code{run-tests.rkt} script, add the following entry to the
@@ -16189,6 +16026,15 @@ and \code{lower\_calls}:
 \begin{lstlisting}
 (list "remove_jumps" remove_jumps interp-Cif type-check-Cif)
 \end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
+If your compiler has a \code{remove\_jumps} method, the test harness of
+the support code calls it right after \code{explicate\_control}. The
+harness checks the output of a pass only with the type checker and the
+interpreter that \code{run-tests.py} gives for it in
+\code{typecheck\_dict} and \code{interp\_dict}, so add entries for
+\code{'remove\_jumps'} to both, with the same type checker and
+interpreter of \LangCIf{} as for \code{explicate\_control}.
 \fi}
 %
 Run the script to test your compiler.
