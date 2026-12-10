@@ -5946,7 +5946,7 @@ negative offsets from \code{x29}, which must not be below $-256$. So
 the home of the 33rd variable, \code{[x29, \#-264]}, is out of reach,
 and an instruction that accesses it first computes its address in
 \code{x17}. For example, \code{ldr x0, [x29, \#-264]} becomes
-\racket{\code{sub x17, x29, \#264}}\python{\code{add x17, x29, \#-264}}
+\code{sub x17, x29, \#264}
 (which puts $\code{x29} - 264$ in \code{x17}) and
 \code{ldr x0, [x17]}. This takes a register of its own, because when
 an \code{str} stores to such a location, \code{x9} or \code{x10}
@@ -20342,12 +20342,16 @@ of the heap in \code{rsi}. Our compiler uses a heap of only 16 bytes in
 this chapter, so that even small test programs call the garbage
 collector. Then \code{movq rootstack\_begin(\%rip), \%r15} loads the
 address of the root stack, which \code{initialize} stored in the
-global variable \code{rootstack\_begin}. The prelude also pushes
-\code{rbx}, which the register allocator assigned to \code{init.1},
-and subtracts $8$ from \code{rsp} so that \code{rsp} stays 16-byte
-aligned for the calls. No variable is spilled to the regular stack
-($S = 0$) and one callee-saved register is saved ($C = 1$), so
-$A = \itm{align}(8) - 8 = 8$ (section~\ref{sec:select-reg-alloc}).
+global variable \code{rootstack\_begin}. Because \code{main} changes \code{r15}, a
+callee-saved register, the prelude pushes \code{r15}, and the
+conclusion pops it, as if the register allocator had assigned
+\code{r15} to a variable. The prelude also pushes \code{rbx}, which
+the register allocator assigned to \code{init.1}. No variable is
+spilled to the regular stack ($S = 0$) and two callee-saved registers
+are saved ($C = 2$), so $A = \itm{align}(16) - 16 = 0$
+(section~\ref{sec:select-reg-alloc}): the two pushes already keep
+\code{rsp} 16-byte aligned for the calls, so the prelude does not
+subtract from \code{rsp}.
 \fi}
 {\if\edition\racketEd
 Before that, the prelude calls \code{initialize} in the runtime with
@@ -20400,7 +20404,7 @@ conclusion:
 \fi}
 {\if\edition\pythonEd    
 % tests/tuple/get_get.py: the main and conclusion blocks of the output
-% of select_instructions of python-compiler 3ea1774 tuples_x86.TuplesX86.
+% of select_instructions of python-compiler 9dff0f3 tuples_x86.TuplesX86.
 \begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 .globl main
@@ -20409,7 +20413,7 @@ main:
     pushq %rbp
     movq %rsp, %rbp
     pushq %rbx
-    subq $8, %rsp
+    pushq %r15
     movq $65536, %rdi
     movq $16, %rsi
     callq initialize
@@ -20421,7 +20425,7 @@ main:
 .align 16
 conclusion:
     subq $8, %r15
-    addq $8, %rsp
+    popq %r15
     popq %rbx
     popq %rbp
     retq
@@ -20907,8 +20911,14 @@ of the heap in \code{a1}. Our compiler uses a heap of only 16 bytes in
 this chapter, so that even small test programs call the garbage
 collector. Then \code{ld s11, rootstack\_begin} loads the address of
 the root stack, which \code{initialize} stored in the global variable
-\code{rootstack\_begin}. The prelude also saves \code{s1}, which the
-register allocator assigned to \code{init.1}, at \code{-8(fp)}.
+\code{rootstack\_begin}. Because \code{main} changes \code{s11}, a
+callee-saved register, the prelude saves \code{s11} and the
+conclusion restores it, as if the register allocator had assigned
+\code{s11} to a variable. The prelude saves \code{s1}, which the
+register allocator assigned to \code{init.1}, at \code{-8(fp)} and
+\code{s11} at \code{-16(fp)}. So the frame is
+$A = 16 + \itm{align}(16) = 32$ bytes
+(section~\ref{sec:select-reg-alloc}).
 \fi}
 
 \begin{figure}[htbp]
@@ -20948,7 +20958,7 @@ conclusion:
 \fi}
 {\if\edition\pythonEd
 % tests/tuple/get_get.py: the main and conclusion blocks of the output
-% of select_instructions of python-compiler 3ea1774
+% of select_instructions of python-compiler 9dff0f3
 % tuples_riscv.TuplesRiscV.
 \begin{minipage}[t]{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
@@ -20960,6 +20970,7 @@ main:
     sd fp, 16(sp)
     addi fp, sp, 16
     sd s1, -8(fp)
+    sd s11, -16(fp)
     li a0, 65536
     li a1, 16
     call initialize
@@ -20972,6 +20983,7 @@ main:
 conclusion:
     addi s11, s11, -8
     ld s1, -8(fp)
+    ld s11, -16(fp)
     ld ra, 24(sp)
     ld fp, 16(sp)
     addi sp, sp, 32
@@ -21497,8 +21509,15 @@ of the heap in \code{x1}. Our compiler uses a heap of only 16 bytes in
 this chapter, so that even small test programs call the garbage
 collector. Then \code{ldr x28, rootstack\_begin} loads the address of
 the root stack, which \code{initialize} stored in the global variable
-\code{rootstack\_begin}. The prelude also saves \code{x19}, which the
-register allocator assigned to \code{init.1}, at \code{[x29, \#-8]}.
+\code{rootstack\_begin}. Because \code{main} changes \code{x28}, a
+callee-saved register, the prelude saves \code{x28} and the
+conclusion restores it, as if the register allocator had assigned
+\code{x28} to a variable. The prelude saves \code{x19}, which the
+register allocator assigned to \code{init.1}, at \code{[x29, \#-8]}
+and \code{x28} at \code{[x29, \#-16]}, both with one \code{stp}. So
+the prelude moves \code{sp} $\itm{align}(16) = 16$ bytes below the
+saved frame pointer and return address
+(section~\ref{sec:select-reg-alloc}).
 \fi}
 
 \begin{figure}[htbp]
@@ -21537,7 +21556,7 @@ conclusion:
 \fi}
 {\if\edition\pythonEd
 % tests/tuple/get_get.py: the main and conclusion blocks of the output
-% of select_instructions of python-compiler 3ea1774
+% of select_instructions of python-compiler 9dff0f3
 % tuples_arm.TuplesArm.
 \begin{minipage}[t]{0.6\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
@@ -21547,7 +21566,7 @@ main:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
     sub sp, sp, #16
-    str x19, [x29, #-8]
+    stp x28, x19, [x29, #-16]
     mov x0, #65536
     mov x1, #16
     bl initialize
@@ -21560,7 +21579,7 @@ main:
     .align 2
 conclusion:
     sub x28, x28, #8
-    ldr x19, [x29, #-8]
+    ldp x28, x19, [x29, #-16]
     mov sp, x29
     ldp x29, x30, [sp], #16
     ret
@@ -25640,15 +25659,15 @@ the \code{initialize} function to set up the garbage collector, and
 then move the value of the global \code{rootstack\_begin} in
 \code{r15}. This initialization should happen before step
 \ref{root-stack-init}, which depends on \code{r15}.
-\racket{The callee-saved registers that \code{main} pushes include
+The callee-saved registers that \code{main} pushes include
 \code{r15}, because \code{main} changes it
-(section~\ref{sec:select-instructions-gc}).}
+(section~\ref{sec:select-instructions-gc}).
 
 The conclusion of every function should do the following:
 \begin{enumerate}
 \item Move the root stack pointer back down by the size of the
-  root-stack frame for this function.\racket{ This comes first because
-  in \code{main} the next step restores \code{r15}.}
+  root-stack frame for this function. This comes first because
+  in \code{main} the next step restores \code{r15}.
 \item Move the stack pointer back up past the regular spills.
 \item Restore the callee-saved registers by popping them from the
   stack.
@@ -25916,9 +25935,9 @@ the \code{initialize} function to set up the garbage collector, and
 then load the value of the global \code{rootstack\_begin} into
 \code{s11}. This initialization should happen before step
 \ref{riscv-root-stack-init}, which depends on \code{s11}.
-\racket{The callee-saved registers that \code{main} saves include
+The callee-saved registers that \code{main} saves include
 \code{s11}, because \code{main} changes it
-(section~\ref{sec:select-instructions-gc}).}
+(section~\ref{sec:select-instructions-gc}).
 
 The conclusion of every function should do the following:
 \begin{enumerate}
@@ -26212,9 +26231,9 @@ the \code{initialize} function to set up the garbage collector, and
 then load the value of the global \code{rootstack\_begin} into
 \code{x28}. This initialization should happen before step
 \ref{arm-root-stack-init}, which depends on \code{x28}.
-\racket{The callee-saved registers that \code{main} saves include
+The callee-saved registers that \code{main} saves include
 \code{x28}, because \code{main} changes it
-(section~\ref{sec:select-instructions-gc}).}
+(section~\ref{sec:select-instructions-gc}).
 
 The conclusion of every function should do the following:
 \begin{enumerate}
@@ -26454,7 +26473,7 @@ main_conclusion:
 \fi}
 {\if\edition\pythonEd
 \begin{figure}[hbtp]
-% tests/function/add.py, compiled by python-compiler 3ea1774
+% tests/function/add.py, compiled by python-compiler 9dff0f3
 % functions_x86.FunctionsX86: the outputs of explicate_control and
 % select_instructions.
   \begin{tcolorbox}[colback=white]
@@ -26501,13 +26520,10 @@ fun.add.start:
 fun.add:
     pushq %rbp
     movq %rsp, %rbp
-    subq $0, %rsp
     jmp fun.add.start
 
 .align 16
 fun.add.conclusion:
-    subq $0, %r15
-    addq $0, %rsp
     popq %rbp
     retq
 \end{lstlisting}
@@ -26533,7 +26549,8 @@ main.start:
 main:
     pushq %rbp
     movq %rsp, %rbp
-    subq $0, %rsp
+    pushq %r15
+    subq $8, %rsp
     movq $65536, %rdi
     movq $65536, %rsi
     callq initialize
@@ -26542,8 +26559,8 @@ main:
 
 .align 16
 main.conclusion:
-    subq $0, %r15
-    addq $0, %rsp
+    addq $8, %rsp
+    popq %r15
     popq %rbp
     retq
 \end{lstlisting}
@@ -26673,7 +26690,7 @@ main_conclusion:
 {\if\edition\pythonEd
 \begin{figure}[hbtp]
   \begin{tcolorbox}[colback=white]
-% tests/function/add.py, compiled by python-compiler 3ea1774
+% tests/function/add.py, compiled by python-compiler 9dff0f3
 % functions_riscv.FunctionsRiscV: the outputs of explicate_control and
 % select_instructions.
     \begin{tabular}{ll}
@@ -26703,7 +26720,7 @@ main.start:
 \end{tabular}
 \begin{tabular}{ll}
 \begin{minipage}{0.4\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
   .align 2
 fun.add.start:
     add a0, a0, a1
@@ -26727,7 +26744,7 @@ fun.add.conclusion:
 \end{minipage}
 &
 \begin{minipage}{0.5\textwidth}
-\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
   .align 2
 main.start:
     la a2, fun.add
@@ -26741,10 +26758,11 @@ main.start:
   .globl main
   .align 2
 main:
-    addi sp, sp, -16
-    sd ra, 8(sp)
-    sd fp, 0(sp)
-    addi fp, sp, 0
+    addi sp, sp, -32
+    sd ra, 24(sp)
+    sd fp, 16(sp)
+    addi fp, sp, 16
+    sd s11, -8(fp)
     li a0, 65536
     li a1, 65536
     call initialize
@@ -26753,9 +26771,10 @@ main:
 
   .align 2
 main.conclusion:
-    ld ra, 8(sp)
-    ld fp, 0(sp)
-    addi sp, sp, 16
+    ld s11, -8(fp)
+    ld ra, 24(sp)
+    ld fp, 16(sp)
+    addi sp, sp, 32
     ret
 \end{lstlisting}
 \end{minipage}
@@ -26874,7 +26893,7 @@ main_conclusion:
 {\if\edition\pythonEd
 \begin{figure}[hbtp]
   \begin{tcolorbox}[colback=white]
-% tests/function/add.py, compiled by python-compiler 3ea1774
+% tests/function/add.py, compiled by python-compiler 9dff0f3
 % functions_arm.FunctionsArm: the outputs of explicate_control and
 % select_instructions.
     \begin{tabular}{ll}
@@ -26940,6 +26959,8 @@ main.start:
 main:
     stp x29, x30, [sp, #-16]!
     mov x29, sp
+    sub sp, sp, #16
+    str x28, [x29, #-8]
     mov x0, #65536
     mov x1, #65536
     bl initialize
@@ -26949,6 +26970,8 @@ main:
 
     .align 2
 main.conclusion:
+    ldr x28, [x29, #-8]
+    mov sp, x29
     ldp x29, x30, [sp], #16
     ret
 \end{lstlisting}
