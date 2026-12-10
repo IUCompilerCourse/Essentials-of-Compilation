@@ -159,6 +159,9 @@
       \fi
     \fi
   \fi}
+% In ARM's assembly, # starts an immediate (#42), not a comment as in
+% the Python edition's listings.
+\@namedef{arch@setup@arm}{\lstset{deletecomment=[l]\#}}
 \newenvironment{arch}[2][]{%
   \arch@in{#2}{\architectures}%
   \let\arch@end\ignorespacesafterend
@@ -166,6 +169,7 @@
     \def\curarch{#2}%
     \def\curlangarch{#2}%
     \def\arch@list{#2}%
+    \csname arch@setup@#2\endcsname
     \arch@heading{#1}{#2}%
     \expandafter\ignorespaces
   \else
@@ -1979,6 +1983,10 @@ integer arithmetic and local variables.
 By x86 we mean x86-64, the 64-bit version of the x86
 architecture.
 \end{arch}
+\begin{arch}{arm}
+By ARM we mean AArch64, the 64-bit version of the ARM
+architecture.
+\end{arch}
 The chapter first describes the \LangVar{} language
 (section~\ref{sec:s0}) and then introduces
 assembly language
@@ -2674,6 +2682,16 @@ one of which stores
 \python{variables in a stack frame and calls a C function}\racket{a
   variable in a stack frame},
 and the abstract syntax \LangXInt{} that our compiler uses for RISC-V
+programs.
+\end{arch}
+\begin{arch}{arm}
+\ArchSubsectionRef{sec:x86-arm} introduces ARM assembly language:
+its concrete syntax, how a program uses registers
+and memory (only loads and stores access memory), two example programs,
+one of which stores
+\python{variables in a stack frame and calls a C function}\racket{a
+  variable in a stack frame},
+and the abstract syntax \LangXInt{} that our compiler uses for ARM
 programs.
 \end{arch}
 \MultiArch{You do not need to learn more than one of these assembly
@@ -3602,6 +3620,530 @@ node.\fi}
 \end{figure}
 
 \end{arch}
+\newcommand{\ARMallregisters}{\key{x0} \MID \ldots \MID \key{x17} \MID
+  \key{x19} \MID \ldots \MID \key{x30} \MID \key{sp} \MID \key{xzr}}%
+\newcommand{\ARMGrammarXIntPython}{
+\begin{array}{lcl}
+\Reg &::=& \ARMallregisters{} \\
+\Arg &::=& \Reg \MID \key{\#}\Int \\
+\itm{addr} &::=& \key{[}\Reg\key{,}\;\key{\#}\Int\key{]} \\
+\itm{movw} &::=& \key{movz} \MID \key{movk} \MID \key{movn} \\
+  \Instr &::=&
+               \key{add} \; \Reg\key{,} \Reg\key{,} \Arg \MID
+               \key{sub} \; \Reg\key{,} \Reg\key{,} \Arg \MID
+               \key{neg} \; \Reg\key{,} \Reg \\
+  &\MID&       \key{mov} \; \Reg\key{,} \Arg \MID
+               \itm{movw} \; \Reg\key{,} \key{\#}\Int\key{, lsl \#}\Int \\
+  &\MID&       \key{ldr}\;\Reg\key{,}\itm{addr} \MID
+               \key{str}\;\Reg\key{,}\itm{addr} \MID
+               \key{stp}\;\Reg\key{,}\Reg\key{, [sp, \#}\Int\key{]!} \\
+  &\MID&       \key{ldp}\;\Reg\key{,}\Reg\key{, [sp], \#}\Int \MID
+               \key{bl} \; \mathit{label} \MID \key{ret}
+\end{array}
+}%
+\newcommand{\ARMallastregisters}{\skey{x0} \MID \ldots \MID \skey{x17} \MID
+  \skey{x19} \MID \ldots \MID \skey{x30} \MID \skey{sp} \MID \skey{xzr}}%
+\newcommand{\ARMASTXIntPython}{
+\begin{array}{lcl}
+\Reg &::=& \ARMallastregisters{} \\
+\Arg &::=&  \IMM{\Int} \MID \REG{\Reg}
+   \MID \DEREF{\Reg}{\Int} \\
+   &\MID& \PREINDEX{\skey{sp}}{\Int} \MID \POSTINDEX{\skey{sp}}{\Int} \\
+\itm{movw} &::=& \skey{movz} \MID \skey{movk} \MID \skey{movn} \\
+\Instr &::=& \TERINSTR{\skey{add}}{\Arg}{\Arg}{\Arg}
+       \MID \TERINSTR{\skey{sub}}{\Arg}{\Arg}{\Arg}\\
+       &\MID& \BININSTR{\skey{neg}}{\Arg}{\Arg}
+       \MID \BININSTR{\skey{mov}}{\Arg}{\Arg}\\
+       &\MID& \TERINSTR{\itm{movw}}{\Arg}{\Arg}{\Arg}
+       \MID \BININSTR{\skey{ldr}}{\Arg}{\Arg}\\
+       &\MID& \BININSTR{\skey{str}}{\Arg}{\Arg}
+       \MID \TERINSTR{\skey{stp}}{\Arg}{\Arg}{\Arg}\\
+       &\MID& \TERINSTR{\skey{ldp}}{\Arg}{\Arg}{\Arg}
+       \MID \CALLQ{\itm{label}}\\
+       &\MID& \RVRET{}  \\
+\Block &::= & \Instr^{+}
+\end{array}
+}%
+\newcommand{\ARMGrammarXIntRacket}{
+\begin{array}{lcl}
+\Reg &::=& \ARMallregisters{} \\
+\Arg &::=& \Reg \MID \key{\#}\Int \\
+\itm{addr} &::=& \key{[}\Reg\key{,}\;\key{\#}\Int\key{]} \\
+\itm{movw} &::=& \key{movz} \MID \key{movk} \MID \key{movn} \\
+  \Instr &::=&
+               \key{add} \; \Reg\key{,} \Reg\key{,} \Arg \MID
+               \key{sub} \; \Reg\key{,} \Reg\key{,} \Arg \MID
+               \key{neg} \; \Reg\key{,} \Reg \\
+  &\MID&       \key{mov} \; \Reg\key{,} \Arg \MID
+               \itm{movw} \; \Reg\key{,} \key{\#}\Int\key{, lsl \#}\Int \\
+  &\MID&       \key{ldr}\;\Reg\key{,}\itm{addr} \MID
+               \key{str}\;\Reg\key{,}\itm{addr} \MID
+               \key{stp}\;\Reg\key{,}\Reg\key{, [sp, \#}\Int\key{]!} \\
+  &\MID&       \key{ldp}\;\Reg\key{,}\Reg\key{, [sp], \#}\Int \MID
+               \key{bl} \; \mathit{label} \MID \key{ret}
+     \MID \key{b}\;\itm{label} \\
+  &\MID&     \key{.align 2}\;\itm{label}\key{:}\; \Instr
+\end{array}
+}%
+\newcommand{\ARMASTXIntRacket}{
+\begin{array}{lcl}
+\Reg &::=& \ARMallregisters{} \\
+\Arg &::=&  \IMM{\Int} \MID \REG{\Reg}
+   \MID \DEREF{\Reg}{\Int} \\
+   &\MID& \PREINDEX{\code{sp}}{\Int} \MID \POSTINDEX{\code{sp}}{\Int} \\
+\itm{movw} &::=& \code{movz} \MID \code{movk} \MID \code{movn} \\
+\Instr &::=& \TERINSTR{\code{add}}{\Arg}{\Arg}{\Arg}
+       \MID \TERINSTR{\code{sub}}{\Arg}{\Arg}{\Arg}\\
+       &\MID& \BININSTR{\code{neg}}{\Arg}{\Arg}
+       \MID \BININSTR{\code{mov}}{\Arg}{\Arg}\\
+       &\MID& \TERINSTR{\itm{movw}}{\Arg}{\Arg}{\Arg}
+       \MID \BININSTR{\code{ldr}}{\Arg}{\Arg}\\
+       &\MID& \BININSTR{\code{str}}{\Arg}{\Arg}
+       \MID \TERINSTR{\code{stp}}{\Arg}{\Arg}{\Arg}\\
+       &\MID& \TERINSTR{\code{ldp}}{\Arg}{\Arg}{\Arg}
+       \MID \CALLQ{\itm{label}}\\
+       &\MID& \RETQ{}
+       \MID \JMP{\itm{label}}  \\
+\Block &::= & \BLOCK{\itm{info}}{\LP\Instr\ldots\RP}
+\end{array}
+}%
+
+\begin{arch}[subsection]{arm}
+\label{sec:x86-arm}
+Figure~\ref{arm-fig:x86-int-concrete} defines the concrete syntax for
+\LangXInt{}.  We use the syntax expected by the GNU
+assembler.
+%
+The \key{.align 2} directive places \python{\code{main}}\racket{the
+  label that follows it, such as \code{main},} at an address that is
+a multiple of $4$ bytes. (For ARM, as for RISC-V, the GNU assembler
+reads the number $n$ in \key{.align} $n$ as an exponent, aligning to a
+multiple of $2^n$ bytes, and $2^2=4$.) Every ARM instruction is $4$
+bytes long and must start at an address that is a multiple of $4$.
+%
+Like RISC-V, ARM is a \emph{load--store} architecture: arithmetic
+instructions compute only with registers and immediate values, and
+only the load and store instructions access memory.
+
+\begin{figure}[tp]
+\begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\[
+\begin{array}{l}
+  \ARMGrammarXIntRacket \\
+\begin{array}{lcl}
+\LangXIntM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr\ldots
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd\pythonColor
+\[
+\begin{array}{l}
+  \ARMGrammarXIntPython \\
+\begin{array}{lcl}
+\LangXIntM{} &::= & \key{.globl main}\\
+      &    & \key{.align 2}\\
+      &    & \key{main:} \; \Instr^{*}
+\end{array}
+\end{array}
+\]
+\fi}
+\end{tcolorbox}
+\caption{The syntax of the \LangXInt{} assembly language.}
+\label{arm-fig:x86-int-concrete}
+\index{subject}{x86int@\LangXInt{} concrete syntax}
+\end{figure}
+
+There are 31 general-purpose registers in the computer, named
+\code{x0} to \code{x30}; figure~\ref{arm-fig:x86-int-concrete} lists
+the ones that our compilers use. Our compilers do not use \code{x18},
+because some operating systems, such as Apple's, reserve it for their
+own use. A register is referenced by its name. The register
+\code{x29} is the frame pointer, and \code{x30}, the \emph{link
+  register}, receives the return address of a call. An instruction
+has room for $31$ register numbers plus one more, which names either
+the stack pointer \code{sp} or the zero register \code{xzr},
+depending on the instruction: \code{xzr} always contains $0$, and
+writing to it has no effect.
+
+An immediate value is written as the integer with a \code{\#} in
+front, for example \code{\#42}.
+%
+The load instruction $\key{ldr}\,d\key{, [}r\key{, \#}n\key{]}$ adds
+$n$ to the address in register $r$ and copies the 64-bit value at the
+resulting address into register $d$; $\key{[}r\key{]}$ is short for
+$\key{[}r\key{, \#0]}$. The store instruction
+$\key{str}\,s\key{, [}r\key{, \#}n\key{]}$ copies the value in
+register $s$ to that address. Note that the register $s$ that a store
+reads comes first, as the destination does in all the other
+instructions. The offset $n$ is encoded together with the instruction
+in its 32 bits, so it is limited: it must lie between $-256$ and
+$255$, or be a multiple of $8$ from $0$ to $32760$.
+
+An arithmetic instruction such as $\key{add}\,d\key{,}\,s_1\key{,}\,s_2$
+reads from the source registers $s_1$ and $s_2$, applies the arithmetic
+operation, and then writes the result to the destination register $d$.
+The last operand of \code{add} and \code{sub} may instead be an
+immediate, as in $\key{add}\,d\key{,}\,s\key{, \#}n$, which adds the
+number $n$ to the source register $s$. The immediate $n$ must fit in
+12 bits, that is, $0 \leq n < 4096$, because it too is encoded in the
+instruction. (The GNU assembler also accepts a negative $n$, by
+turning an \code{add} into a \code{sub} and vice versa.) The
+instruction $\key{neg}\,d\key{,}\,s$ puts $-s$ in $d$.
+%
+The move instruction $\key{mov}\,d\key{,}\,s$ copies the value in
+register $s$ to register $d$, and $\key{mov}\,d\key{, \#}n$ puts the
+integer $n$ in register $d$, but only if one instruction can create
+it, such as a number that fits in 16 bits. Any other 64-bit integer
+is put in a register $16$ bits at a time:
+$\key{movz}\,d\key{, \#}n\key{, lsl \#}k$ puts $n$, a 16-bit number,
+in $d$ shifted left by $k$ bits (where $k$ is $0$, $16$, $32$, or $48$),
+with zeros in the other bits, and $\key{movk}\,d\key{, \#}n\key{, lsl \#}k$
+replaces those $16$ bits of $d$ by $n$ and keeps the others. The
+instruction $\key{movn}$ is like $\key{movz}$, but it puts the bitwise
+complement of the shifted $n$ in $d$, with ones in the other bits,
+which suits negative numbers.
+%
+The $\key{bl}\,\itm{label}$ (branch with link) instruction puts the
+return address in \code{x30} and jumps to the procedure specified by
+the \itm{label}, and $\key{ret}$ returns from a procedure to its
+caller by jumping to the address in \code{x30}.\racket{ The instruction
+  $\key{b}\,\itm{label}$ updates the program counter to the address of
+  the instruction immediately after the specified label.}
+%
+We discuss procedure calls in more detail further in this chapter and
+in chapter~\ref{ch:Lfun}.
+%
+Appendix~\ref{arm-sec:x86-quick-reference} contains a reference for
+all the ARM instructions used in this book.
+
+Figure~\ref{arm-fig:p0-x86} depicts an ARM program that computes
+\racket{\code{(+ 10 32)}}\python{10 + 32}. The instruction
+\lstinline{mov x0, #10}
+puts $10$ into register \key{x0}, and
+then
+\lstinline{add x0, x0, #32}
+adds $32$ to the $10$ in \key{x0} and
+puts the result, $42$, into \key{x0}.
+%
+The last instruction \key{ret} finishes the \key{main} function by
+returning the integer in \key{x0} to the operating system.\racket{
+  However, in this book we return the result of the program as the
+  exit code.}
+
+\begin{figure}[tbp]
+\begin{minipage}{0.45\textwidth}
+\begin{tcolorbox}[colback=white]
+\begin{lstlisting}
+    .globl main
+    .align 2
+main:
+    mov x0, #10
+    add x0, x0, #32
+    ret
+\end{lstlisting}
+\end{tcolorbox}
+\end{minipage}
+
+\caption{An ARM program that computes
+  \racket{\code{(+ 10 32)}}\python{10 + 32}.}
+\label{arm-fig:p0-x86}
+\end{figure}
+
+We exhibit the use of memory for storing intermediate results in the
+next example.  {\if\edition\pythonEd\pythonColor Figure~\ref{arm-fig:p1-x86} lists the ARM program
+that the compiler of this chapter produces for the following program,
+which computes 52 + -10 and prints the result.
+\begin{lstlisting}
+x = -10
+print(52 + x)
+\end{lstlisting}
+The compiler stores two variables in memory: \code{x}, and a temporary
+variable that holds the value of \code{52 + x}
+(section~\ref{sec:remove-complex-opera-Lvar} explains where it comes
+from). They are stored in the frame of \code{main} on the stack.
+\fi}%
+{\if\edition\racketEd
+Figure~\ref{arm-fig:p1-x86} lists the ARM program that the
+compiler of this chapter produces for \code{(+ 52 (- 10))}.
+The compiler stores one variable in memory, a temporary variable that
+holds the value of \code{(- 10)}
+(section~\ref{sec:remove-complex-opera-Lvar} explains where it comes
+from). It is stored in the frame of \code{main} on the stack.
+\fi}%
+The memory layout for an individual frame is shown in
+figure~\ref{arm-fig:frame}. The register \key{sp} is the stack
+pointer. The function call instruction, \code{bl}, puts the return
+address in the register \key{x30} and jumps to the procedure. If the
+procedure makes calls of its own, then it must first save \key{x30} in
+its frame, because each of those calls overwrites \key{x30}. The
+register \key{x29} is the frame pointer.
+Figure~\ref{arm-fig:frame} shows the memory layout of a frame with storage
+for $n$ variables, which are numbered from $1$ to $n$. The return
+address is at \code{[x29, \#8]}, the frame pointer of the caller is
+right below it at \code{[x29]}, variable $1$ is stored at address
+\code{[x29, \#-8]}, variable $2$ at \code{[x29, \#-16]}, and so on.
+This is the same layout as the frames of x86 and RISC-V programs. The
+offset of each variable from \key{x29} is known when the program is
+compiled, so an instruction can refer to it directly.
+
+\begin{figure}[tbp]
+  \begin{minipage}{0.66\textwidth}
+    \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
+\begin{lstlisting}
+	.globl main
+	.align 2
+main:
+	stp	x29, x30, [sp, #-16]!
+	mov	x29, sp
+	sub	sp, sp, #16
+	b	start
+
+	.align 2
+start:
+	mov	x9, #10
+	neg	x9, x9
+	str	x9, [x29, #-8]
+	ldr	x9, [x29, #-8]
+	add	x0, x9, #52
+	b	conclusion
+
+	.align 2
+conclusion:
+	mov	sp, x29
+	ldp	x29, x30, [sp], #16
+	ret
+\end{lstlisting}
+\fi}%
+{\if\edition\pythonEd
+\begin{lstlisting}
+    .globl main
+    .align 2
+main:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    sub sp, sp, #16
+    mov x9, #-10
+    str x9, [x29, #-8]
+    ldr x9, [x29, #-8]
+    add x9, x9, #52
+    str x9, [x29, #-16]
+    ldr x0, [x29, #-16]
+    bl print_int
+    mov sp, x29
+    ldp x29, x30, [sp], #16
+    ret
+\end{lstlisting}
+\fi}
+  \end{tcolorbox}
+  \end{minipage}
+  \caption{The ARM program that the compiler of this chapter
+    produces for \racket{\code{(+ 52 (- 10))}}\python{\code{x = -10; print(52 + x)}}.}
+\label{arm-fig:p1-x86}
+\end{figure}
+% Racket edition: generated by course-compiler 54d6f70 (var-passes of
+% arm.rkt) from (+ 52 (- 10)).
+% Python edition: generated by python-compiler 3ea1774 var_arm.VarArm from
+% x = -10
+% print(52 + x)
+
+\begin{figure}[tbp]
+\begin{minipage}{0.66\textwidth}
+\begin{tcolorbox}[colback=white]
+  \centering
+\begin{tabular}{|r|l|} \hline
+Position & Contents \\ \hline
+\code{[x29, \#8]} & return address \\
+\code{[x29]} & old \key{x29} \\
+\code{[x29, \#-8]} & variable $1$ \\
+\code{[x29, \#-16]} & variable $2$ \\
+ \ldots  & \ldots \\
+\code{[sp]} & variable $n$\\ \hline
+\end{tabular}
+\end{tcolorbox}
+\end{minipage}
+\caption{Memory layout of a frame.}
+\label{arm-fig:frame}
+\end{figure}
+
+{\if\edition\racketEd
+In the program shown in figure~\ref{arm-fig:p1-x86}, consider how control
+is transferred from the operating system to the \code{main} function.
+The operating system calls \code{main} with an instruction that puts
+the return address in register \key{x30} and then jumps to
+\code{main}. The ARM calling convention requires the stack pointer
+\code{sp} to be a multiple of 16 when a procedure is called, and on
+Linux and macOS the processor also checks it whenever an instruction
+accesses memory through \code{sp}.
+The first three instructions are the typical
+\emph{prelude}\index{subject}{prelude} for a procedure.
+The instruction \code{stp x29, x30, [sp, \#-16]!} (store pair) first
+subtracts $16$ from the stack pointer, as the \code{!} indicates, and
+then stores the caller's frame pointer \code{x29} at \code{[sp]} and
+the return address \code{x30} right above it, at \code{[sp, \#8]}. A
+procedure must save \key{x30} if it makes calls, because each call
+overwrites \key{x30}, and our compiler saves it in every \code{main},
+even in this one, which makes no calls. The next instruction
+\code{mov x29, sp} points the frame pointer at the saved frame
+pointer, so that the return address is at \code{[x29, \#8]} and the
+variable is at \code{[x29, \#-8]}. The instruction
+\code{sub sp, sp, \#16} makes room for the variable: 8 bytes, rounded up
+to 16 so that \code{sp} stays a multiple of 16. The last instruction of
+the prelude, \code{b start}, transfers control to the instructions
+that were generated from the expression \code{(+ 52 (- 10))}.
+
+The first three instructions under the \code{start} label store $-10$
+in the temporary variable at \code{[x29, \#-8]}. The instructions
+\code{mov x9, \#10} and \code{neg x9, x9} put $-10$ in \code{x9}, and
+\code{str x9, [x29, \#-8]} stores \code{x9} at \code{[x29, \#-8]}. They
+go through the register \code{x9} because a store can only copy a
+value from a register to memory. Next, \code{ldr x9, [x29, \#-8]}
+loads the temporary variable into \code{x9}, and
+\code{add x0, x9, \#52} adds $52$ to it, giving $42$ in \code{x0}, the
+register that holds the return value. The load right after the store
+is redundant. Chapter~\ref{ch:register-allocation-Lvar} avoids most
+loads and stores by keeping variables in registers.
+
+The three instructions under the label \code{conclusion} are the
+typical \emph{conclusion}\index{subject}{conclusion} of a procedure.
+The instruction \code{mov sp, x29} frees the space of the variable,
+and \code{ldp x29, x30, [sp], \#16} (load pair) restores the caller's
+frame pointer to \key{x29} and the return address to \key{x30} and
+then adds $16$ to the stack pointer, which restores it to its value on
+entry to the function. The last instruction \code{ret} jumps to the
+return address in \key{x30}, returning the $42$ in \key{x0} to the
+operating system.
+\fi}%
+{\if\edition\pythonEd\pythonColor
+In the program shown in figure~\ref{arm-fig:p1-x86}, consider how control
+is transferred from the operating system to the \code{main} function.
+The operating system calls \code{main} with an instruction that puts
+the return address in register \key{x30} and then jumps to
+\code{main}. The ARM calling convention requires the stack pointer
+\code{sp} to be a multiple of 16 when a procedure is called, and on
+Linux and macOS the processor also checks it whenever an instruction
+accesses memory through \code{sp}.
+The first three instructions are the typical
+\emph{prelude}\index{subject}{prelude} for a procedure.
+The instruction \code{stp x29, x30, [sp, \#-16]!} (store pair) first
+subtracts $16$ from the stack pointer, as the \code{!} indicates, and
+then stores the caller's frame pointer \code{x29} at \code{[sp]} and
+the return address \code{x30} right above it, at \code{[sp, \#8]};
+\code{main} must save the return address because its own
+\code{bl print\_int} overwrites \key{x30}. The next instruction
+\code{mov x29, sp} points the frame pointer at the saved frame
+pointer, so that the return address is at \code{[x29, \#8]} and the
+variables are at \code{[x29, \#-8]} and \code{[x29, \#-16]}. The
+instruction \code{sub sp, sp, \#16} makes room for the two variables.
+Because 16 is a multiple of 16, \code{sp} stays aligned for the call
+to \code{print\_int}.
+
+%
+The next two instructions, \code{mov x9, \#-10} and
+\code{str x9, [x29, \#-8]}, store $-10$ in variable \code{x} at
+\code{[x29, \#-8]}. They go through the register \code{x9} because a
+store can only copy a value from a register to memory. The next three
+instructions compute \code{52 + x}: \code{ldr x9, [x29, \#-8]} loads
+\code{x} into \code{x9}, \code{add x9, x9, \#52} adds $52$ to it,
+giving $42$, and \code{str x9, [x29, \#-16]} stores the result in the
+temporary variable at \code{[x29, \#-16]}. The load of \code{x} right
+after its store is redundant;
+chapter~\ref{ch:register-allocation-Lvar} avoids most loads and stores
+by keeping variables in registers.
+Finally, \code{ldr x0, [x29, \#-16]} loads $42$ into \code{x0}, the
+register that holds the first argument of a procedure, and
+\code{bl print\_int} prints it.
+
+%
+The \emph{conclusion}\index{subject}{conclusion} of the
+  \code{main} function consists of the last three instructions.
+%
+The instruction \code{mov sp, x29} frees the space of the variables,
+and \code{ldp x29, x30, [sp], \#16} (load pair) restores the caller's
+frame pointer to \key{x29} and the return address to \key{x30} and
+then adds $16$ to the stack pointer, which restores it to its value on
+entry to the function. The last instruction \code{ret} jumps to the
+return address in \key{x30}. (The output of this program is what it
+prints; \code{main} returns whatever value \code{print\_int} left in
+\key{x0}.)\fi}
+
+Our compiler needs a convenient representation for manipulating ARM
+programs, so we define an abstract syntax for ARM, shown in
+figure~\ref{arm-fig:x86-int-ast}. We refer to this language as
+\LangXInt{}.
+%
+{\if\edition\pythonEd\pythonColor The main difference between this and the concrete syntax of \LangXInt{}
+(figure~\ref{arm-fig:x86-int-concrete}) is that labels, instruction
+names, and register names are explicitly represented by strings. \fi}%
+{\if\edition\racketEd The main difference between this and the
+concrete syntax of \LangXInt{} (figure~\ref{arm-fig:x86-int-concrete})
+is that labels are not allowed in front of every instruction. Instead
+instructions are grouped into \emph{basic blocks}\index{subject}{basic
+  block} with a label associated with every basic block; this is why
+the \key{AsmProgram} struct includes an alist mapping labels to basic
+blocks. The reason for this organization becomes apparent in
+chapter~\ref{ch:Lif} when we introduce conditional branching. The
+\code{Block} structure includes an $\itm{info}$ field, which our
+compiler does not use, so it should contain an empty list. \fi}%
+The
+operands of an \code{Instr} are in the order of the concrete syntax,
+destination first, except that the first operand of \code{str} is the
+register it stores. The addresses \code{[sp, \#-16]!} and
+\code{[sp], \#16} of \code{stp} and \code{ldp} are
+\racket{$\PREINDEX{\code{sp}}{{-16}}$ and
+  $\POSTINDEX{\code{sp}}{16}$}\python{$\PREINDEX{\skey{sp}}{-16}$ and
+  $\POSTINDEX{\skey{sp}}{16}$}, and the shift of \code{movz} and
+\code{movk} is their third operand, an immediate. The abstract syntax
+does not enforce the rules of ARM for operands: it allows any operand
+as an argument of an instruction, such as
+\racket{$\DEREF{\code{x29}}{{-8}}$}\python{$\DEREF{\skey{x29}}{-8}$} in
+an \code{add}, which ARM does not accept. We discuss in
+section~\ref{sec:select-Lvar} how instruction selection produces only
+instructions that ARM accepts.
+%
+{\if\edition\pythonEd\pythonColor The support code represents the programs of every architecture with
+the same classes, defined in the file \code{asm\_ast.py}: a program is
+an \code{AsmProgram}, and a call is a \code{DirectCall} node.\fi}%
+{\if\edition\racketEd The support code represents the programs of
+every architecture with the same structs, defined in the file
+\code{utilities.rkt}: a program is an \code{AsmProgram}, a call is a
+\code{DirectCall} node, and the \key{ret} instruction is a \code{Retq}
+node.\fi}
+
+\begin{figure}[tp]
+\begin{tcolorbox}[colback=white]
+\small
+{\if\edition\racketEd
+\[\arraycolsep=3pt
+\begin{array}{l}
+ \ARMASTXIntRacket \\
+\begin{array}{lcl}
+\LangXIntM{} &::= & \XPROGRAM{\itm{info}}{\LP\LP\itm{label} \,\key{.}\, \Block \RP\ldots\RP}
+\end{array}
+\end{array}
+\]
+\fi}
+{\if\edition\pythonEd\pythonColor
+\[
+\begin{array}{l}
+ \ARMASTXIntPython \\
+\begin{array}{lcl}
+\LangXIntM{} &::= & \XPROGRAM{}{\Block}{}
+\end{array}
+\end{array}
+\]
+\fi}
+\end{tcolorbox}
+\caption{The abstract syntax of \LangXInt{} assembly.}
+\label{arm-fig:x86-int-ast}
+\index{subject}{x86int@\LangXInt{} abstract syntax}
+\end{figure}
+
+\end{arch}
 
 \section{Planning the Trip to Assembly}
 \label{sec:plan-s0-x86}
@@ -3663,6 +4205,34 @@ and \TargetArchs{} assembly? Here are some of the most important ones:
 {\if\edition\racketEd
 \item Variables in \LangVar{} can shadow other variables with the
   same name. In RISC-V, registers have unique names, and memory locations
+  have unique addresses.
+\fi}%
+\end{enumerate}
+\end{arch}
+\begin{arch}[paragraph]{arm}
+\begin{enumerate}
+\item
+  ARM arithmetic instructions have three arguments, the first one
+  being the destination register. In contrast, \LangVar{}
+  arithmetic operations take two arguments and produce a new value.
+  An ARM arithmetic instruction cannot have a memory-accessing
+  argument. Such an argument has to be loaded into a register, first.
+
+\item An argument of an \LangVar{} operator can be a deeply nested
+  expression, whereas ARM instructions restrict their arguments to be
+  integer constants, registers, and memory locations.
+
+{\if\edition\racketEd
+\item The order of execution in ARM is explicit in the syntax, which
+  is a sequence of instructions and jumps to labeled positions,
+  whereas in \LangVar{} the order of evaluation is a left-to-right
+  depth-first traversal of the abstract syntax tree.  \fi}
+
+\item A program in \LangVar{} can have any number of variables,
+  whereas ARM has 31 registers and the procedure call stack.
+{\if\edition\racketEd
+\item Variables in \LangVar{} can shadow other variables with the
+  same name. In ARM, registers have unique names, and memory locations
   have unique addresses.
 \fi}%
 \end{enumerate}
@@ -4631,6 +5201,24 @@ start:
 \end{transformation}
 The home of \code{a.1} is \code{(Deref 'fp -8)}.
 \end{arch}
+\begin{arch}[paragraph]{arm}
+\begin{transformation}
+\begin{lstlisting}[language=C]
+start:
+  a.1 = 42;
+  b.2 = a.1;
+  return b.2;
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[language=C]
+start:
+  -8(%x29) = 42;
+  -16(%x29) = -8(%x29);
+  return -16(%x29);
+\end{lstlisting}
+\end{transformation}
+The home of \code{a.1} is \code{(Deref 'x29 -8)}.
+\end{arch}
 
 The list of variables can be obtained from the \code{locals-types}
 entry in the $\itm{info}$ of the \code{CProgram} node. The
@@ -4727,6 +5315,23 @@ print(-16(%fp))
 \end{transformation}
 The home of \code{a} is \code{Name('-8(\%fp)')}, and the dictionary
 maps it to \code{Deref('fp', -8)}.
+\end{arch}
+\begin{arch}[paragraph]{arm}
+\begin{transformation}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+a = 42
+b = a
+print(b)
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+-8(%x29) = 42
+-16(%x29) = -8(%x29)
+print(-16(%x29))
+\end{lstlisting}
+\end{transformation}
+The home of \code{a} is \code{Name('-8(\%x29)')}, and the dictionary
+maps it to \code{Deref('x29', -8)}.
 \end{arch}
 
 In the process of assigning variables to stack locations, it is
@@ -5286,6 +5891,290 @@ The frame holds the return address, the caller's frame pointer, and
 the \code{stack\_space} bytes of the variables.
 \fi}
 \end{arch}
+\begin{arch}[subsection]{arm}
+Next consider the cases for the $\Stmt$ nonterminal, starting with
+arithmetic operations. For example, consider the following addition
+operation, on the left side.  (Let $\Arg_1$ and $\Arg_2$ be the
+translations of $\Atm_1$ and $\Atm_2$, respectively, and let
+$\itm{home}$ be the operand for the home on the left.)
+There is a suitable \key{add} instruction in ARM that writes its
+result to a third operand, so one instruction suffices when the
+operands are registers:
+\begin{transformation}
+{\if\edition\racketEd
+\begin{lstlisting}
+|$\itm{home}$| = (+ |$\Atm_1$| |$\Atm_2$|);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
+\begin{lstlisting}
+|$\itm{home}$| = |$\Atm_1$| + |$\Atm_2$|
+\end{lstlisting}
+\fi}
+\compilesto
+\begin{lstlisting}
+add |$\itm{home}$|, |$\Arg_1$|, |$\Arg_2$|
+\end{lstlisting}
+\end{transformation}
+The rules of ARM, however, are strict: the operands of \code{add},
+\code{sub}, \code{neg}, and \code{mov} must be registers (except for an
+immediate as the last operand), and memory is accessed only by the
+load and store instructions \code{ldr} and \code{str}. In this chapter
+every home is a stack location, so the instruction
+\code{add [x29, \#-24], [x29, \#-8], [x29, \#-16]} would not be legal.
+Because the homes are known, \code{select\_instructions} sees which
+operands are in memory: it loads them into registers, computes the
+result in a register, and stores the result if its home is in memory.
+It needs registers for this that hold no variable, so we reserve the
+registers \code{x9} and \code{x10} as \emph{scratch registers}. The
+register allocator of chapter~\ref{ch:register-allocation-Lvar} never
+places a variable in them, so \code{select\_instructions} can
+overwrite them at any time. The first operand is loaded into
+\code{x9} and the second into \code{x10}, and a result whose home is
+in memory is computed in \code{x9} and then stored. For example, for
+\if\edition\racketEd
+\code{(let ([a (read)]) (let ([b (read)]) (let ([c (+ a b)]) c)))},
+the statement \code{c.3 = (+ a.1 b.2);} becomes
+\fi
+\if\edition\pythonEd
+\code{a = input\_int(); b = input\_int(); print(a + b)}, the
+statement \code{tmp.0 = a + b} becomes
+\fi
+\begin{lstlisting}
+    ldr x9, [x29, #-8]
+    ldr x10, [x29, #-16]
+    add x9, x9, x10
+    str x9, [x29, #-24]
+\end{lstlisting}
+% Generated by course-compiler 54d6f70 (var-passes of arm.rkt) and
+% python-compiler 3ea1774 (var_arm.VarArm).
+A third register, \code{x17}, holds an address. The offset in an
+\code{ldr} or \code{str} is limited, as we saw in
+section~\ref{sec:x86-arm}, and the homes of the variables are at
+negative offsets from \code{x29}, which must not be below $-256$. So
+the home of the 33rd variable, \code{[x29, \#-264]}, is out of reach,
+and an instruction that accesses it first computes its address in
+\code{x17}. For example, \code{ldr x0, [x29, \#-264]} becomes
+\racket{\code{sub x17, x29, \#264}}\python{\code{add x17, x29, \#-264}}
+(which puts $\code{x29} - 264$ in \code{x17}) and
+\code{ldr x0, [x17]}. This takes a register of its own, because when
+an \code{str} stores to such a location, \code{x9} or \code{x10}
+holds the value that it stores.
+%
+Subtraction is translated in the same way, to \key{sub}, and
+negation to \key{neg}:
+\begin{transformation}
+{\if\edition\racketEd
+\begin{lstlisting}
+|$\itm{home}$| = (- |$\Atm$|);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
+\begin{lstlisting}
+|$\itm{home}$| = -|$\Atm$|
+\end{lstlisting}
+\fi}
+\compilesto
+\begin{lstlisting}
+neg |$\itm{home}$|, |$\Arg$|
+\end{lstlisting}
+\end{transformation}
+
+If the last operand of an \code{add} or \code{sub} is an immediate
+that fits in 12 bits (that is, is greater than $-4096$ and less than
+$4096$, as the assembler turns an \code{add} of a negative number
+into a \code{sub} and vice versa), we keep it in the instruction
+instead of loading it: in figure~\ref{arm-fig:p1-x86},
+\racket{\code{return (+ 52 tmp.1);} became
+\code{ldr x9, [x29, \#-8]} and \code{add x0, x9, \#52}.}\python{\code{tmp.0 = 52 + x} became
+\code{ldr x9, [x29, \#-8]}, \code{add x9, x9, \#52}, and
+\code{str x9, [x29, \#-16]}.} In an addition whose first operand is an
+integer, such as \racket{\code{(+ 52 tmp.1)}}\python{\code{52 + x}},
+we swap the operands, because only the last operand of \code{add} can
+be an immediate.
+Other immediates, such as the first operand of
+\racket{\code{(- 10 x)}}\python{\code{10 - x}} or the operand of a
+negation, are put in a scratch register with \code{mov}.
+\racket{For example, \code{tmp.1 = (- 10);} in
+figure~\ref{arm-fig:p1-x86} became \code{mov x9, \#10} and
+\code{neg x9, x9}.}
+The exception is $0$, for which we use the \code{xzr} register, but
+not in an instruction that also has an immediate operand: there,
+register number $31$ means \code{sp}, not \code{xzr}, so $0$ is put in
+\code{x9} instead. One might be tempted to perform an addition at
+compile time if both operands are immediate, but that requires a
+correct emulation of the processor's 64-bit addition instruction.
+
+An assignment of an atom, $\itm{home}$ \code{=} $\Atm$\racket{\code{;}},
+becomes \code{mov} $\itm{home}$\code{,} $\Arg$ if both are registers.
+Otherwise it becomes a move of an immediate if $\Arg$ is an immediate
+and $\itm{home}$ a register, a load \code{ldr} if $\Arg$ is in memory
+and $\itm{home}$ a register, and a store \code{str} if $\Arg$ is a
+register and $\itm{home}$ is in memory. A store can only copy from a
+register, so an immediate or a memory location goes through \code{x9}
+on its way to memory, except $0$, which is stored from \code{xzr}. We
+return to the following example.\\
+\begin{minipage}{0.5\textwidth}
+{\if\edition\racketEd
+\begin{lstlisting}
+   (let ([a 42])
+     (let ([b a])
+       b))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
+\begin{lstlisting}
+   a = 42
+   b = a
+   print(b)
+\end{lstlisting}
+\fi}
+\end{minipage}\\
+The \code{select\_instructions} pass translates it into the
+following instructions.
+\if\edition\racketEd
+\begin{lstlisting}
+    mov x9, #42
+    str x9, [x29, #-8]
+    ldr x9, [x29, #-8]
+    str x9, [x29, #-16]
+    ldr x0, [x29, #-16]
+    b conclusion
+\end{lstlisting}
+\fi
+\if\edition\pythonEd
+\begin{lstlisting}
+    mov x9, #42
+    str x9, [x29, #-8]
+    ldr x9, [x29, #-8]
+    str x9, [x29, #-16]
+    ldr x0, [x29, #-16]
+    bl print_int
+\end{lstlisting}
+\fi
+% Generated by course-compiler 54d6f70 (var-passes of arm.rkt) and
+% python-compiler 3ea1774 (var_arm.VarArm): the start block, and the
+% instructions between the prelude and the conclusion.
+The first assignment copies an immediate to memory, so it puts the
+immediate in \code{x9} and stores \code{x9}. The second copies from
+memory to memory, so it loads the source into \code{x9} and then
+stores \code{x9} to the destination. The last copies from memory to a
+register, which is what a load does.
+The load \code{ldr x9, [x29, \#-8]} is redundant, because \code{x9}
+already holds $42$. We do not avoid it here, because register
+allocation (chapter~\ref{ch:register-allocation-Lvar}) avoids most of
+these loads and stores by keeping variables in registers in the first
+place.
+
+A move of an immediate is a single \code{mov} if one instruction can
+create the immediate, which is the case if at most one of its four
+16-bit pieces differs from $0$, or at most one differs from
+\code{0xffff}, as in a small negative number. Otherwise it takes a
+\code{movz} and then a \code{movk} for each other piece that is not
+$0$, or, if more pieces are \code{0xffff} than $0$, a \code{movn} and
+then a \code{movk} for each other piece that is not \code{0xffff}. For
+example, in
+\racket{\code{(let ([y 3000000000]) y)}}\python{\code{x = 3000000000}},
+the constant, $\code{0xb2d05e00}$, has two such pieces, $45776 =
+\code{0xb2d0}$ and $24064 = \code{0x5e00}$, so storing it in the home of
+\racket{\code{y}}\python{\code{x}} at \code{[x29, \#-8]} takes three
+instructions.
+\begin{lstlisting}
+    movz x9, #24064, lsl #0
+    movk x9, #45776, lsl #16
+    str x9, [x29, #-8]
+\end{lstlisting}
+% Generated by course-compiler 54d6f70 (var-passes of arm.rkt) and
+% python-compiler 3ea1774 (var_arm.VarArm).
+
+The \READOP{} operation does not have a direct counterpart in ARM
+assembly, so we provide this functionality with the function
+\code{read\_int} in the file \code{runtime.c}, written in
+C~\citep{Kernighan:1988nx}. In general, we refer to all the
+functionality in this file as the \emph{runtime system}\index{subject}{runtime
+  system}, or simply the \emph{runtime} for short. When the
+\racket{\code{run-tests.rkt}}\python{\code{run-tests.py}} script runs your generated ARM assembly code, it
+\racket{links it with \code{runtime-arm.o}, which
+  \code{make runtime-arm.o} compiles from \code{runtime.c},}\python{compiles it together with \code{runtime.c}} using \code{clang} with the
+option \code{--target=aarch64-linux-gnu}, and runs the resulting
+executable with the ARM emulator \code{qemu-aarch64}, so that it runs
+on any machine, not only on ARM hardware. (On a Mac with an Apple
+processor, it uses the C compiler of the Mac and runs the executable
+directly.) For our purposes of code
+generation, all you need to do is translate an assignment of
+\READOP{} into a call to the \code{read\_int} function followed by a
+move from \code{x0} to the left-hand side, which is a store if the
+left-hand side is in memory. (The return value of a function is
+placed in \code{x0}.)
+\begin{transformation}
+{\if\edition\racketEd
+\begin{lstlisting}
+|$\itm{home}$| = (read);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd\pythonColor
+\begin{lstlisting}
+|$\itm{home}$| = input_int()
+\end{lstlisting}
+\fi}
+\compilesto
+\begin{lstlisting}
+bl read_int
+mov |$\itm{home}$|, x0
+\end{lstlisting}
+\end{transformation}
+
+{\if\edition\pythonEd\pythonColor
+Similarly, we translate the \code{print} operation, shown below, into
+a call to the \code{print\_int} function defined in \code{runtime.c}.
+In ARM, the first eight arguments to functions are passed in registers
+\code{x0} to \code{x7},
+with the first argument passed in register \code{x0}. So we move the
+$\Arg$ into \code{x0} and then call \code{print\_int} using the
+\code{bl} instruction.
+\begin{transformation}
+\begin{lstlisting}
+print(|$\Atm$|)
+\end{lstlisting}
+\compilesto
+\begin{lstlisting}
+mov x0, |$\Arg$|
+bl print_int
+\end{lstlisting}
+\end{transformation}
+\fi}
+
+{\if\edition\racketEd
+There are two cases for the $\Tail$ nonterminal: \key{Return} and
+\key{Seq}. Regarding \key{Return}, we recommend treating it as an
+assignment to the \key{x0} register followed by a jump to the label
+\key{conclusion}, \code{b conclusion}.
+For $\SEQ{s}{t}$, you can translate the statement $s$ and tail $t$
+recursively and then append the resulting instructions.
+
+Finally, \code{select\_instructions} generates the prelude and
+conclusion of the \code{main} function, as shown in
+figure~\ref{arm-fig:p1-x86} and discussed in section~\ref{sec:x86}.
+Its output has three blocks: \code{main}, which holds the prelude and
+ends with \code{b start}; \code{start}, which holds the instructions
+translated from the program; and \code{conclusion}, which holds the
+conclusion and ends with \code{ret}. Below the saved frame pointer and
+return address, the frame holds $8$ bytes for each of the
+\code{num-spills} stack locations, rounded up to a multiple of 16. If
+there are none, the prelude does not move \code{sp} past the saved
+pair, and the conclusion has no \code{mov sp, x29}.
+\fi}
+{\if\edition\pythonEd\pythonColor
+Finally, \code{select\_instructions} places the instructions
+translated from the statements between the prelude and the conclusion
+of the \code{main} function, as shown in
+figure~\ref{arm-fig:p1-x86} and discussed in section~\ref{sec:x86}.
+Below the saved frame pointer and return address, the frame holds the
+\code{stack\_space} bytes of the variables. If there are none, the
+prelude does not move \code{sp} past the saved pair, and the
+conclusion has no \code{mov sp, x29}.
+\fi}
+\end{arch}
 
 \begin{exercise}
 \normalfont\normalsize
@@ -5312,6 +6201,15 @@ The support code has no interpreter for RISC-V programs, so the
 \code{\#f} in place of an interpreter tells the script not to run the
 output of this pass.
 \end{arch}
+\begin{arch}{arm}
+\MultiArch{For ARM, the entry is as follows.}
+\begin{lstlisting}
+(list "instruction selection" select_instructions #f)
+\end{lstlisting}
+The support code has no interpreter for ARM programs, so the
+\code{\#f} in place of an interpreter tells the script not to run the
+output of this pass.
+\end{arch}
 %
 The \key{compiler-tests} function (appendix~\ref{appendix:utilities})
 tests your complete compiler by executing the generated assembly code.
@@ -5326,6 +6224,10 @@ Compile the provided \key{runtime.c} file to \key{runtime.o} with
 \begin{arch}{riscv}
 Compile the provided \key{runtime.c} file to \key{runtime-riscv.o} with
 \code{make runtime-riscv.o}\MultiArch{ for RISC-V}.
+\end{arch}
+\begin{arch}{arm}
+Compile the provided \key{runtime.c} file to \key{runtime-arm.o} with
+\code{make runtime-arm.o}\MultiArch{ for ARM}.
 \end{arch}
 Run the script to test your compiler.
 \fi}
@@ -30867,6 +31769,79 @@ other instructions.
 \texttt{call} $L$ & Put the return address in \texttt{ra} and jump to label $L$. \\
 \texttt{jalr} $r$ & Put the return address in \texttt{ra} and jump to the address in $r$. \\
 \texttt{ret} & Jump to the return address in \texttt{ra}.
+\end{tabular}
+\end{table}
+\end{arch}
+
+\begin{arch}{arm}
+\section{ARM Instruction Set Quick Reference}
+\label{arm-sec:x86-quick-reference}
+\index{subject}{ARM}
+
+Table~\ref{arm-tab:x86-instr} lists the ARM instructions that the
+compilers in this book produce and what they do. We write $A \to B$ to
+mean that the value of $A$ is written into location $B$. The operands
+$d$, $s$, $s_1$, $s_2$, $s_3$, and $r$ are registers (such as
+\code{x0}), and the register \code{xzr} always contains $0$. An
+immediate $n$ of \code{add}, \code{sub}, and \code{cmp} must fit in 12
+bits; that of \code{and}, \code{orr}, and \code{eor} must be a bitmask
+immediate (a repeated pattern of a run of ones, such as $-8$ or
+$126$); and a shift $k$ is less than $64$. $L$ is a label. Address
+offsets are given in bytes, and $*(r + n)$ is the memory location at
+address $r + n$, where $n$ is between $-256$ and $255$ or a multiple
+of $8$ from $0$ to $32760$. Only the load and store instructions
+access memory. The condition $c$ of \code{b.}$c$ and \code{cset} is
+\code{eq} (equal), \code{ne} (not equal), \code{lt} (less),
+\code{le} (less or equal), \code{gt} (greater), or \code{ge}
+(greater or equal), as set by the last \code{cmp}. Some of these
+instructions, such as \code{mov}, \code{neg}, \code{cmp}, and
+\code{cset}, are aliases of other instructions, which the assembler
+substitutes.
+
+\begin{table}[tbp]
+  \captionabove{Quick reference for the ARM instructions used in this book.}
+  \label{arm-tab:x86-instr}
+  \centering
+\begin{tabular}{l|l}
+\textbf{Instruction} & \textbf{Operation} \\ \hline
+\texttt{add} $d$, $s_1$, $s_2$ & $s_1 + s_2 \to d$ \\
+\texttt{add} $d$, $s$, \texttt{\#}$n$ & $s + n \to d$ \\
+\texttt{sub} $d$, $s_1$, $s_2$ & $s_1 - s_2 \to d$ (also with \texttt{\#}$n$) \\
+\texttt{neg} $d$, $s$ & $-s \to d$ \\
+\texttt{mul} $d$, $s_1$, $s_2$ & $s_1 \times s_2 \to d$ \\
+\if\edition\pythonEd
+\texttt{sdiv} $d$, $s_1$, $s_2$ & $s_1 / s_2 \to d$, rounding toward zero \\
+\texttt{msub} $d$, $s_1$, $s_2$, $s_3$ & $s_3 - s_1 \times s_2 \to d$ \\
+\texttt{csneg} $d$, $s_1$, $s_2$, $c$ & If $c$, then $s_1 \to d$; else $-s_2 \to d$. \\
+\fi
+\texttt{and} $d$, $s$, \texttt{\#}$n$ & $s \,\&\, n \to d$ (bitwise-and; also with $s_2$) \\
+\texttt{orr} $d$, $s$, \texttt{\#}$n$ & $s \mid n \to d$ (bitwise-or; also with $s_2$) \\
+\texttt{eor} $d$, $s$, \texttt{\#}$n$ & $s \oplus n \to d$ (bitwise exclusive-or; also with $s_2$) \\
+\texttt{lsl} $d$, $s$, \texttt{\#}$k$ & $s$ \texttt{<<} $k \to d$ (shift left) \\
+\texttt{asr} $d$, $s$, \texttt{\#}$k$ & $s$ \texttt{>>} $k \to d$ (arithmetic shift right) \\
+\texttt{cmp} $s_1$, $s_2$ & Compare $s_1$ and $s_2$ and set the flags (also with \texttt{\#}$n$). \\
+\texttt{cset} $d$, $c$ & If $c$, then $1 \to d$; else $0 \to d$. \\
+\texttt{mov} $d$, $s$ & $s \to d$ \\
+\texttt{mov} $d$, \texttt{\#}$N$ & $N \to d$, if one instruction can create $N$ \\
+\texttt{movz} $d$, \texttt{\#}$m$, \texttt{lsl \#}$k$ & $m \times 2^k \to d$, for a 16-bit $m$ \\
+\texttt{movn} $d$, \texttt{\#}$m$, \texttt{lsl \#}$k$ & the bitwise complement of $m \times 2^k \to d$ \\
+\texttt{movk} $d$, \texttt{\#}$m$, \texttt{lsl \#}$k$ & $m \to$ bits $k$ to $k + 15$ of $d$ \\
+\texttt{adr} $d$, $L$ & the address of label $L$ $\to d$ \\
+\texttt{adrp} $d$, $L$ & the address of the 4096-byte page of label $L$ $\to d$ \\
+\texttt{ldr} $d$, \texttt{[}$r$\texttt{, \#}$n$\texttt{]} & $*(r + n) \to d$ \\
+\texttt{str} $s$, \texttt{[}$r$\texttt{, \#}$n$\texttt{]} & $s \to *(r + n)$ \\
+\texttt{ldr} $d$, \texttt{[}$r$\texttt{, :lo12:}$L$\texttt{]} & $*(r + \ell) \to d$, for $\ell$ the low 12 bits of $L$'s address \\
+\texttt{str} $s$, \texttt{[}$r$\texttt{, :lo12:}$L$\texttt{]} & $s \to *(r + \ell)$, with $\ell$ as for \texttt{ldr} \\
+\texttt{stp} $s_1$, $s_2$, \texttt{[sp, \#-16]!} & $\texttt{sp} - 16 \to \texttt{sp};\, s_1 \to *\texttt{sp};\, s_2 \to *(\texttt{sp} + 8)$ \\
+\texttt{ldp} $d_1$, $d_2$, \texttt{[sp], \#16} & $*\texttt{sp} \to d_1;\, *(\texttt{sp} + 8) \to d_2;\, \texttt{sp} + 16 \to \texttt{sp}$ \\
+\texttt{stp} $s_1$, $s_2$, \texttt{[}$r$\texttt{, \#}$n$\texttt{]} & $s_1 \to *(r + n);\, s_2 \to *(r + n + 8)$ \\
+\texttt{ldp} $d_1$, $d_2$, \texttt{[}$r$\texttt{, \#}$n$\texttt{]} & $*(r + n) \to d_1;\, *(r + n + 8) \to d_2$ \\
+\texttt{b.}$c$ $L$ & Jump to label $L$ if $c$; else go to the next instruction. \\
+\texttt{b} $L$ & Jump to label $L$. \\
+\texttt{br} $r$ & Jump to the address in $r$. \\
+\texttt{bl} $L$ & Put the return address in \texttt{x30} and jump to label $L$. \\
+\texttt{blr} $r$ & Like \texttt{bl}, but jump to the address in $r$. \\
+\texttt{ret} & Jump to the return address in \texttt{x30}.
 \end{tabular}
 \end{table}
 \end{arch}
