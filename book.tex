@@ -1610,7 +1610,7 @@ figure~\ref{fig:interp_Lint}.
     [(Prim 'read '())
      (define r (read))
      (cond [(fixnum? r) r]
-           [else (error 'interp_exp "read expected an integer: ~v" r)])]
+           [else (error 'interp_exp "expected an integer, not ~v" r)])]
     [(Prim '- (list e))
      (define v (interp_exp e))
      (fx- 0 v)]
@@ -2435,7 +2435,8 @@ compile such programs (Section~\ref{sec:interp_Lint}).\footnote{In
         [(Prim 'read '())
          (define r (read))
          (cond [(fixnum? r) r]
-               [else (error 'interp_exp "expected an integer" r)])]
+               [else (error 'interp_exp
+                            "expected an integer, not ~v" r)])]
         [(Prim '- (list e))
          (define v ((interp_exp env) e))
          (fx- 0 v)]
@@ -14733,7 +14734,7 @@ the final \TargetArchs{} assembly.
 \begin{tabular}{lll}
 \begin{minipage}{0.4\textwidth}
 % cond_test_20.rkt: the outputs of explicate-control and
-% select-instructions of course-compiler 54d6f70 (cond-passes of
+% select-instructions of course-compiler 007f2c8 (cond-passes of
 % x86.rkt), without the .align 8 lines.
 \begin{lstlisting}
 (if (eq? (read) 1) 42 0)
@@ -14760,7 +14761,6 @@ $\Rightarrow\qquad$
 main:
     pushq %rbp
     movq %rsp, %rbp
-    subq $0, %rsp
     jmp start
 
 block.3:
@@ -14779,7 +14779,6 @@ start:
     jmp block.3
 
 conclusion:
-    addq $0, %rsp
     popq %rbp
     retq
 \end{lstlisting}
@@ -22443,6 +22442,7 @@ to reject list types.
         (match e
           [(Prim 'make-vector (list e1 e2))
            (define-values (e1^ t1) (recur e1))
+           (check-type-equal? t1 'Integer e1)
            (define-values (e2^ elt-type) (recur e2))
            (define vec-type `(Vectorof ,elt-type))
            (define mk-vec (Prim 'make-vector (list e1^ e2^)))
@@ -22549,7 +22549,7 @@ class TypeCheckLarray(TypeCheckLtup):
               (values (Prim 'vectorof-ref (list e1^ e2^)) elt-type)]
              [else
               (error 'type-check
-                     "expected a vectorof in vectorof-ref, not " t1)])]
+                     "expected a vectorof in vectorof-ref, not ~a" t1)])]
           [(Prim 'vectorof-set! (list e1 e2 e3) )
            (define-values (e-vec t-vec) (recur e1))
            (define-values (e2^ t2) (recur e2))
@@ -26106,25 +26106,14 @@ example, the recursive call of \code{tail\_sum}
 (section~\ref{sec:tail-call}), in a function with no spills and no
 callee-saved registers, ends as follows:
 % The tail_sum program of section sec:tail-call: the end of block.10 in
-% the output of select-instructions of course-compiler 54d6f70
+% the output of select-instructions of course-compiler 007f2c8
 % (functions-passes of x86.rkt), and the end of block.8 in
 % python-compiler 9dff0f3 functions_x86.FunctionsX86.
-\if\edition\racketEd
-\begin{lstlisting}
-    movq %rcx, %rax
-    subq $0, %r15
-    addq $0, %rsp
-    popq %rbp
-    jmp *%rax
-\end{lstlisting}
-\fi
-\if\edition\pythonEd
 \begin{lstlisting}
     movq %rcx, %rax
     popq %rbp
     jmp *%rax
 \end{lstlisting}
-\fi
 The arguments are already in \code{rdi} and \code{rsi}, and the
 conclusion does not touch them. We do not jump to the conclusion
 block, as a \code{return} statement does, because the conclusion ends
@@ -26871,7 +26860,7 @@ function in \LangFun{} to \TargetArchs. The figure includes the results of
   \begin{tcolorbox}[colback=white]
 % tests/functions_test_2.rkt (the program is printed on five lines):
 % the outputs of explicate-control and select-instructions of
-% course-compiler 54d6f70 (functions-passes of x86.rkt).
+% course-compiler 007f2c8 (functions-passes of x86.rkt).
     \begin{tabular}{ll}
 \begin{minipage}{0.5\textwidth}
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
@@ -26908,7 +26897,6 @@ main_start:
 add.1:
     pushq %rbp
     movq %rsp, %rbp
-    subq $0, %rsp
     jmp add.1_start
 
     .align 8
@@ -26919,8 +26907,6 @@ add.1_start:
 
     .align 8
 add.1_conclusion:
-    subq $0, %r15
-    addq $0, %rsp
     popq %rbp
     retq
 \end{lstlisting}
@@ -26951,7 +26937,6 @@ main_start:
 
     .align 8
 main_conclusion:
-    subq $0, %r15
     addq $8, %rsp
     popq %r15
     popq %rbp
