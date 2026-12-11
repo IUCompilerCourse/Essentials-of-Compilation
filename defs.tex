@@ -100,14 +100,13 @@
 \newcommand{\LangXGlobalM}{\XName{\mathsf{Global}}} %x86^{\dagger}_2
 \newcommand{\LangXGlobalVar}{\ensuremath{\XNameSS{\mathsf{Var}}{\mathsf{Global}}}} %x86^{*}_2
 % The indirect call instruction of the current architecture, which
-% names the languages with indirect calls: callq* on x86, jalr on RISC-V.
+% names the languages with indirect calls: callq* on x86, jalr on RISC-V, blr on ARM.
 \expandafter\def\csname ArchIndCall-x86\endcsname{callq*}
 \expandafter\def\csname ArchIndCall-riscv\endcsname{jalr}
+\expandafter\def\csname ArchIndCall-arm\endcsname{blr}
 \newcommand{\ArchIndCall}{\csname ArchIndCall-\curlangarch\endcsname}
 \newcommand{\LangXIndCall}{$\XNameSS{\mathsf{Def}}{\mathsf{\ArchIndCall}}$} %x86_3
 \newcommand{\LangXIndCallM}{\XNameSS{\mathsf{Def}}{\mathsf{\ArchIndCall}}} %x86_3
-\newcommand{\LangXIndCallFlat}{$\XName{\mathsf{\ArchIndCall}}$} %x86_3
-\newcommand{\LangXIndCallFlatM}{\XName{\mathsf{\ArchIndCall}}} %x86_3
 \newcommand{\LangXIndCallVar}{\ensuremath{\XNameSS{\mathsf{Var},\mathsf{Def}}{\mathsf{\ArchIndCall}}}} %x86^*_3
 
 \newcommand{\Stmt}{\itm{stmt}}
@@ -130,9 +129,22 @@
 \newcommand{\Int}{\itm{int}}
 \newcommand{\Var}{\itm{var}}
 \newcommand{\Op}{\itm{op}}
-\newcommand{\key}[1]{\texttt{#1}}
+% \key and \code typeset code in \texttt, which would turn a ' into a
+% typographic quote, so they replace each ' (outside braces) by a
+% straight one. In PDF bookmarks they print just their argument.
+\ExplSyntaxOn
+\tl_new:N \l__eoc_code_tl
+\cs_new_protected:Npn \__eoc_code:n #1
+  {
+    \tl_set:Nn \l__eoc_code_tl {#1}
+    \tl_replace_all:Nnn \l__eoc_code_tl { ' } { \textquotesingle }
+    \texttt { \l__eoc_code_tl }
+  }
+\cs_new_eq:NN \key \__eoc_code:n
+\cs_new_eq:NN \code \__eoc_code:n
+\pdfstringdefDisableCommands { \cs_set_eq:NN \key \use:n \cs_set_eq:NN \code \use:n }
+\ExplSyntaxOff
 \newcommand{\skey}[1]{\texttt{\textquotesingle #1\textquotesingle}}
-\newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\scode}[1]{\texttt{\textquotesingle #1\textquotesingle}}
 
 \newcommand{\LP}{\key{(}}
@@ -403,22 +415,24 @@
 \newcommand{\JMPIF}[2]{\key{(JmpIf}~#1~#2\key{)}}
 \newcommand{\RETQ}{\key{(Retq)}}
 \newcommand{\XPROGRAM}[2]{\LP\code{AsmProgram}~#1~#2\RP}
-\newcommand{\XPROGRAMDEFS}[2]{\LP\code{AsmProgramDefs}~#1~#2\RP}
 \newcommand{\BYTEREG}[1]{\key{(ByteReg}~#1\key{)}}
 \newcommand{\CDEF}[4]{\LP\key{define}~\LP#1~#2\RP\,\key{:}\,#3~#4\RP}
 \newcommand{\DEF}[5]{\LP\key{Def}~#1~#2~#3~#4~#5\RP}
 \newcommand{\INDCALLQ}[1]{\key{(IndirectCall}~#1\key{)}}
-\newcommand{\TAILJMP}[2]{\key{(TailJmp}~#1~#2\key{)}}
+\newcommand{\INDJMP}[1]{\key{(IndirectJmp}~#1\key{)}}
 \newcommand{\INST}[3]{\LP\key{Inst}~#1~#2~#3\RP}
 % RISC-V abstract syntax
 \newcommand{\TERINSTR}[4]{\key{(Instr}~#1~\key{(}#2~#3~#4\key{))}}
 \newcommand{\BRANCH}[4]{\key{(Branch}~#1~#2~#3~#4\key{)}}
 \newcommand{\RVRET}{\RETQ}
+% ARM abstract syntax: the addresses of stp and ldp
+\newcommand{\PREINDEX}[2]{\key{(PreIndex}~#1~#2\key{)}}
+\newcommand{\POSTINDEX}[2]{\key{(PostIndex}~#1~#2\key{)}}
 \fi
 \if\edition\pythonEd
 \newcommand{\XVAR}[1]{\key{Variable}\LP #1 \RP}
 \newcommand{\CGDEF}[4]{\key{def}~#1\LP #2 \RP~#3 \code{:}~#4}
-\newcommand{\TAILJMP}[1]{\key{TailJump}\LP#1\RP}
+\newcommand{\INDJMP}[1]{\key{IndirectJump}\LP#1\RP}
 \newcommand{\INDCALLQ}[1]{\key{IndirectCall}\LP#1\RP}
 \newcommand{\IMM}[1]{\key{Immediate}\LP #1\RP}
 \newcommand{\REG}[1]{\key{Reg}\LP #1\RP}
@@ -433,11 +447,13 @@
 \newcommand{\RETQ}{\key{Instr}\LP \skey{retq} \key{,} \LS \RS \RP}
 % TODO: change \XPROGRAM to 1 parameter
 \newcommand{\XPROGRAM}[2]{\code{AsmProgram}\LP #2 \RP}
-\newcommand{\XPROGRAMDEFS}[1]{\code{AsmProgramDefs}\LP #1 \RP}
 % RISC-V abstract syntax
 \newcommand{\TERINSTR}[4]{\key{Instr}\LP #1 \key{,} \LS #2 \key{,} #3 \key{,} #4 \RS \RP}
 \newcommand{\BRANCH}[4]{\key{Branch}\LP #1 \key{,} #2 \key{,} #3 \key{,} #4 \RP}
 \newcommand{\RVRET}{\key{Instr}\LP \skey{ret} \key{,} \LS \RS \RP}
+% ARM abstract syntax: the addresses of stp and ldp
+\newcommand{\PREINDEX}[2]{\key{PreIndex}\LP #1 \key{,} #2 \RP}
+\newcommand{\POSTINDEX}[2]{\key{PostIndex}\LP #1 \key{,} #2 \RP}
 \newcommand{\BYTEREG}[1]{\key{ByteReg}\LP #1 \RP}
 \newcommand{\CDEF}[4]{\key{def}~#1\LP #2 \RP ~\key{->}~ #3 \key{:}~#4}
 \newcommand{\CDEFU}[3]{\key{def}~#1\LP #2 \RP \key{:}~#3}
