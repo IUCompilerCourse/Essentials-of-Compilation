@@ -9,6 +9,37 @@ subset of Python, also to x86-64.
 To generate the book (`build/book.pdf`), run the `make` command (assuming
 you have a full install of TeX Live).
 
+**Checking the listings of compiler output**
+
+Each listing that shows the output of a compiler is preceded in
+`book.tex` by a comment that says how to produce it, for example
+
+```
+% listing: racket lambda x86 tests/lambda_test_9.rkt convert-to-closures --layout
+% listing: python reg x86 tests/var/eg28.py lower_calls --unparen --dedent=2
+% listing: racket var riscv '(+ 52 (- 10))' select-instructions
+```
+
+The fields are the edition (`racket` for course-compiler, `python` for
+python-compiler), the compiler (a name that run-tests accepts), the
+architecture, the program (a test of the compiler, or the text of the
+program in quotes), and the pass, followed by run-tests options such as
+`-o` and options that select the part of the output shown and lay it
+out, such as `--blocks=block.8,block.9` and `--dedent=2`. A listing that
+both editions share has one such line per edition.
+`python3 scripts/check-listings.py -h` lists all the options.
+
+`make check-listings` runs every annotated program through the compilers
+(after `raco make` of course-compiler) and prints a diff for each
+listing that differs from their output. It
+expects checkouts of course-compiler and python-compiler next to this
+repository, each with its support code next to it, as their run-tests
+do; `--racket-compiler DIR` and `--python-compiler DIR` (or the
+variables `RACKET_COMPILER` and `PYTHON_COMPILER`) name others. With
+`--only PATTERN` it checks only the listings whose annotation matches,
+and with `--update` it replaces the stale listings in `book.tex` (except
+those marked `--tokens`, which are laid out by hand).
+
 **Related resources**
 
 * [IU Compiler Course Webpage](https://iucompilercourse.github.io/IU-P423-P523-E313-E513-Fall-2020/)
