@@ -19233,7 +19233,11 @@ the tuple, which is 8 for the tag plus \itm{len} times 8.
 \python{The \itm{type} needed for the second argument of the
   \code{allocate} form can be obtained from the \code{has\_type} field
   of the tuple AST node, which is stored there by running the type
-  checker for \LangVec{} immediately before this pass.}
+  checker for \LangVec{} immediately before this pass.
+  The result is a \code{Begin} expression, which we write as
+  \code{(begin:} followed by its statements and then its result
+  expression, each on its own indented line, and a closing
+  parenthesis.}
 %
 \begin{center}
 \begin{minipage}{\textwidth}
@@ -19256,19 +19260,18 @@ the tuple, which is 8 for the tag plus \itm{len} times 8.
 \begin{lstlisting}
    (|$e_0$|, |$\ldots$|, |$e_{n-1}$|)
    |$\Longrightarrow$|
-   begin:
-       |$x_0$| = |$e_0$|
-            |$\vdots$|
-       |$x_{n-1}$| = |$e_{n-1}$|
-       if global_value(free_ptr) + |\itm{bytes}| < global_value(fromspace_end):
-           0
-       else:
-           collect(|\itm{bytes}|)
-       |$v$| = allocate(|\itm{len}|, |\itm{type}|)
-       |$v$|[0] = |$x_0$|
-            |$\vdots$|
-       |$v$|[|$n-1$|] = |$x_{n-1}$|
-       |$v$|
+   (begin:
+     |$x_0$| = |$e_0$|
+        |$\vdots$|
+     |$x_{n-1}$| = |$e_{n-1}$|
+     if global_value(free_ptr) + |\itm{bytes}| < global_value(fromspace_end):
+     else:
+       collect(|\itm{bytes}|)
+     |$v$| = allocate(|\itm{len}|, |\itm{type}|)
+     |$v$|[0] = |$x_0$|
+        |$\vdots$|
+     |$v$|[|$n-1$|] = |$x_{n-1}$|
+     |$v$|)
 \end{lstlisting}
 \fi}
 \end{minipage}
@@ -19311,42 +19314,28 @@ Figure~\ref{fig:expose-alloc-output} shows the output of the
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
+% tests/tuple/get_get.py: the output of expose_allocation of
+% python-compiler 87399c9 (tuples_x86.TuplesX86) with
+% python-student-support-code e7b8a62, moved two spaces left.
 \begin{lstlisting}
-    v1 = begin:
-            init.1 = 42
-            if (free_ptr + 16) < fromspace_end:
-            else:
-              collect(16)
-            alloc.0 = allocate(1,tuple[int])
-            alloc.0[0] = init.1
-            alloc.0
-    v2 = begin:
-            init.3 = v1
-            if (free_ptr + 16) < fromspace_end:
-            else:
-              collect(16)
-            alloc.2 = allocate(1,tuple[tuple[int]])
-            alloc.2[0] = init.3
-            alloc.2
-    print(v2[0][0])
+v1 = (begin:
+  init.1 = 42
+  if (free_ptr + 16) < fromspace_end:
+  else:
+    collect(16)
+  alloc.0 = allocate(1,tuple[int])
+  alloc.0[0] = init.1
+  alloc.0)
+v2 = (begin:
+  init.3 = v1
+  if (free_ptr + 16) < fromspace_end:
+  else:
+    collect(16)
+  alloc.2 = allocate(1,tuple[tuple[int]])
+  alloc.2[0] = init.3
+  alloc.2)
+print(v2[0][0])
 \end{lstlisting}
-    %% v1 = begin:
-    %%         init.514 = 42
-    %%         if (free_ptr + 16) < fromspace_end:
-    %%         else:
-    %%           collect(16)
-    %%         alloc.513 = allocate(1,tuple[int])
-    %%         alloc.513[0] = init.514
-    %%         alloc.513
-    %% v2 = begin:
-    %%         init.516 = v1
-    %%         if (free_ptr + 16) < fromspace_end:
-    %%         else:
-    %%           collect(16)
-    %%         alloc.515 = allocate(1,tuple[tuple[int]])
-    %%         alloc.515[0] = init.516
-    %%         alloc.515
-    %% print(v2[0][0])
 \fi}
   \end{tcolorbox}
 \caption{Output of the \code{expose\_allocation} pass.}
@@ -22849,10 +22838,10 @@ way.
 \begin{lstlisting}
 array_load(|$e_1$|, |$e_2$|)
 |$\Longrightarrow$|
-begin:
-    |$t$| = |$e'_1$|
-    |$i$| = |$e'_2$|
-    array_load(|$t$|, |$i$|) if |$i$| <u array_len(|$t$|) else exit()
+(begin:
+  |$t$| = |$e'_1$|
+  |$i$| = |$e'_2$|
+  array_load(|$t$|, |$i$|) if |$i$| <u array_len(|$t$|) else exit())
 \end{lstlisting}
 The comparison \code{$i$ <u array\_len($t$)} reads the 64 bits of each
 operand as an unsigned number, from $0$ to $2^{64}-1$, even though the
@@ -28357,12 +28346,15 @@ replace each assignment to \code{x} with a tuple write. The output of
 \fi}
 %
 {\if\edition\pythonEd\pythonColor
+% The program above: the output of convert_assignments of
+% python-compiler 87399c9 (lambdas_x86.LambdasX86) with
+% python-student-support-code e7b8a62, moved two spaces left.
 \begin{lstlisting}
-def fun.g(z.0 : int)-> int:
+def fun.g(z.0 : int) -> int:
   x = (uninitialized(int),)
   x[0] = 0
   y = 0
-  f : Callable[[int], int] = (lambda a.1: a.1 + x[0] + z.0)
+  f : Callable[[int], int] = (lambda a.1: ((a.1 + x[0]) + z.0))
   x[0] = 10
   y = 12
   return f(y)
@@ -28795,28 +28787,35 @@ h = f(3)
 print(g(11) + h(15))
 \end{lstlisting}
 $\Rightarrow$
+% The output of convert_to_closures of python-compiler 87399c9
+% (lambdas_x86.LambdasX86) with python-student-support-code e7b8a62,
+% moved two spaces left, with the headers of lambda.2 and fun.f broken
+% to fit.
 \begin{lstlisting}
-def lambda.2(fvs.3: tuple[bottom,int,tuple[int]],
-             z.1: int) -> int:
+def lambda.2(fvs.3 : tuple[bottom,int,tuple[int]],
+             z.1 : int) -> int:
   x.0 = fvs.3[1]
   y = fvs.3[2]
-  return (x.0 + y[0] + z.1)
+  return ((x.0 + y[0]) + z.1)
 
-def fun.f(fvs.4: bottom, x.0: int)
-      -> tuple[Callable[[bottom,int],int]]:
+def fun.f(fvs.4 : bottom, x.0 : int)
+      -> tuple[Callable[[bottom,int], int]]:
   y = (uninitialized(int),)
   y[0] = 4
   return closure{1}({lambda.2}, x.0, y)
 
 def main() -> int:
-  g = (begin: clos.5 = closure{1}({fun.f})
-               clos.5[0](clos.5, 5))
-  h = (begin: clos.6 = closure{1}({fun.f})
-               clos.6[0](clos.6, 3))
-  print((begin: clos.7 = g
-                 clos.7[0](clos.7, 11))
-       + (begin: clos.8 = h
-                  clos.8[0](clos.8, 15)))
+  g = (begin:
+    clos.5 = closure{1}({fun.f})
+    clos.5[0](clos.5, 5))
+  h = (begin:
+    clos.6 = closure{1}({fun.f})
+    clos.6[0](clos.6, 3))
+  print(((begin:
+    clos.7 = g
+    clos.7[0](clos.7, 11)) + (begin:
+    clos.8 = h
+    clos.8[0](clos.8, 15))))
   return 0
 \end{lstlisting}
 \fi}
@@ -29683,17 +29682,22 @@ all functions, obtaining the following output for this program:
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
+% The program above: the output of convert_to_closures of
+% python-compiler 87399c9 (lambdas_x86.LambdasX86) with
+% python-student-support-code e7b8a62, moved two spaces left.
 \begin{lstlisting}
-def fun.tail_sum(fvs.3:bottom,n.0:int,s.1:int) -> int :
+def fun.tail_sum(fvs.3 : bottom, n.0 : int, s.1 : int) -> int:
   if n.0 == 0:
     return s.1
   else:
-    return (begin: clos.2 = closure{2}({fun.tail_sum})
-                   clos.2[0](clos.2, n.0 - 1, n.0 + s.1))
+    return (begin:
+      clos.2 = closure{2}({fun.tail_sum})
+      clos.2[0](clos.2, (n.0 - 1), (n.0 + s.1)))
 
-def main() -> int :
-  print((begin: clos.4 = closure{2}({fun.tail_sum})
-                clos.4[0](clos.4, 3, 0)) + 36)
+def main() -> int:
+  print(((begin:
+    clos.4 = closure{2}({fun.tail_sum})
+    clos.4[0](clos.4, 3, 0)) + 36))
   return 0
 \end{lstlisting}
 \fi}
@@ -29805,17 +29809,21 @@ print(f(21))
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
+% The program above: the output of convert_to_closures of
+% python-compiler 87399c9 (lambdas_x86.LambdasX86) with
+% python-student-support-code e7b8a62, moved two spaces left.
 \begin{lstlisting}
-def lambda.1(fvs.2:tuple[bottom,tuple[int]], x.0:int) -> int:
+def lambda.1(fvs.2 : tuple[bottom,tuple[int]], x.0 : int) -> int:
   y = fvs.2[1]
-  return x.0 + y[0]
+  return (x.0 + y[0])
 
 def main() -> int:
   y = (uninitialized(int),)
   y[0] = input_int()
   f = closure{1}({lambda.1}, y)
-  print((begin: clos.3 = f
-                clos.3[0](clos.3, 21)))
+  print((begin:
+    clos.3 = f
+    clos.3[0](clos.3, 21)))
   return 0
 \end{lstlisting}
 \fi}
@@ -29838,35 +29846,51 @@ def main() -> int:
        21))))
 \end{lstlisting}
 \fi}
-\racket{The cast is needed because the type of \code{f.3} hides the
-types of the free variables: it is
-\code{(Vector ((Vector \_) Integer -> Integer))}, so that closures
-with different free variables can have the same type. The first
-parameter of \code{lambda.4}, however, has the type
-\code{(Vector \_ Integer)}. Without the cast, the direct call would
-not type check.}
 {\if\edition\pythonEd\pythonColor
+% The program above: function main in the output of
+% optimize_known_calls of python-compiler 87399c9
+% (lambdas_x86.LambdasX86) with python-student-support-code e7b8a62,
+% with optimizations on (run-tests.py -o), moved two spaces left.
 \begin{lstlisting}
 def main() -> int:
   y = (uninitialized(int),)
   y[0] = input_int()
   f = closure{1}({lambda.1}, y)
-  print({lambda.1}(f, 21))
+  print((begin:
+    clos.3 = f
+    {lambda.1}((clos.3 : _ => tuple[bottom,tuple[int]]), 21)))
   return 0
 \end{lstlisting}
 \fi}
+\python{We write \code{UncheckedCast(}$e$\code{, }$T$\code{)} as
+\code{(}$e$\code{ : \_ => }$T$\code{)}.}
+The cast is needed because the type of
+\racket{\code{f.3}}\python{\code{clos.3}} hides the types of the free
+variables: it is
+\racket{\code{(Vector ((Vector \_) Integer -> Integer))}}%
+\python{\code{tuple[Callable[[bottom,int], int]]}}, so that closures
+with different free variables can have the same type. The first
+parameter of \racket{\code{lambda.4}}\python{\code{lambda.1}},
+however, has the type
+\racket{\code{(Vector \_ Integer)}}\python{\code{tuple[bottom,tuple[int]]}}.
+Without the cast, the direct call would not type check.
 
 The problem of determining which \code{lambda} will be called from a
 particular application is quite challenging in general and the topic
 of considerable research~\citep{Shivers:1988aa,Gilray:2016aa}. For the
 following exercise we recommend that you compile an application to a
 direct call when the operator is a variable and \racket{the variable
-  is \code{let}-bound to a closure}\python{the previous assignment to
-  the variable is a closure}.  This can be accomplished by maintaining
+  is \code{let}-bound to a closure}\python{the variable is not a
+  parameter and is assigned only once in its function, to a closure
+  or to another such variable, as \code{clos.3} is assigned \code{f}
+  above. A variable that is assigned more than once could hold
+  closures of different functions}.  This can be accomplished by maintaining
 an environment that maps variables to function names.  Extend the
 environment whenever you encounter a closure on the right-hand side of
 \racket{a \code{let}}\python{an assignment}, mapping the variable to the
-name of the global function for the closure. This pass should come
+name of the global function for the closure\python{, and whenever you
+  encounter a variable of the environment on the right-hand side,
+  mapping the assigned variable to the same name}. This pass should come
 after closure conversion.
 
 \begin{exercise}\normalfont\normalsize
@@ -32870,17 +32894,25 @@ In the next section we see how to interpret the \code{Cast} node.
                        (vector 0 41)) 0)
 \end{lstlisting}
 \fi}
-{\if\edition\pythonEd\pythonColor        
+{\if\edition\pythonEd\pythonColor
+% pyprogs/grad_maybe.py (the program of figure~\ref{fig:map-maybe_inc}):
+% the output of cast_insert of python-compiler 87399c9
+% (gradual_x86.GradualX86) with python-student-support-code e7b8a62,
+% moved two spaces left, with the header of fun.map and the
+% assignment to t broken to fit.
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def fun.map(f.2 : Callable[[int], int], v.3 : tuple[int,int])
       -> tuple[int,int]:
-  return f.2(v.3[0]), f.2(v.3[1])
+  return (f.2(v.3[0]), f.2(v.3[1]))
+
 def fun.inc(x.4 : Any) -> Any:
-  return cast(cast(x.4, Any, int) + 1, int, Any)
+  return cast((cast(x.4, Any, int) + 1), int, Any)
+
 def fun.true() -> Any:
   return cast(True, bool, Any)
+
 def fun.maybe_inc(x.5 : Any) -> Any:
-  return {fun.inc}(x.5) if input_int() == 0 else {fun.true}()
+  return ({fun.inc}(x.5) if input_int() == 0 else {fun.true}())
 
 def main() -> int:
   t = {fun.map}(cast({fun.maybe_inc}, Callable[[Any], Any],
@@ -33988,10 +34020,14 @@ call to \code{map} is wrapped in a \code{lambda}.
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
+% The program of figure~\ref{fig:gradual-map}: the output of
+% lower_casts of python-compiler 87399c9 (gradual_x86.GradualX86) with
+% python-student-support-code e7b8a62, moved two spaces left, with the
+% header of fun.map and the assignment to t broken to fit.
 \begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
 def fun.map(f.2 : Callable[[int], int], v.3 : tuple[int,int])
       -> tuple[int,int]:
-  return (f.2(v.3[0]), f.2(v.3[1]),)
+  return (f.2(v.3[0]), f.2(v.3[1]))
 
 def fun.inc(x.4 : Any) -> Any:
   return inject((project(x.4, int) + 1), int)
@@ -33999,7 +34035,7 @@ def fun.inc(x.4 : Any) -> Any:
 def main() -> int:
   t = {fun.map}(lambda [x.10:int] -> int:
                   project({fun.inc}(inject(x.10, int)), int),
-                (0, 41,))
+                (0, 41))
   print(t[1])
   return 0
 \end{lstlisting}
@@ -36155,8 +36191,13 @@ of \code{map} is wrapped in an \racket{\code{Inst}}\python{\code{inst}} node, wi
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
+% The program of figure~\ref{fig:map-poly}: the output of resolve of
+% python-compiler 87399c9 (generic_x86.GenericX86) with
+% python-student-support-code e7b8a62, moved two spaces left, with the
+% header of fun.map broken to fit.
 \begin{lstlisting}
-def fun.map(f.0 : Callable[[T],T], tup.1 : tuple[T,T]) -> tuple[T,T]:
+def fun.map(f.0 : Callable[[T], T], tup.1 : tuple[T,T])
+      -> tuple[T,T]:
   return (f.0(tup.1[0]), f.0(tup.1[1]))
 
 def fun.add1(x.2 : int) -> int:
@@ -36201,8 +36242,13 @@ type parameter \code{T} are replaced by \CANYTY{}, and the generic
 \end{lstlisting}
 \fi}
 {\if\edition\pythonEd\pythonColor
+% The program of figure~\ref{fig:map-poly}: the output of erase_types
+% of python-compiler 87399c9 (generic_x86.GenericX86) with
+% python-student-support-code e7b8a62, moved two spaces left, with the
+% header of fun.map broken to fit and the types of the cast written as
+% T_1 and T_2.
 \begin{lstlisting}
-def fun.map(f.0 : Callable[[Any],Any], tup.1 : tuple[Any,Any])
+def fun.map(f.0 : Callable[[Any], Any], tup.1 : tuple[Any,Any])
       -> tuple[Any,Any]:
   return (f.0(tup.1[0]), f.0(tup.1[1]))
 
