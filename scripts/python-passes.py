@@ -24,6 +24,7 @@ spec.loader.exec_module(rt)
 import utils
 
 os.system = lambda command: 0  # neither assemble, run nor diff
+utils.runtime_object = lambda arch: 'runtime.o'  # nor compile the runtime
 ARCHS = {'x86': rt.X86Arch, 'riscv': rt.RiscVArch, 'arm': rt.ArmArch}
 DEFAULT_REGISTERS = {a: A.minimal_registers_for_alloc for a, A in ARCHS.items()}
 HEADER = re.compile(r'\n# (\w+)\n')
