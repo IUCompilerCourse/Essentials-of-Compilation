@@ -1,10 +1,15 @@
 
-.PHONY: all cont continuous clean publish
+.PHONY: all cont continuous clean publish check-listings
 
 LATEXMK= latexmk -pdf
 
 all:
 	$(LATEXMK) -f book
+
+# Compare the listings of compiler output with the current compilers
+# (see README.md).
+check-listings:
+	python3 scripts/check-listings.py
 
 cont: continuous
 continuous:
