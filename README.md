@@ -40,6 +40,11 @@ variables `RACKET_COMPILER` and `PYTHON_COMPILER`) name others. With
 and with `--update` it replaces the stale listings in `book.tex` (except
 those marked `--tokens`, which are laid out by hand).
 
+The workflow `.github/workflows/check-listings.yml` runs the check on
+every push. Because course-compiler and python-compiler are private, it
+needs the repository secret `COMPILERS_TOKEN`: a token that can read
+both of them.
+
 **Related resources**
 
 * [IU Compiler Course Webpage](https://iucompilercourse.github.io/IU-P423-P523-E313-E513-Fall-2020/)
