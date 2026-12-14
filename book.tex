@@ -8061,37 +8061,30 @@ and then run the script to test your compiler.
 \subsection{Why Allocate before Selecting Instructions}
 \label{sec:why-allocate-first}
 
-Earlier editions of this book, like many compilers, selected
-instructions first and then allocated registers on the resulting
-instructions, which still contained variables. This edition allocates
-registers first, on \LangCVarReg{} programs. The deciding reason is
-convenience: the allocator works on one intermediate language instead
-of on the assembly languages of three architectures. Liveness
-analysis and the interference graph need to know which locations each
-statement reads and writes. In \LangCVarReg{} that is the same for
-every architecture, whereas on instructions each architecture would
-need its own account, including the registers that some instructions
-read or write without naming them, such as the caller-saved registers
-that a call overwrites. In our experiments with the compilers of this
-book, the order made little difference to the quality of the
-generated code.
+Many compilers select instructions first and then allocate
+registers. Here we instead allocate registers first, on \LangCVarReg{}
+programs. The deciding reason is convenience: the register allocator
+works on one intermediate language instead of on the assembly
+languages of three architectures. In our experiments with the
+compilers of this book, the order made little difference to the
+quality of the generated code.
 
-Calls are the exception: we lower them before allocation, because a
-call needs its arguments and its result in particular registers. If
-\code{y.2 = (read);} stayed as it is, the allocator would not know
-that the result arrives in the return register, so it could not give
-\code{y.2} that register, and instruction selection would always
-have to add a move.
+Calls are the exception: we lower them before register allocation,
+because a call needs its arguments and its result in particular
+registers. If \code{y.2 = (read);} stayed as it is, the register
+allocator would not know that the result arrives in the return
+register, so it could not give \code{y.2} that register, and
+instruction selection would always have to add a move.
 \begin{arch}{riscv}
 On RISC-V, where the return register \code{a0}
-is also allocated to variables, the allocator gives \code{y.2} the
+is also allocated to variables, the register allocator gives \code{y.2} the
 register \code{a0} in
 figure~\ref{riscv-fig:example-calling-conventions}, so that no move is
 needed.
 \end{arch}
 \begin{arch}{arm}
 On ARM, where the return register \code{x0}
-is also allocated to variables, the allocator gives \code{y.2} the
+is also allocated to variables, the register allocator gives \code{y.2} the
 register \code{x0} in
 figure~\ref{arm-fig:example-calling-conventions}, so that no move is
 needed.
@@ -8100,7 +8093,7 @@ With several
 arguments (chapter~\ref{ch:Lfun}), the moves into the argument
 registers can even overwrite each
 other. Let $r_1$ and $r_2$ be the first two argument registers,
-and consider a call \code{(f b a)} in which the allocator has put
+and consider a call \code{(f b a)} in which the register allocator has put
 \code{a} in $r_1$. Moving the arguments one at a time, first
 \code{b} into $r_1$ and then \code{a} into $r_2$, overwrites
 \code{a} before it is read. When \code{lower\_calls} makes the moves
@@ -8117,15 +8110,15 @@ any other statement, and move biasing (section~\ref{sec:move-biasing})
 tends to put \code{b} in $r_1$ and \code{a} in $r_2$ in the first
 place, so that the moves disappear.
 
-Each order also has smaller advantages. Allocating first can give
-better code on architectures with two-address instructions. Consider
-the statement \code{z.5 = (+ x.3 w.2);} of the running example, which
-reads \code{x.3} and \code{w.2} for the last time. In \LangCVarReg{},
-the statement reads \code{x.3} and \code{w.2} and writes \code{z.5}
-all at once. Neither \code{x.3} nor \code{w.2} is live after it, so
-\code{z.5} may share a register with either of them
-(section~\ref{sec:build-interference}). In the running example, the
-allocator gives \code{z.5} the register of \code{w.2}. Whether
+Each order also has smaller advantages. Allocating registers first can
+give better code on architectures with two-address
+instructions. Consider the statement \code{z.5 = (+ x.3 w.2);} of the
+running example, which reads \code{x.3} and \code{w.2} for the last
+time. In \LangCVarReg{}, the statement reads \code{x.3} and \code{w.2}
+and writes \code{z.5} all at once. Neither \code{x.3} nor \code{w.2}
+is live after it, so \code{z.5} may share a register with either of
+them (section~\ref{sec:build-interference}). In the running example,
+the allocator gives \code{z.5} the register of \code{w.2}. Whether
 allocating on the instructions would lose this opportunity depends on
 the architecture, as we explain at the end of this section.
 
@@ -8134,17 +8127,15 @@ then sees the program as it will run, so nothing needs to be lowered
 for its sake, whereas allocating first requires lowering the calls
 beforehand and checking that every other statement meets the
 conditions of section~\ref{sec:what-stays-high-level}. Also, when
-instruction selection translates a statement into several
-instructions that pass an intermediate result from one to the next,
-that result can be held in a fresh variable, which the allocator
-places like any other. When we allocate first, such intermediate
-results go through the reserved registers instead. Reserving
-registers is not a cost of allocating first, however, because
-selecting first needs them too: once some variables are spilled to
-the stack, an instruction may have more memory operands than the
-architecture allows, and a reserved register is needed to repair it.
-(The \code{patch\_instructions} pass of earlier editions used
-\code{rax} for this purpose.)
+instruction selection translates a statement into several instructions
+that pass an intermediate result from one to the next, that result can
+be held in a fresh variable, which the allocator places like any
+other. When we allocate first, such intermediate results go through
+the reserved registers instead.  However, selecting first also
+sometimes needs to use reserved registers: once some variables are
+spilled to the stack, an instruction may have more memory operands
+than the architecture allows, and a reserved register is needed to
+repair it.
 
 \begin{arch}[subsubsection]{x86}
 The \code{addq} instruction of x86 adds
@@ -8385,41 +8376,33 @@ produce the same result as the input programs.
 \subsection{Why Allocate before Selecting Instructions}
 \label{sec:why-allocate-first}
 
-Earlier editions of this book, like many compilers, selected
-instructions first and then allocated registers on the resulting
-instructions, which still contained variables. This edition allocates
-registers first, on \LangVarReg{} programs. The deciding reason is
-convenience: the allocator works on one intermediate language instead
-of on the assembly languages of three architectures. Liveness
-analysis and the interference graph need to know which locations each
-statement reads and writes. In \LangVarReg{} that is the same for
-every architecture, whereas on instructions each architecture would
-need its own account, including the registers that some instructions
-read or write without naming them, such as the caller-saved registers
-that a call overwrites, or the registers \code{rax} and \code{rdx}
-that the division instruction \code{idivq} of x86 uses. In our
-experiments with the compilers of this book, the order made little
-difference to the quality of the generated code.
+Many compilers select instructions first and then allocate
+registers. Here we instead allocate registers first, on \LangCVarReg{}
+programs. The deciding reason is convenience: the allocator works on
+one intermediate language instead of on the assembly languages of
+three architectures. In our experiments with the compilers of this
+book, the order made little difference to the quality of the generated
+code.
 
-Calls are the exception: we lower them before allocation, because a
-call needs its arguments and its result in particular registers. If
-\code{print(y)} stayed as it is, the allocator would not know that
-\code{y} must end up in the first argument register, and instruction
-selection would have to add a move afterward. With several
+Calls are the exception: we lower them before register allocation,
+because a call needs its arguments and its result in particular
+registers. If \code{print(y)} stayed as it is, the register allocator would not
+know that \code{y} must end up in the first argument register, and
+instruction selection would have to add a move afterward. With several
 arguments (chapter~\ref{ch:Lfun}), such moves can even overwrite each
-other. Let $r_1$ and $r_2$ be the first two argument registers,
-and consider a call \code{f(b, a)} in which the allocator has put
-\code{a} in $r_1$. Moving the arguments one at a time, first
-\code{b} into $r_1$ and then \code{a} into $r_2$, overwrites
-\code{a} before it is read. When \code{lower\_calls} makes the moves
-explicit before allocation,
+other. Let $r_1$ and $r_2$ be the first two argument registers, and
+consider a call \code{f(b, a)} in which the register allocator has put \code{a}
+in $r_1$. Moving the arguments one at a time, first \code{b} into
+$r_1$ and then \code{a} into $r_2$, overwrites \code{a} before it is
+read. When \code{lower\_calls} makes the moves explicit before
+allocation,
 \begin{lstlisting}
 |$r_1$| = b
 |$r_2$| = a
 |$r$| = f(|$r_1$|, |$r_2$|)
 \end{lstlisting}
 where $r$ is the return register, the first move writes $r_1$ while \code{a} is live, so \code{a}
-interferes with $r_1$ and the allocator does not put it there.
+interferes with $r_1$ and the register allocator does not put it there.
 Liveness analysis and the interference graph treat these moves like
 any other statement, and move biasing (section~\ref{sec:move-biasing})
 tends to put \code{b} in $r_1$ and \code{a} in $r_2$ in the first
@@ -8432,27 +8415,25 @@ the statement \code{z = x + w} of the running example, which reads
 statement reads \code{x} and \code{w} and writes \code{z} all at once.
 Neither \code{x} nor \code{w} is live after it, so \code{z} may share
 a register with either of them (section~\ref{sec:build-interference}).
-In the running example, the allocator gives \code{z} the register of
+In the running example, the register allocator gives \code{z} the register of
 \code{w}. Whether allocating on the instructions would lose this
 opportunity depends on the architecture, as we explain at the end of
 this section.
 
-Selecting instructions first has advantages of its own. The allocator
-then sees the program as it will run, so nothing needs to be lowered
-for its sake, whereas allocating first requires lowering the calls
-beforehand and checking that every other statement meets the
+Selecting instructions first has advantages of its own. The register
+allocator then sees the program as it will run, so nothing needs to be
+lowered for its sake, whereas allocating first requires lowering the
+calls beforehand and checking that every other statement meets the
 conditions of section~\ref{sec:what-stays-high-level}. Also, when
-instruction selection translates a statement into several
-instructions that pass an intermediate result from one to the next,
-that result can be held in a fresh variable, which the allocator
-places like any other. When we allocate first, such intermediate
-results go through the reserved registers instead. Reserving
-registers is not a cost of allocating first, however, because
-selecting first needs them too: once some variables are spilled to
-the stack, an instruction may have more memory operands than the
-architecture allows, and a reserved register is needed to repair it.
-(The \code{patch\_instructions} pass of earlier editions used
-\code{rax} for this purpose.)
+instruction selection translates a statement into several instructions
+that pass an intermediate result from one to the next, that result can
+be held in a fresh variable, which the allocator places like any
+other. When we allocate first, such intermediate results go through
+the reserved registers instead.  However, selecting first also
+sometimes needs to use reserved registers: once some variables are
+spilled to the stack, an instruction may have more memory operands
+than the architecture allows, and a reserved register is needed to
+repair it.
 
 \begin{arch}[subsubsection]{x86}
 The \code{addq} instruction of x86 adds
