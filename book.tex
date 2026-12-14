@@ -7884,23 +7884,24 @@ main:
 \end{arch}
 
 %\clearpage
-{\if\edition\racketEd
 \section{Where Register Allocation Happens}
 \label{sec:reg-alloc-pass-order}
 
-In chapter~\ref{ch:Lvar} the \code{assign\_homes} pass gave
-every variable a home on the stack, working on the output of
-\code{explicate\_control}, and then
-\code{select\_instructions} translated each statement into
+In chapter~\ref{ch:Lvar} the
+\racket{\code{assign\_homes}}\python{\code{allocate\_registers}} pass
+gave every variable a home on the stack, working on the output of
+\racket{\code{explicate\_control}}\python{\code{remove\_complex\_operands}},
+and then \code{select\_instructions} translated each statement into
 instructions that use those homes. In this chapter we keep that
-order. Register allocation still works on \LangCVar{} programs,
+order. Register allocation still works on \LangAllocIn{} programs,
 before instruction selection, after one more small pass,
 \code{lower\_calls}, that makes the calling convention explicit.
-The \code{allocate\_registers} pass replaces \code{assign\_homes}.
+\racket{The \code{allocate\_registers} pass replaces \code{assign\_homes}.}
 Figure~\ref{fig:reg-alloc-passes} shows the passes.
 
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
+{\if\edition\racketEd
 \begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.85]
 \node (Lvar) at (0,2)  {\large \LangVar{}};
 \node (Lvar-2) at (4,2)  {\large \LangVar{}};
@@ -7917,6 +7918,21 @@ Figure~\ref{fig:reg-alloc-passes} shows the passes.
 \path[->,bend right=15] (Cvar-2) edge [above] node {\ttfamily\footnotesize allocate\_registers} (Cvar-3);
 \path[->,bend left=15] (Cvar-3) edge [right] node {\ttfamily\footnotesize select\_instructions} (x86-1);
 \end{tikzpicture}
+\fi}
+{\if\edition\pythonEd
+\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.82]
+\node (Lvar) at (0,2)  {\large \LangVar{}};
+\node (Lvar-2) at (4,2)  {\large \LangVarANF{}};
+\node (Lvar-3) at (8,2)  {\large \LangVarReg{}};
+\node (Lvar-4) at (12,2)  {\large \LangVarHome{}};
+\node (x86-1) at (12,0) {\large \LangXInt{}};
+
+\path[->,bend left=15] (Lvar) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lvar-2);
+\path[->,bend left=15] (Lvar-2) edge [above] node {\ttfamily\footnotesize lower\_calls} (Lvar-3);
+\path[->,bend left=15] (Lvar-3) edge [above] node {\ttfamily\footnotesize allocate\_registers} (Lvar-4);
+\path[->,bend left=15] (Lvar-4) edge [left] node {\ttfamily\footnotesize select\_instructions} (x86-1);
+\end{tikzpicture}
+\fi}
 \end{tcolorbox}
 \caption{Diagram of the passes for \LangVar{} with register allocation.}
 \label{fig:reg-alloc-passes}
@@ -7929,18 +7945,32 @@ Figure~\ref{fig:reg-alloc-passes} shows the passes.
 The \code{lower\_calls} pass moves the arguments of each call into
 the argument-passing registers and moves the result of each call out
 of the return register, following the calling conventions of
-section~\ref{sec:calling-conventions}. Nothing else changes. In
-\LangCVar{} the only call is \code{(read)}, and an assignment
+section~\ref{sec:calling-conventions}. Nothing else changes.
+{\if\edition\racketEd
+In \LangCVar{} the only call is \code{(read)}, and an assignment
 \code{x = (read);} becomes an assignment of the call to the return
 register, followed by a move from that register to \code{x}.
+\fi}
+{\if\edition\pythonEd
+For \LangVar{} there are two calls to lower:
+\begin{itemize}
+\item \code{x = input\_int()} becomes an assignment of the call to
+  the return register, followed by a move from that register to
+  \code{x};
+\item \code{print(a)} becomes a move from \code{a} to the first
+  argument register, followed by a call of \code{print} on that
+  register.
+\end{itemize}
+\fi}
 In these programs a register is written as a name: \code{\%} followed
 by the name of the register. The \code{\%} keeps register names
 apart from the names of variables, because a variable may have the
 same name as a register. Here is the output of
 \code{lower\_calls} for the program of
 figure~\archref{fig:example-calling-conventions}, on the left after
-\code{explicate\_control}.
+\racket{\code{explicate\_control}}\python{\code{remove\_complex\_operands}}.
 \begin{arch}[paragraph]{x86}
+{\if\edition\racketEd
 \begin{transformation}
 % listing: racket reg_int x86 tests/var_test_14.rkt explicate-control --dedent=2
 \begin{lstlisting}[language=C]
@@ -7962,299 +7992,8 @@ start:
   return (+ tmp.3 42);
 \end{lstlisting}
 \end{transformation}
-\end{arch}
-\begin{arch}[paragraph]{riscv}
-\begin{transformation}
-% listing: racket reg_int riscv tests/var_test_14.rkt explicate-control --dedent=2
-\begin{lstlisting}[language=C]
-start:
-  x.1 = (read);
-  y.2 = (read);
-  tmp.3 = (+ x.1 y.2);
-  return (+ tmp.3 42);
-\end{lstlisting}
-\compilesto
-% listing: racket reg_int riscv tests/var_test_14.rkt lower-calls --dedent=2
-\begin{lstlisting}[language=C]
-start:
-  %a0 = (read);
-  x.1 = %a0;
-  %a0 = (read);
-  y.2 = %a0;
-  tmp.3 = (+ x.1 y.2);
-  return (+ tmp.3 42);
-\end{lstlisting}
-\end{transformation}
-\end{arch}
-\begin{arch}[paragraph]{arm}
-\begin{transformation}
-% listing: racket reg_int arm tests/var_test_14.rkt explicate-control --dedent=2
-\begin{lstlisting}[language=C]
-start:
-  x.1 = (read);
-  y.2 = (read);
-  tmp.3 = (+ x.1 y.2);
-  return (+ tmp.3 42);
-\end{lstlisting}
-\compilesto
-% listing: racket reg_int arm tests/var_test_14.rkt lower-calls --dedent=2
-\begin{lstlisting}[language=C]
-start:
-  %x0 = (read);
-  x.1 = %x0;
-  %x0 = (read);
-  y.2 = %x0;
-  tmp.3 = (+ x.1 y.2);
-  return (+ tmp.3 42);
-\end{lstlisting}
-\end{transformation}
-\end{arch}
-
-We call the output language \LangCVarReg{}, for \LangCVar{} with
-call registers. Its grammar is shown in
-figure~\ref{fig:Cvar-reg-syntax}: an atomic expression may also be a
-register, and the result of a call goes to the return register. In
-the abstract syntax, a register is a \code{Reg} node. The output of
-\code{allocate\_registers} is
-\LangCVarHome{}, for \LangCVar{} with homes: the same language,
-except that each variable has been replaced by its home, which is a
-register or a stack location, as in section~\ref{sec:assign-Lvar}.
-
-\begin{figure}[tbp]
-\begin{tcolorbox}[colback=white]
-\[
-\begin{array}{lcl}
-\itm{reg} &::=& \text{\code{\%} followed by a register of \TargetArchs}\\
-\Atm &::=& \Int \MID \Var \MID \itm{reg} \\
-\Exp &::=& \Atm \MID \CNEG{\Atm} \MID \CADD{\Atm}{\Atm} \MID \CSUB{\Atm}{\Atm}\\
-\Stmt &::=& \Var\;\key{=}\;\Exp\key{;} \MID \itm{reg}\;\key{=}\;\Exp\key{;} \MID \itm{reg}\;\key{=}\;\CREAD{}\key{;} \\
-\Tail &::= & \CRETURN{\Exp} \MID \Stmt~\Tail \\
-\LangCVarRegM{} & ::= & (\itm{label}\key{:}~ \Tail)\ldots
-\end{array}
-\]
-\end{tcolorbox}
-\caption{The concrete syntax of \LangCVarReg{}, the output of
-  \code{lower\_calls}. In \LangCVarHome{}, the output of
-  \code{allocate\_registers}, each $\Var$ is replaced by a home: a
-  $\itm{reg}$ or a stack location, written as an offset from the
-  frame pointer.}
-\label{fig:Cvar-reg-syntax}
-\end{figure}
-
-A \LangCVarReg{} program can be run like a \LangCVar{} program, by
-treating each register as a variable, except that a call destroys the
-values of the caller-saved registers other than the one it writes.
-The interpreter \code{interp-Creg} of the support code does exactly
-this, and it also runs \LangCVarHome{} programs.
-
-\begin{exercise}\normalfont\normalsize
-Implement the \code{lower\_calls} pass in \code{compiler.rkt}.
-In the \code{run-tests.rkt} script, add the following entry to the
-list of \code{passes}, in place of the entry for \code{assign\_homes},
-and then run the script to test your compiler.
-\begin{lstlisting}
-(list "lower calls" lower_calls
-      (interp-Creg interp-Cvar-class (current-arch)))
-\end{lstlisting}
-\end{exercise}
-
-\subsection{Why Allocate before Selecting Instructions}
-\label{sec:why-allocate-first}
-
-Many compilers select instructions first and then allocate
-registers. Here we instead allocate registers first, on \LangCVarReg{}
-programs. The deciding reason is convenience: the register allocator
-works on one intermediate language instead of on the assembly
-languages of three architectures. In our experiments with the
-compilers of this book, the order made little difference to the
-quality of the generated code.
-
-Calls are the exception: we lower them before register allocation,
-because a call needs its arguments and its result in particular
-registers. If \code{y.2 = (read);} stayed as it is, the register
-allocator would not know that the result arrives in the return
-register, so it could not give \code{y.2} that register, and
-instruction selection would always have to add a move.
-\begin{arch}{riscv}
-On RISC-V, where the return register \code{a0}
-is also allocated to variables, the register allocator gives \code{y.2} the
-register \code{a0} in
-figure~\ref{riscv-fig:example-calling-conventions}, so that no move is
-needed.
-\end{arch}
-\begin{arch}{arm}
-On ARM, where the return register \code{x0}
-is also allocated to variables, the register allocator gives \code{y.2} the
-register \code{x0} in
-figure~\ref{arm-fig:example-calling-conventions}, so that no move is
-needed.
-\end{arch}
-With several
-arguments (chapter~\ref{ch:Lfun}), the moves into the argument
-registers can even overwrite each
-other. Let $r_1$ and $r_2$ be the first two argument registers,
-and consider a call \code{(f b a)} in which the register allocator has put
-\code{a} in $r_1$. Moving the arguments one at a time, first
-\code{b} into $r_1$ and then \code{a} into $r_2$, overwrites
-\code{a} before it is read. When \code{lower\_calls} makes the moves
-explicit before allocation,
-\begin{lstlisting}
-|$r_1$| = b;
-|$r_2$| = a;
-|$r$| = (f |$r_1$| |$r_2$|);
-\end{lstlisting}
-where $r$ is the return register, the first move writes $r_1$ while \code{a} is live, so \code{a}
-interferes with $r_1$ and the allocator does not put it there.
-Liveness analysis and the interference graph treat these moves like
-any other statement, and move biasing (section~\ref{sec:move-biasing})
-tends to put \code{b} in $r_1$ and \code{a} in $r_2$ in the first
-place, so that the moves disappear.
-
-Each order also has smaller advantages. Allocating registers first can
-give better code on architectures with two-address
-instructions. Consider the statement \code{z.5 = (+ x.3 w.2);} of the
-running example, which reads \code{x.3} and \code{w.2} for the last
-time. In \LangCVarReg{}, the statement reads \code{x.3} and \code{w.2}
-and writes \code{z.5} all at once. Neither \code{x.3} nor \code{w.2}
-is live after it, so \code{z.5} may share a register with either of
-them (section~\ref{sec:build-interference}). In the running example,
-the allocator gives \code{z.5} the register of \code{w.2}. Whether
-allocating on the instructions would lose this opportunity depends on
-the architecture, as we explain at the end of this section.
-
-Selecting instructions first has advantages of its own. The allocator
-then sees the program as it will run, so nothing needs to be lowered
-for its sake, whereas allocating first requires lowering the calls
-beforehand and checking that every other statement meets the
-conditions of section~\ref{sec:what-stays-high-level}. Also, when
-instruction selection translates a statement into several instructions
-that pass an intermediate result from one to the next, that result can
-be held in a fresh variable, which the allocator places like any
-other. When we allocate first, such intermediate results go through
-the reserved registers instead.  However, selecting first also
-sometimes needs to use reserved registers: once some variables are
-spilled to the stack, an instruction may have more memory operands
-than the architecture allows, and a reserved register is needed to
-repair it.
-
-\begin{arch}[subsubsection]{x86}
-The \code{addq} instruction of x86 adds
-its first operand into its second, so an instruction selector that
-does not yet know the homes of the variables must produce
-\begin{lstlisting}
-movq x.3, z.5
-addq w.2, z.5
-\end{lstlisting}
-After \code{movq} writes \code{z.5}, \code{addq} still reads
-\code{w.2}, so \code{w.2} is live when \code{z.5} is written. Thus
-\code{z.5} and \code{w.2} interfere, and they must be put in
-different registers. The interference edge between \code{z.5} and
-\code{w.2} cannot be removed later, so allocating on the instructions
-loses this opportunity for good. When we allocate first, instruction
-selection, which then knows the homes, translates the statement into
-a single \code{addq} (section~\ref{sec:select-reg-alloc}).
-\end{arch}
-\begin{arch}[subsubsection]{riscv}
-RISC-V, a three-address architecture, would not lose this
-opportunity, because its \code{add} instruction reads its operands before
-it writes its destination, like the statement \code{z.5 = (+ x.3 w.2);}.
-So the statement becomes the single instruction
-\code{add z.5, x.3, w.2} whether we select instructions before or
-after register allocation (section~\ref{sec:select-reg-alloc}).
-\end{arch}
-\begin{arch}[subsubsection]{arm}
-ARM, a three-address architecture, would not lose this
-opportunity, because its \code{add} instruction reads its operands before
-it writes its destination, like the statement \code{z.5 = (+ x.3 w.2);}.
-So the statement becomes the single instruction
-\code{add z.5, x.3, w.2} whether we select instructions before or
-after register allocation (section~\ref{sec:select-reg-alloc}).
-\end{arch}
-
-\subsection{What May Stay High Level}
-\label{sec:what-stays-high-level}
-
-Which other statements could the allocator need to see in lowered
-form? A statement may stay as it is until after register allocation
-if, on every architecture, the instructions that it is translated
-into
-\begin{enumerate}
-\item read its operands before they write its destination, because
-  the destination may share a home with an operand;
-\item need extra temporary locations only from the registers that
-  are reserved for this purpose and never allocated; and
-\item overwrite no register that the allocator uses.
-\end{enumerate}
-The arithmetic of \LangCVar{} meets these conditions
-(section~\ref{sec:select-reg-alloc}). The \code{return} statement
-also stays high level. Instruction selection computes its value in
-the return register, which may overwrite an allocated register on
-RISC-V and ARM, but no variable is live after a \code{return}.
-Calls do not meet condition 3, because a call overwrites the
-caller-saved registers, and their arguments and results must be in
-particular registers. The statements of later chapters, such as
-comparisons, conditional jumps, function references, and the
-accesses to tuples, meet the three conditions, so they stay high
-level until instruction selection.
 \fi}
-{\if\edition\pythonEd\pythonColor
-\section{Where Register Allocation Happens}
-\label{sec:reg-alloc-pass-order}
-
-In chapter~\ref{ch:Lvar} the \code{allocate\_registers} pass gave
-every variable a home on the stack, working on the output of
-\code{remove\_complex\_operands}, and then
-\code{select\_instructions} translated each statement into
-instructions that use those homes. In this chapter we keep that
-order. Register allocation still works on \LangVarANF{} programs,
-before instruction selection, after one more small pass,
-\code{lower\_calls}, that makes the calling convention explicit.
-Figure~\ref{fig:reg-alloc-passes} shows the passes.
-
-\begin{figure}[tbp]
-\begin{tcolorbox}[colback=white]
-\begin{tikzpicture}[baseline=(current  bounding  box.center),scale=0.82]
-\node (Lvar) at (0,2)  {\large \LangVar{}};
-\node (Lvar-2) at (4,2)  {\large \LangVarANF{}};
-\node (Lvar-3) at (8,2)  {\large \LangVarReg{}};
-\node (Lvar-4) at (12,2)  {\large \LangVarHome{}};
-\node (x86-1) at (12,0) {\large \LangXInt{}};
-
-\path[->,bend left=15] (Lvar) edge [above] node {\ttfamily\footnotesize remove\_complex\_operands} (Lvar-2);
-\path[->,bend left=15] (Lvar-2) edge [above] node {\ttfamily\footnotesize lower\_calls} (Lvar-3);
-\path[->,bend left=15] (Lvar-3) edge [above] node {\ttfamily\footnotesize allocate\_registers} (Lvar-4);
-\path[->,bend left=15] (Lvar-4) edge [left] node {\ttfamily\footnotesize select\_instructions} (x86-1);
-\end{tikzpicture}
-\end{tcolorbox}
-\caption{Diagram of the passes for \LangVar{} with register allocation.}
-\label{fig:reg-alloc-passes}
-\end{figure}
-
-\section{Lower Calls}
-\label{sec:lower-calls}
-\index{subject}{lower calls}
-
-The \code{lower\_calls} pass moves the arguments of each call into
-the argument-passing registers and moves the result of each call out
-of the return register, following the calling conventions of
-section~\ref{sec:calling-conventions}. Nothing else changes. For
-\LangVar{} there are two calls to lower:
-\begin{itemize}
-\item \code{x = input\_int()} becomes an assignment of the call to
-  the return register, followed by a move from that register to
-  \code{x};
-\item \code{print(a)} becomes a move from \code{a} to the first
-  argument register, followed by a call of \code{print} on that
-  register.
-\end{itemize}
-In these programs a register is written as a name: \code{\%} followed
-by the name of the register. The \code{\%} keeps register names
-apart from the names of variables, because a variable may have the
-same name as a register. Here is the output of
-\code{lower\_calls} for the program of
-figure~\archref{fig:example-calling-conventions}, on the left after
-\code{remove\_complex\_operands}.
-\begin{arch}[paragraph]{x86}
+{\if\edition\pythonEd
 \begin{transformation}
 % listing: python reg x86 tests/var/eg14.py remove_complex_operands --unparen --dedent=2
 \begin{lstlisting}
@@ -8277,8 +8016,33 @@ tmp.1 = tmp.0 + 42
 print(%rdi)
 \end{lstlisting}
 \end{transformation}
+\fi}
 \end{arch}
 \begin{arch}[paragraph]{riscv}
+{\if\edition\racketEd
+\begin{transformation}
+% listing: racket reg_int riscv tests/var_test_14.rkt explicate-control --dedent=2
+\begin{lstlisting}[language=C]
+start:
+  x.1 = (read);
+  y.2 = (read);
+  tmp.3 = (+ x.1 y.2);
+  return (+ tmp.3 42);
+\end{lstlisting}
+\compilesto
+% listing: racket reg_int riscv tests/var_test_14.rkt lower-calls --dedent=2
+\begin{lstlisting}[language=C]
+start:
+  %a0 = (read);
+  x.1 = %a0;
+  %a0 = (read);
+  y.2 = %a0;
+  tmp.3 = (+ x.1 y.2);
+  return (+ tmp.3 42);
+\end{lstlisting}
+\end{transformation}
+\fi}
+{\if\edition\pythonEd
 \begin{transformation}
 % listing: python reg riscv tests/var/eg14.py remove_complex_operands --unparen --dedent=2
 \begin{lstlisting}
@@ -8301,8 +8065,33 @@ tmp.1 = tmp.0 + 42
 print(%a0)
 \end{lstlisting}
 \end{transformation}
+\fi}
 \end{arch}
 \begin{arch}[paragraph]{arm}
+{\if\edition\racketEd
+\begin{transformation}
+% listing: racket reg_int arm tests/var_test_14.rkt explicate-control --dedent=2
+\begin{lstlisting}[language=C]
+start:
+  x.1 = (read);
+  y.2 = (read);
+  tmp.3 = (+ x.1 y.2);
+  return (+ tmp.3 42);
+\end{lstlisting}
+\compilesto
+% listing: racket reg_int arm tests/var_test_14.rkt lower-calls --dedent=2
+\begin{lstlisting}[language=C]
+start:
+  %x0 = (read);
+  x.1 = %x0;
+  %x0 = (read);
+  y.2 = %x0;
+  tmp.3 = (+ x.1 y.2);
+  return (+ tmp.3 42);
+\end{lstlisting}
+\end{transformation}
+\fi}
+{\if\edition\pythonEd
 \begin{transformation}
 % listing: python reg arm tests/var/eg14.py remove_complex_operands --unparen --dedent=2
 \begin{lstlisting}
@@ -8327,22 +8116,38 @@ print(%x0)
 \end{transformation}
 % Transcribed from python-compiler 3ea1774
 % (register_allocator_arm.RegisterAllocatorArm) on tests/var/eg14.py.
+\fi}
 \end{arch}
 
-We call the output language \LangVarReg{}, for \LangVarANF{} with
+We call the output language \LangAllocReg{}, for \LangAllocIn{} with
 call registers. Its grammar is shown in
-figure~\ref{fig:Lvar-reg-syntax}: an atomic expression may also be a
-register, and the calls take their arguments from registers and put
-their results in the return register. The output of
-\code{allocate\_registers} is \LangVarHome{}, for \LangVarANF{} with
-homes: the same language, except that each variable has been
-replaced by its home, which is a register or a stack location. A home
-is also written as a name, either a register name or a stack location
-as in section~\ref{sec:assign-Lvar}.
+figure~\ref{fig:alloc-reg-syntax}: an atomic expression may also be a
+register, and
+\racket{the result of a call goes to the return register. In the
+abstract syntax, a register is a \code{Reg} node.}\python{the calls
+take their arguments from registers and put their results in the
+return register.}
+The output of \code{allocate\_registers} is \LangAllocHome{}, for
+\LangAllocIn{} with homes: the same language, except that each
+variable has been replaced by its home, which is a register or a
+stack location\racket{,}\python{. A home is also written as a name,
+either a register name or a stack location} as in
+section~\ref{sec:assign-Lvar}.
 
 \begin{figure}[tbp]
 \begin{tcolorbox}[colback=white]
 \[
+{\if\edition\racketEd
+\begin{array}{lcl}
+\itm{reg} &::=& \text{\code{\%} followed by a register of \TargetArchs}\\
+\Atm &::=& \Int \MID \Var \MID \itm{reg} \\
+\Exp &::=& \Atm \MID \CNEG{\Atm} \MID \CADD{\Atm}{\Atm} \MID \CSUB{\Atm}{\Atm}\\
+\Stmt &::=& \Var\;\key{=}\;\Exp\key{;} \MID \itm{reg}\;\key{=}\;\Exp\key{;} \MID \itm{reg}\;\key{=}\;\CREAD{}\key{;} \\
+\Tail &::= & \CRETURN{\Exp} \MID \Stmt~\Tail \\
+\LangCVarRegM{} & ::= & (\itm{label}\key{:}~ \Tail)\ldots
+\end{array}
+\fi}
+{\if\edition\pythonEd
 \begin{array}{lcl}
 \itm{reg} &::=& \text{\code{\%} followed by a register of \TargetArchs}\\
 \Atm &::=& \Int \MID \Var \MID \itm{reg} \\
@@ -8350,75 +8155,126 @@ as in section~\ref{sec:assign-Lvar}.
 \Stmt &::=& \key{print}\LP\itm{reg}\RP \MID \key{input\_int}\LP\RP \MID \Var\;\key{=}\;\Exp \MID \itm{reg}\;\key{=}\;\Exp \\
 \LangVarRegM{} &::=& \Stmt^{*}
 \end{array}
+\fi}
 \]
 \end{tcolorbox}
-\caption{The concrete syntax of \LangVarReg{}, the output of
-  \code{lower\_calls}. In \LangVarHome{}, the output of
+\caption{The concrete syntax of \LangAllocReg{}, the output of
+  \code{lower\_calls}. In \LangAllocHome{}, the output of
   \code{allocate\_registers}, each $\Var$ is replaced by a home: a
   $\itm{reg}$ or a stack location, written as an offset from the
   frame pointer.}
-\label{fig:Lvar-reg-syntax}
+\label{fig:alloc-reg-syntax}
 \end{figure}
 
-A \LangVarReg{} program can be run like a \LangVarANF{} program, by
+A \LangAllocReg{} program can be run like a \LangAllocIn{} program, by
 treating each register as a variable, except that a call destroys the
 values of the caller-saved registers other than the one it writes.
-The support code contains an interpreter that does exactly this; the
+\racket{The interpreter \code{interp-Creg} of the support code does
+exactly this, and it also runs \LangCVarHome{} programs.}\python{The
+support code contains an interpreter that does exactly this; the
 \code{run-tests.py} script uses it to check the output of
-\code{lower\_calls} and of \code{allocate\_registers}.
+\code{lower\_calls} and of \code{allocate\_registers}.}
 
 \begin{exercise}\normalfont\normalsize
-Implement the \code{lower\_calls} pass in \code{compiler.py}. Run the
-\code{run-tests.py} script to check whether the output programs
-produce the same result as the input programs.
+Implement the \code{lower\_calls} pass in
+\racket{\code{compiler.rkt}}\python{\code{compiler.py}}.
+{\if\edition\racketEd
+In the \code{run-tests.rkt} script, add the following entry to the
+list of \code{passes}, in place of the entry for \code{assign\_homes},
+and then run the script to test your compiler.
+\begin{lstlisting}
+(list "lower calls" lower_calls
+      (interp-Creg interp-Cvar-class (current-arch)))
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
+Run the \code{run-tests.py} script to check whether the output
+programs produce the same result as the input programs.
+\fi}
 \end{exercise}
+
+% variables of the running example of this chapter
+\newcommand{\exW}{\racket{w.2}\python{w}}
+\newcommand{\exX}{\racket{x.3}\python{x}}
+\newcommand{\exY}{\racket{y.2}\python{y}}
+\newcommand{\exZ}{\racket{z.5}\python{z}}
 
 \subsection{Why Allocate before Selecting Instructions}
 \label{sec:why-allocate-first}
 
 Many compilers select instructions first and then allocate
-registers. Here we instead allocate registers first, on \LangCVarReg{}
-programs. The deciding reason is convenience: the allocator works on
-one intermediate language instead of on the assembly languages of
-three architectures. In our experiments with the compilers of this
-book, the order made little difference to the quality of the generated
-code.
+registers. Here we instead allocate registers first, on
+\LangAllocReg{} programs. The deciding reason is convenience: the
+register allocator works on one intermediate language instead of on
+the assembly languages of three architectures. In our experiments
+with the compilers of this book, the order made little difference to
+the quality of the generated code.
 
 Calls are the exception: we lower them before register allocation,
 because a call needs its arguments and its result in particular
-registers. If \code{print(y)} stayed as it is, the register allocator would not
-know that \code{y} must end up in the first argument register, and
-instruction selection would have to add a move afterward. With several
-arguments (chapter~\ref{ch:Lfun}), such moves can even overwrite each
-other. Let $r_1$ and $r_2$ be the first two argument registers, and
-consider a call \code{f(b, a)} in which the register allocator has put \code{a}
-in $r_1$. Moving the arguments one at a time, first \code{b} into
-$r_1$ and then \code{a} into $r_2$, overwrites \code{a} before it is
-read. When \code{lower\_calls} makes the moves explicit before
-allocation,
+registers. If
+\racket{\code{y.2 = (read);}}\python{\code{y = input\_int()}} stayed
+as it is, the register allocator would not know that the result
+arrives in the return register, so it could not give \code{\exY} that
+register, and instruction selection would always have to add a move.
+\begin{arch}{riscv}
+On RISC-V, where the return register \code{a0}
+is also allocated to variables, the register allocator gives
+\code{\exY} the register \code{a0} in
+figure~\ref{riscv-fig:example-calling-conventions}, so that no move is
+needed.
+\end{arch}
+\begin{arch}{arm}
+On ARM, where the return register \code{x0}
+is also allocated to variables, the register allocator gives
+\code{\exY} the register \code{x0} in
+figure~\ref{arm-fig:example-calling-conventions}, so that no move is
+needed.
+\end{arch}
+With several
+arguments (chapter~\ref{ch:Lfun}), the moves into the argument
+registers can even overwrite each
+other. Let $r_1$ and $r_2$ be the first two argument registers,
+and consider a call \racket{\code{(f b a)}}\python{\code{f(b, a)}} in
+which the register allocator has put \code{a} in $r_1$. Moving the
+arguments one at a time, first \code{b} into $r_1$ and then \code{a}
+into $r_2$, overwrites \code{a} before it is read. When
+\code{lower\_calls} makes the moves explicit before allocation,
+{\if\edition\racketEd
+\begin{lstlisting}
+|$r_1$| = b;
+|$r_2$| = a;
+|$r$| = (f |$r_1$| |$r_2$|);
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
 |$r_1$| = b
 |$r_2$| = a
 |$r$| = f(|$r_1$|, |$r_2$|)
 \end{lstlisting}
-where $r$ is the return register, the first move writes $r_1$ while \code{a} is live, so \code{a}
-interferes with $r_1$ and the register allocator does not put it there.
-Liveness analysis and the interference graph treat these moves like
-any other statement, and move biasing (section~\ref{sec:move-biasing})
-tends to put \code{b} in $r_1$ and \code{a} in $r_2$ in the first
-place, so that the moves disappear.
+\fi}
+where $r$ is the return register, the first move writes $r_1$ while
+\code{a} is live, so \code{a} interferes with $r_1$ and the register
+allocator does not put it there. Liveness analysis and the
+interference graph treat these moves like any other statement, and
+move biasing (section~\ref{sec:move-biasing}) tends to put \code{b} in
+$r_1$ and \code{a} in $r_2$ in the first place, so that the moves
+disappear.
 
-Each order also has smaller advantages. Allocating first can give
-better code on architectures with two-address instructions. Consider
-the statement \code{z = x + w} of the running example, which reads
-\code{x} and \code{w} for the last time. In \LangVarReg{}, the
-statement reads \code{x} and \code{w} and writes \code{z} all at once.
-Neither \code{x} nor \code{w} is live after it, so \code{z} may share
-a register with either of them (section~\ref{sec:build-interference}).
-In the running example, the register allocator gives \code{z} the register of
-\code{w}. Whether allocating on the instructions would lose this
-opportunity depends on the architecture, as we explain at the end of
-this section.
+Each order also has smaller advantages. Allocating registers first can
+give better code on architectures with two-address
+instructions. Consider the statement
+\racket{\code{z.5 = (+ x.3 w.2);}}\python{\code{z = x + w}} of the
+running example, which reads \code{\exX} and \code{\exW} for the last
+time. In \LangAllocReg{}, the statement reads \code{\exX} and
+\code{\exW} and writes \code{\exZ} all at once. Neither \code{\exX}
+nor \code{\exW} is live after it, so \code{\exZ} may share a register
+with either of them (section~\ref{sec:build-interference}). In the
+running example, the register allocator gives \code{\exZ} the
+register of \code{\exW}. Whether allocating on the instructions would
+lose this opportunity depends on the architecture, as we explain at
+the end of this section.
 
 Selecting instructions first has advantages of its own. The register
 allocator then sees the program as it will run, so nothing needs to be
@@ -8439,34 +8295,44 @@ repair it.
 The \code{addq} instruction of x86 adds
 its first operand into its second, so an instruction selector that
 does not yet know the homes of the variables must produce
+{\if\edition\racketEd
+\begin{lstlisting}
+movq x.3, z.5
+addq w.2, z.5
+\end{lstlisting}
+\fi}
+{\if\edition\pythonEd
 \begin{lstlisting}
 movq x, z
 addq w, z
 \end{lstlisting}
-After \code{movq} writes \code{z}, \code{addq} still reads \code{w},
-so \code{w} is live when \code{z} is written. Thus \code{z} and
-\code{w} interfere, and they must be put in different registers. The
-interference edge between \code{z} and \code{w} cannot be removed
-later, so allocating on the instructions loses this opportunity for
-good. When we allocate first, instruction selection, which then knows
-the homes, translates the statement into a single \code{addq}
-(section~\ref{sec:select-reg-alloc}).
+\fi}
+After \code{movq} writes \code{\exZ}, \code{addq} still reads
+\code{\exW}, so \code{\exW} is live when \code{\exZ} is written. Thus
+\code{\exZ} and \code{\exW} interfere, and they must be put in
+different registers. The interference edge between \code{\exZ} and
+\code{\exW} cannot be removed later, so allocating on the instructions
+loses this opportunity for good. When we allocate first, instruction
+selection, which then knows the homes, translates the statement into
+a single \code{addq} (section~\ref{sec:select-reg-alloc}).
 \end{arch}
 \begin{arch}[subsubsection]{riscv}
 RISC-V, a three-address architecture, would not lose this
 opportunity, because its \code{add} instruction reads its operands before
-it writes its destination, like the statement \code{z = x + w}. So
-the statement becomes the single instruction \code{add z, x, w}
-whether we select instructions before or after register allocation
-(section~\ref{sec:select-reg-alloc}).
+it writes its destination, like the statement
+\racket{\code{z.5 = (+ x.3 w.2);}}\python{\code{z = x + w}}.
+So the statement becomes the single instruction
+\code{add \exZ, \exX, \exW} whether we select instructions before or
+after register allocation (section~\ref{sec:select-reg-alloc}).
 \end{arch}
 \begin{arch}[subsubsection]{arm}
 ARM, a three-address architecture, would not lose this
 opportunity, because its \code{add} instruction reads its operands before
-it writes its destination, like the statement \code{z = x + w}. So
-the statement becomes the single instruction \code{add z, x, w}
-whether we select instructions before or after register allocation
-(section~\ref{sec:select-reg-alloc}).
+it writes its destination, like the statement
+\racket{\code{z.5 = (+ x.3 w.2);}}\python{\code{z = x + w}}.
+So the statement becomes the single instruction
+\code{add \exZ, \exX, \exW} whether we select instructions before or
+after register allocation (section~\ref{sec:select-reg-alloc}).
 \end{arch}
 
 \subsection{What May Stay High Level}
@@ -8483,15 +8349,18 @@ into
   are reserved for this purpose and never allocated; and
 \item overwrite no register that the allocator uses.
 \end{enumerate}
-The arithmetic of \LangVar{} meets these conditions
-(section~\ref{sec:select-reg-alloc}).
+The arithmetic of \racket{\LangCVar{}}\python{\LangVar{}} meets these
+conditions (section~\ref{sec:select-reg-alloc}).
+\racket{The \code{return} statement also stays high level. Instruction
+selection computes its value in the return register, which may
+overwrite an allocated register on RISC-V and ARM, but no variable is
+live after a \code{return}.}
 Calls do not meet condition 3, because a call overwrites the
 caller-saved registers, and their arguments and results must be in
 particular registers. The statements of later chapters, such as
 comparisons, conditional jumps, function references, and the
 accesses to tuples, meet the three conditions, so they stay high
 level until instruction selection.
-\fi}
 
 \begin{tcolorbox}[title=Allocating before instruction selection: precedent]
 Most compilers allocate registers after instruction selection. In
