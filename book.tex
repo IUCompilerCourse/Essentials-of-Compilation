@@ -21084,8 +21084,8 @@ The \racket{\code{vector-length}}\python{\code{len}} operation should
 be translated into a sequence of instructions that read the tag of the
 tuple and extract the 6 bits that represent the tuple length, which
 are the bits starting at index 1 and going up to and including bit 6.
-The RISC-V instructions \code{and} (for bitwise-and) and \code{sra}
-(shift right) can accomplish this:
+The RISC-V instructions \code{andi} (bitwise-and with a constant) and
+\code{srai} (arithmetic shift right by a constant) can accomplish this:
 {\if\edition\racketEd
 \begin{lstlisting}
    |$\itm{lhs}$| = (vector-length |$\itm{tup}$|);
@@ -21104,9 +21104,7 @@ The RISC-V instructions \code{and} (for bitwise-and) and \code{sra}
    srai |$\itm{lhs}'$|, |$\itm{lhs}'$|, 1
 \end{lstlisting}
 \fi}
-The mask $126$ is $1111110$ in binary, which keeps bits 1 to 6. The
-immediate forms \code{andi} and \code{srai} take the constants
-directly. If $\itm{lhs}'$ is on the stack, the three instructions
+The mask $126$ is $1111110$ in binary, which keeps bits 1 to 6. If $\itm{lhs}'$ is on the stack, the three instructions
 compute in \code{t0}, which is then stored in $\itm{lhs}'$.
 
 We compile the \code{allocate} form to operations on the
@@ -21276,7 +21274,8 @@ The definitions of the concrete and abstract syntax of the
 \LangXGlobal{} language are shown in figures~\ref{riscv-fig:x86-2-concrete}
 and \ref{riscv-fig:x86-2}.  It differs from \LangXIf{} with the addition
 of global variables, loads and stores of them, and the instructions
-needed to compile tuple length: \code{and} and \code{sra}.
+\code{andi} and \code{srai} that compile tuple length, together with
+their register forms \code{and} and \code{sra}.
 %
 Figure~\ref{riscv-fig:select-instr-output-gc} shows the output of the
 \code{select\_instructions} pass on the running example.
@@ -37030,12 +37029,14 @@ registers.
 \texttt{leaq} $A$, $B$ & $A \to B$ ($B$ must be a register.) \\
 \texttt{cmpq} $A$, $B$ & \multirow{2}{3.7in}{Compare $A$ and $B$ and set the flag register ($B$ must not  be an immediate).} \\
   & \\
-\texttt{je} $L$ & \multirow{\if\edition\pythonEd 6\else 5\fi}{3.7in}{Jump to label $L$ if the flag register
+\texttt{je} $L$ & \multirow{\if\edition\pythonEd 7\else 5\fi}{3.7in}{Jump to label $L$ if the flag register
   matches the condition code of the instruction; otherwise go to the
   next instructions. The condition codes are \key{e} for \emph{equal},
   \if\edition\pythonEd\key{ne} for \emph{not equal}, \fi
   \key{l} for \emph{less}, \key{le} for \emph{less or equal}, \key{g}
-  for \emph{greater}, and \key{ge} for \emph{greater or equal}.} \\
+  for \emph{greater}, \if\edition\racketEd and \fi\key{ge} for \emph{greater or equal}%
+  \if\edition\pythonEd, and \key{b} for \emph{below} (less, comparing
+  as unsigned integers)\fi.} \\
 \if\edition\pythonEd
 \texttt{jne} $L$ & \\
 \fi
@@ -37043,6 +37044,9 @@ registers.
 \texttt{jle} $L$ & \\
 \texttt{jg} $L$ & \\
 \texttt{jge} $L$ & \\
+\if\edition\pythonEd
+\texttt{jb} $L$ & \\
+\fi
 \texttt{jmp} $L$ & Jump to label $L$. \\
 \texttt{jmp} \texttt{*}$A$ & Jump to the address in $A$. \\
 \texttt{movq} $A$, $B$ &  $A \to B$ \\
@@ -37058,7 +37062,7 @@ registers.
 \texttt{xorq} $A$, $B$ & $A \oplus B \to B$ (bitwise exclusive-or)\\
 \texttt{salq} $A$, $B$ & $B$ \texttt{<<} $A \to B$ (arithmetic shift left, where $A$ is a constant)\\
 \texttt{sarq} $A$, $B$ & $B$ \texttt{>>} $A \to B$ (arithmetic shift right, where $A$ is a constant)\\
-\texttt{sete} $A$ & \multirow{\if\edition\pythonEd 6\else 5\fi}{3.7in}{If the flag matches the condition code,
+\texttt{sete} $A$ & \multirow{\if\edition\pythonEd 7\else 5\fi}{3.7in}{If the flag matches the condition code,
    then $1 \to A$; else $0 \to A$. Refer to \texttt{je} for the
    description of the condition codes. $A$ must be a single byte register
    (e.g., \texttt{al} or \texttt{cl}).} \\
@@ -37071,6 +37075,7 @@ registers.
 \texttt{setge} $A$ &
 \if\edition\pythonEd
 \\
+\texttt{setb} $A$ & \\
 \texttt{cmoveq} $A$, $B$ & \multirow{2}{3.7in}{If the flag register matches
   \key{e}, then $A \to B$; otherwise nothing changes ($B$ must be a register).} \\
   &
@@ -37129,13 +37134,17 @@ other instructions.
 \texttt{ld} $d$, $L$ & the value of the global variable $L$ $\to d$ \\
 \texttt{sd} $s$, $n$\texttt{(}$r$\texttt{)} & $s \to *(r + n)$ \\
 \texttt{sd} $s$, $L$, $r$ & $s \to$ the global variable $L$, using $r$ for its address \\
-\texttt{beq} $s_1$, $s_2$, $L$ & \multirow{4}{2.9in}{Jump to label $L$ if $s_1 = s_2$
+\texttt{beq} $s_1$, $s_2$, $L$ & \multirow{\if\edition\pythonEd 5\else 4\fi}{2.9in}{Jump to label $L$ if $s_1 = s_2$
   (\texttt{beq}), $s_1 \neq s_2$ (\texttt{bne}), $s_1 < s_2$
-  (\texttt{blt}), or $s_1 \geq s_2$ (\texttt{bge}); otherwise go to
-  the next instruction.} \\
+  (\texttt{blt}), \if\edition\racketEd or \fi $s_1 \geq s_2$ (\texttt{bge})%
+  \if\edition\pythonEd, or $s_1 < s_2$ as unsigned integers
+  (\texttt{bltu})\fi; otherwise go to the next instruction.} \\
 \texttt{bne} $s_1$, $s_2$, $L$ & \\
 \texttt{blt} $s_1$, $s_2$, $L$ & \\
 \texttt{bge} $s_1$, $s_2$, $L$ & \\
+\if\edition\pythonEd
+\texttt{bltu} $s_1$, $s_2$, $L$ & \\
+\fi
 \texttt{j} $L$ & Jump to label $L$. \\
 \texttt{jr} $r$ & Jump to the address in $r$. \\
 \texttt{call} $L$ & Put the return address in \texttt{ra} and jump to label $L$. \\
@@ -37164,8 +37173,9 @@ address $r + n$, where $n$ is between $-256$ and $255$ or a multiple
 of $8$ from $0$ to $32760$. Only the load and store instructions
 access memory. The condition $c$ of \code{b.}$c$ and \code{cset} is
 \code{eq} (equal), \code{ne} (not equal), \code{lt} (less),
-\code{le} (less or equal), \code{gt} (greater), or \code{ge}
-(greater or equal), as set by the last \code{cmp}. Some of these
+\code{le} (less or equal), \code{gt} (greater), \racket{or }\code{ge}
+(greater or equal)\python{, or \code{lo} (lower: less, comparing as
+unsigned integers)}, as set by the last \code{cmp}. Some of these
 instructions, such as \code{mov}, \code{neg}, \code{cmp}, and
 \code{cset}, are aliases of other instructions, which the assembler
 substitutes.
