@@ -4302,54 +4302,42 @@ use \key{let} in the output of \key{remove\_complex\_operands}.}
 \key{uniquify} to come first.}
 
 {\if\edition\racketEd
-The \key{assign\_homes} and \key{select\_instructions} passes
-are intertwined. The instructions that \key{select\_instructions}
-should choose depend on where the variables live, and the homes that
-\key{assign\_homes} should choose depend on which variables are
-in use at the same time, which is easiest to see in \LangCVar{}
-programs. Therefore we place
-\key{assign\_homes} after \key{explicate\_control}, so that it works on
-\LangCVar{} programs and so that \key{select\_instructions} knows the
-homes. The \key{assign\_homes} pass replaces each variable by its home,
-and then \key{select\_instructions} translates each statement into
-instructions that use those homes. In this chapter every home is
-a location on the stack. Chapter~\ref{ch:register-allocation-Lvar}
-puts variables in registers and explains in more detail why this
-order works well (section~\ref{sec:why-allocate-first}).
-%
-Knowing the homes also lets \key{select\_instructions} follow the
+The \key{assign\_homes} and \key{select\_instructions} passes could
+come in either order. We place \key{assign\_homes} first, after
+\key{explicate\_control}, so that it replaces each variable of the
+\LangCVar{} program by its home, and then \key{select\_instructions}
+translates each statement into instructions that use those homes.
+Knowing the homes lets \key{select\_instructions} follow the
 rules of \TargetArchs{} for the arguments of instructions. The
 architecture limits which arguments of an instruction may be memory
 accesses, and the pass sees which homes are stack locations, so it
 moves such arguments through a reserved register where the rules
 require it (section~\ref{sec:select-Lvar}). The pass also knows how
 much space the variables need on the stack, so it generates the
-prelude and conclusion of the \code{main} function as well.
+prelude and conclusion of the \code{main} function as well. In this
+chapter every home is a location on the stack.
+Chapter~\ref{ch:register-allocation-Lvar} puts variables in registers
+and discusses the tradeoffs between the two orders
+(section~\ref{sec:why-allocate-first}).
 \fi}
 {\if\edition\pythonEd\pythonColor
 The \key{allocate\_registers} and \key{select\_instructions} passes
-are intertwined. The instructions that \key{select\_instructions}
-should choose depend on where the variables live, and the homes that
-\key{allocate\_registers} should choose depend on which variables are
-in use at the same time, which is easiest to see in \LangVarANF{}
-programs. Therefore we place
-\key{allocate\_registers} first, so that it works on \LangVarANF{}
-programs and so that \key{select\_instructions} knows the homes:
-\key{allocate\_registers} replaces each variable by its home, and then
-\key{select\_instructions} translates each statement into instructions
-that use those homes. In this chapter every home is
-a location on the stack. Chapter~\ref{ch:register-allocation-Lvar}
-puts variables in registers and explains in more detail why this
-order works well (section~\ref{sec:why-allocate-first}).
-%
-Knowing the homes also lets \key{select\_instructions} follow the
+could come in either order. We place \key{allocate\_registers} first,
+so that it replaces each variable of the \LangVarANF{} program by its
+home, and then \key{select\_instructions} translates each statement
+into instructions that use those homes.
+Knowing the homes lets \key{select\_instructions} follow the
 rules of \TargetArchs{} for the arguments of instructions. The
 architecture limits which arguments of an instruction may be memory
 accesses, and the pass sees which homes are stack locations, so it
 moves such arguments through a reserved register where the rules
 require it (section~\ref{sec:select-Lvar}). The pass also knows how
 much space the variables need on the stack, so it generates the
-prelude and conclusion of the \code{main} function as well.
+prelude and conclusion of the \code{main} function as well. In this
+chapter every home is a location on the stack.
+Chapter~\ref{ch:register-allocation-Lvar} puts variables in registers
+and discusses the tradeoffs between the two orders
+(section~\ref{sec:why-allocate-first}).
 \fi}
 
 \begin{figure}[tbp]
@@ -8075,21 +8063,18 @@ and then run the script to test your compiler.
 
 Earlier editions of this book, like many compilers, selected
 instructions first and then allocated registers on the resulting
-instructions, which still contained variables. Allocating registers
-first can give better code. Consider the statement
-\code{z.5 = (+ x.3 w.2);} of the running example, which reads
-\code{x.3} and \code{w.2} for the last time. In \LangCVarReg{}, the
-statement reads \code{x.3} and \code{w.2} and writes \code{z.5} all
-at once. Neither \code{x.3} nor \code{w.2} is live after it, so
-\code{z.5} may share a register with either of them
-(section~\ref{sec:build-interference}). In the running example, the
-allocator gives \code{z.5} the register of \code{w.2}. Whether
-allocating on the instructions would lose this opportunity depends on
-the architecture, as we explain at the end of this section.
-
-Allocating on \LangCVarReg{} gives the same result for architectures
-with two-address instructions and for those with three-address
-instructions, with one allocator shared by all of them.
+instructions, which still contained variables. This edition allocates
+registers first, on \LangCVarReg{} programs. The deciding reason is
+convenience: the allocator works on one intermediate language instead
+of on the assembly languages of three architectures. Liveness
+analysis and the interference graph need to know which locations each
+statement reads and writes. In \LangCVarReg{} that is the same for
+every architecture, whereas on instructions each architecture would
+need its own account, including the registers that some instructions
+read or write without naming them, such as the caller-saved registers
+that a call overwrites. In our experiments with the compilers of this
+book, the order made little difference to the quality of the
+generated code.
 
 Calls are the exception: we lower them before allocation, because a
 call needs its arguments and its result in particular registers. If
@@ -8131,6 +8116,35 @@ Liveness analysis and the interference graph treat these moves like
 any other statement, and move biasing (section~\ref{sec:move-biasing})
 tends to put \code{b} in $r_1$ and \code{a} in $r_2$ in the first
 place, so that the moves disappear.
+
+Each order also has smaller advantages. Allocating first can give
+better code on architectures with two-address instructions. Consider
+the statement \code{z.5 = (+ x.3 w.2);} of the running example, which
+reads \code{x.3} and \code{w.2} for the last time. In \LangCVarReg{},
+the statement reads \code{x.3} and \code{w.2} and writes \code{z.5}
+all at once. Neither \code{x.3} nor \code{w.2} is live after it, so
+\code{z.5} may share a register with either of them
+(section~\ref{sec:build-interference}). In the running example, the
+allocator gives \code{z.5} the register of \code{w.2}. Whether
+allocating on the instructions would lose this opportunity depends on
+the architecture, as we explain at the end of this section.
+
+Selecting instructions first has advantages of its own. The allocator
+then sees the program as it will run, so nothing needs to be lowered
+for its sake, whereas allocating first requires lowering the calls
+beforehand and checking that every other statement meets the
+conditions of section~\ref{sec:what-stays-high-level}. Also, when
+instruction selection translates a statement into several
+instructions that pass an intermediate result from one to the next,
+that result can be held in a fresh variable, which the allocator
+places like any other. When we allocate first, such intermediate
+results go through the reserved registers instead. Reserving
+registers is not a cost of allocating first, however, because
+selecting first needs them too: once some variables are spilled to
+the stack, an instruction may have more memory operands than the
+architecture allows, and a reserved register is needed to repair it.
+(The \code{patch\_instructions} pass of earlier editions used
+\code{rax} for this purpose.)
 
 \begin{arch}[subsubsection]{x86}
 The \code{addq} instruction of x86 adds
@@ -8373,21 +8387,19 @@ produce the same result as the input programs.
 
 Earlier editions of this book, like many compilers, selected
 instructions first and then allocated registers on the resulting
-instructions, which still contained variables. Allocating registers
-first can give better code. Consider the statement
-\code{z = x + w} of the running example, which reads \code{x} and
-\code{w} for the last time. In \LangVarReg{}, the statement
-reads \code{x} and \code{w} and writes \code{z} all at once. Neither
-\code{x} nor \code{w} is live after it, so \code{z} may share a
-register with either of them
-(section~\ref{sec:build-interference}). In the running example, the
-allocator gives \code{z} the register of \code{w}. Whether allocating
-on the instructions would lose this opportunity depends on the
-architecture, as we explain at the end of this section.
-
-Allocating on \LangVarReg{} gives the same result for architectures
-with two-address instructions and for those with three-address
-instructions, with one allocator shared by all of them.
+instructions, which still contained variables. This edition allocates
+registers first, on \LangVarReg{} programs. The deciding reason is
+convenience: the allocator works on one intermediate language instead
+of on the assembly languages of three architectures. Liveness
+analysis and the interference graph need to know which locations each
+statement reads and writes. In \LangVarReg{} that is the same for
+every architecture, whereas on instructions each architecture would
+need its own account, including the registers that some instructions
+read or write without naming them, such as the caller-saved registers
+that a call overwrites, or the registers \code{rax} and \code{rdx}
+that the division instruction \code{idivq} of x86 uses. In our
+experiments with the compilers of this book, the order made little
+difference to the quality of the generated code.
 
 Calls are the exception: we lower them before allocation, because a
 call needs its arguments and its result in particular registers. If
@@ -8412,6 +8424,35 @@ Liveness analysis and the interference graph treat these moves like
 any other statement, and move biasing (section~\ref{sec:move-biasing})
 tends to put \code{b} in $r_1$ and \code{a} in $r_2$ in the first
 place, so that the moves disappear.
+
+Each order also has smaller advantages. Allocating first can give
+better code on architectures with two-address instructions. Consider
+the statement \code{z = x + w} of the running example, which reads
+\code{x} and \code{w} for the last time. In \LangVarReg{}, the
+statement reads \code{x} and \code{w} and writes \code{z} all at once.
+Neither \code{x} nor \code{w} is live after it, so \code{z} may share
+a register with either of them (section~\ref{sec:build-interference}).
+In the running example, the allocator gives \code{z} the register of
+\code{w}. Whether allocating on the instructions would lose this
+opportunity depends on the architecture, as we explain at the end of
+this section.
+
+Selecting instructions first has advantages of its own. The allocator
+then sees the program as it will run, so nothing needs to be lowered
+for its sake, whereas allocating first requires lowering the calls
+beforehand and checking that every other statement meets the
+conditions of section~\ref{sec:what-stays-high-level}. Also, when
+instruction selection translates a statement into several
+instructions that pass an intermediate result from one to the next,
+that result can be held in a fresh variable, which the allocator
+places like any other. When we allocate first, such intermediate
+results go through the reserved registers instead. Reserving
+registers is not a cost of allocating first, however, because
+selecting first needs them too: once some variables are spilled to
+the stack, an instruction may have more memory operands than the
+architecture allows, and a reserved register is needed to repair it.
+(The \code{patch\_instructions} pass of earlier editions used
+\code{rax} for this purpose.)
 
 \begin{arch}[subsubsection]{x86}
 The \code{addq} instruction of x86 adds
@@ -8469,24 +8510,26 @@ particular registers. The statements of later chapters, such as
 comparisons, conditional jumps, function references, and the
 accesses to tuples, meet the three conditions, so they stay high
 level until instruction selection.
+\fi}
 
 \begin{tcolorbox}[title=Allocating before instruction selection: precedent]
 Most compilers allocate registers after instruction selection. In
 the textbook compilers of \citet{Appel:2003fk}, for example, the
 register allocator works on \code{Assem} instructions that still
-refer to temporaries. Such compilers usually express the
-two-address form of x86 as a property of the instruction rather than
-as an extra move: in LLVM, the destination of an x86 \code{add} is
-\emph{tied} to its first operand,
-% TODO cite: LLVM documentation of tied operands (TableGen
-% Constraints = "$src1 = $dst") in the code generator guide.
-and in the Go compiler, such an operation is marked
-\code{resultInArg0}.
-% TODO cite: Go compiler, cmd/compile/internal/ssa/_gen/AMD64Ops.go
-% (resultInArg0).
-The allocator then knows that the destination and the first operand
-should share a register, which is the information that move biasing
-gives our allocator (section~\ref{sec:move-biasing}).
+refer to temporaries, and \citet{Cooper:2011aa} likewise place
+register allocation after instruction selection. Such compilers
+record the two-address form of x86 as a property of the instruction:
+its destination must be the same register as one of its operands.
+LLVM, just before register allocation, rewrites each instruction that
+stands for a two-address instruction into a move followed by the
+two-address instruction, in its \code{TwoAddressInstructionPass}
+\citep{LLVM:2026aa}. GCC describes such instructions with
+\emph{matching constraints}~\citep{GCC:2026aa}, and the Go compiler
+marks an operation such as the x86 \code{SUBQ} with
+\code{resultInArg0}~\citep{Go:2026aa}. The allocator then tries to
+give the destination and that operand the same register, so that no
+move is needed, which is the job that move biasing does in our
+allocator (section~\ref{sec:move-biasing}).
 %
 Allocating registers on an intermediate language, before instruction
 selection, also has a long history: in the MIPS compilers, the
@@ -8494,7 +8537,7 @@ priority-based coloring allocator of \citet{Chow:1984ys} is the last
 phase of the global optimizer, which works on the intermediate
 language Ucode~\citep{Chow:1988}.
 \end{tcolorbox}
-\fi}
+
 
 \section{Liveness Analysis}
 \label{sec:liveness-analysis-Lvar}
