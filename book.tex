@@ -2937,8 +2937,8 @@ main:
     subq $16, %rsp
     movq $-10, -8(%rbp)
     movq $52, -16(%rbp)
-    movq -8(%rbp), %rax
-    addq %rax, -16(%rbp)
+    movq -8(%rbp), %r10
+    addq %r10, -16(%rbp)
     movq -16(%rbp), %rdi
     callq print_int
     addq $16, %rsp
@@ -3021,11 +3021,11 @@ The first instruction after the prelude,
 \code{-8(\%rbp)}. The next three instructions compute \code{52 + x}
 in the temporary variable at \code{-16(\%rbp)}:
 \code{movq \$52, -16(\%rbp)} stores $52$ there, and
-\code{addq \%rax, -16(\%rbp)} adds \code{x} to it, giving $42$. The
+\code{addq \%r10, -16(\%rbp)} adds \code{x} to it, giving $42$. The
 \code{addq} cannot read \code{x} from \code{-8(\%rbp)} directly,
 because an x86 instruction can access at most one memory location, so
-\code{movq -8(\%rbp), \%rax} first moves \code{x} into the register
-\code{rax}. Finally, \code{movq -16(\%rbp), \%rdi} moves $42$ into
+\code{movq -8(\%rbp), \%r10} first moves \code{x} into the register
+\code{r10}. Finally, \code{movq -16(\%rbp), \%rdi} moves $42$ into
 \code{rdi}, the register that holds the first argument of a procedure,
 and \code{callq print\_int} prints it.
 \fi}
@@ -5361,8 +5361,9 @@ operation, on the left side.  (Let $\Src_1$ and $\Src_2$ be the
 translations of $\Atm_1$ and $\Atm_2$, respectively.)  There is an
 \key{addq} instruction in x86, but it performs an in-place update.
 %
-So, we could move $\Src_1$ into the \code{rax} register, then add
-$\Src_2$ to \code{rax}, and then finally move \code{rax} into \itm{var}.
+So, we could move $\Src_1$ into a register, such as \code{r10}, then
+add $\Src_2$ to \code{r10}, and then finally move \code{r10} into
+\itm{var}.
 \begin{transformation}
 {\if\edition\racketEd
 \begin{lstlisting}
@@ -5376,9 +5377,9 @@ $\Src_2$ to \code{rax}, and then finally move \code{rax} into \itm{var}.
 \fi}
 \compilesto
 \begin{lstlisting}
-movq |$\Src_1$|, %rax
-addq |$\Src_2$|, %rax
-movq %rax, |$\itm{var}$|
+movq |$\Src_1$|, %r10
+addq |$\Src_2$|, %r10
+movq %r10, |$\itm{var}$|
 \end{lstlisting}
 \end{transformation}
 %
@@ -5437,21 +5438,24 @@ every home is a stack location, so the instructions above often break
 the first rule: \code{movq} $\Src_1$\code{,} $\itm{var}$ accesses
 memory twice if $\Atm_1$ is a variable. Because the homes are known,
 \code{select\_instructions} sees which arguments are memory accesses,
-and it moves one of them through the register \key{rax}, which holds
-no variable. A move from one stack location to another, such as
-\code{movq -8(\%rbp), -16(\%rbp)}, becomes a move into \key{rax}
+and it moves one of them through the register \key{r10}, a
+\emph{scratch register}\index{subject}{scratch register} that holds
+no variable. (We do not use \key{rax}, because starting in
+chapter~\ref{ch:register-allocation-Lvar}, \key{rax} may hold a
+variable.) A move from one stack location to another, such as
+\code{movq -8(\%rbp), -16(\%rbp)}, becomes a move into \key{r10}
 followed by a move out of it.
 \begin{lstlisting}
-   movq -8(%rbp), %rax
-   movq %rax, -16(%rbp)
+   movq -8(%rbp), %r10
+   movq %r10, -16(%rbp)
 \end{lstlisting}
 Likewise, an \key{addq} whose two arguments would be memory accesses
-first moves its source into \key{rax}, as in
-\code{movq -8(\%rbp), \%rax} followed by \code{addq \%rax, -16(\%rbp)}.
+first moves its source into \key{r10}, as in
+\code{movq -8(\%rbp), \%r10} followed by \code{addq \%r10, -16(\%rbp)}.
 If $\itm{var}$ and $\Atm_1$ are different variables, both on the
 stack, we use the first translation above, which computes the sum in
-\key{rax} and then moves it to $\itm{var}$, because it accesses memory
-less often than moving $\Src_1$ to $\itm{var}$ through \key{rax} and
+\key{r10} and then moves it to $\itm{var}$, because it accesses memory
+less often than moving $\Src_1$ to $\itm{var}$ through \key{r10} and
 then adding $\Src_2$ to $\itm{var}$.
 
 The rule for immediates also needs care.
@@ -5462,11 +5466,11 @@ they are operands of an arithmetic operation
 (section~\ref{sec:remove-complex-opera-Lvar}), the case that remains is
 a \key{movq} of such a constant to memory. For example, in \code{(let ([y 3000000000]) y)}, the constant does not fit
 in $32$ bits, and the home of \code{y} is \code{-8(\%rbp)}, so the
-constant goes through \key{rax}, as follows.
+constant goes through \key{r10}, as follows.
 % listing: racket var x86 '(let ([y 3000000000]) y)' select-instructions --lines=11-13 --reindent=3
 \begin{lstlisting}
-   movq $3000000000, %rax
-   movq %rax, -8(%rbp)
+   movq $3000000000, %r10
+   movq %r10, -8(%rbp)
    movq -8(%rbp), %rax
 \end{lstlisting}
 \fi}
@@ -5478,11 +5482,11 @@ they are operands of an arithmetic operation
 a \key{movq} of such a constant to memory. For example, in
 \code{x = 3000000000}, the constant does not fit in $32$
 bits, and the home of \code{x} is \code{-8(\%rbp)}, so the constant
-goes through \key{rax}, as follows.
+goes through \key{r10}, as follows.
 % listing: python var x86 'x = 3000000000' select_instructions --lines=6-7 --dedent=1
 \begin{lstlisting}
-   movq $3000000000, %rax
-   movq %rax, -8(%rbp)
+   movq $3000000000, %r10
+   movq %r10, -8(%rbp)
 \end{lstlisting}
 \fi}
 
@@ -5506,15 +5510,15 @@ We return to the following example.\\
 \end{minipage}\\
 The \code{select\_instructions}
 pass translates it into the following instructions, in which the
-move of \code{a} to \code{b} goes through \key{rax} because both are
+move of \code{a} to \code{b} goes through \key{r10} because both are
 on the stack.\\
 \begin{minipage}{0.5\textwidth}
 {\if\edition\racketEd
 % listing: racket var x86 tests/var_test_20.rkt select-instructions --lines=11-15 --reindent=3
 \begin{lstlisting}
    movq $42, -8(%rbp)
-   movq -8(%rbp), %rax
-   movq %rax, -16(%rbp)
+   movq -8(%rbp), %r10
+   movq %r10, -16(%rbp)
    movq -16(%rbp), %rax
    jmp conclusion
 \end{lstlisting}
@@ -5523,8 +5527,8 @@ on the stack.\\
 % listing: python var x86 tests/var/eg20.py select_instructions --lines=6-10 --dedent=1
 \begin{lstlisting}
    movq $42, -8(%rbp)
-   movq -8(%rbp), %rax
-   movq %rax, -16(%rbp)
+   movq -8(%rbp), %r10
+   movq %r10, -16(%rbp)
    movq -16(%rbp), %rdi
    callq print_int
 \end{lstlisting}
@@ -7510,6 +7514,22 @@ registers, in this order.
    rdi rsi rdx rcx r8 r9
 \end{lstlisting}
 The register \code{rax} is used for the return value of a function.
+The following table gives the role of each register in our
+compilers, including the roles that later sections and chapters give
+to the registers that are not allocated to variables.
+\begin{center}
+\begin{tabular}{llp{0.56\textwidth}}
+  \textbf{Registers} & \textbf{Saved by} & \textbf{Role} \\ \hline
+  \code{rax} & caller & return value; variables \\
+  \code{rdi rsi rdx rcx r8 r9} & caller & arguments; variables \\
+  \code{r10} & caller & scratch (section~\ref{sec:select-Lvar}); target of a tail call (chapter~\ref{ch:Lfun}) \\
+  \code{r11} & caller & scratch (section~\ref{sec:select-Lvar}); address of a tuple (chapter~\ref{ch:Lvec}) \\
+  \code{rbx r12 r13 r14} & callee & variables \\
+  \code{r15} & callee & root stack pointer (chapter~\ref{ch:Lvec}) \\
+  \code{rbp} & callee & frame pointer \\
+  \code{rsp} & callee & stack pointer \\
+\end{tabular}
+\end{center}
 
 Returning to the example in
 figure~\ref{fig:example-calling-conventions}, let us analyze the
@@ -7633,6 +7653,24 @@ eight registers, in this order.
 \end{lstlisting}
 The registers \code{a0} and \code{a1} are used for the return value of
 a function.
+The following table gives the role of each register in our
+compilers, including the roles that later sections and chapters give
+to the registers that are not allocated to variables.
+\begin{center}
+\begin{tabular}{llp{0.56\textwidth}}
+  \textbf{Registers} & \textbf{Saved by} & \textbf{Role} \\ \hline
+  \code{a0}--\code{a7} & caller & arguments (\code{a0} also the return value); variables \\
+  \code{t0} & caller & scratch (section~\ref{sec:select-Lvar}); target of a tail call (chapter~\ref{ch:Lfun}) \\
+  \code{t1} & caller & scratch (section~\ref{sec:select-Lvar}) \\
+  \code{t2} & caller & scratch (section~\ref{sec:select-Lvar}); address of a global variable that is stored to (chapter~\ref{ch:Lvec}) \\
+  \code{t3}--\code{t6} & caller & variables \\
+  \code{ra} & caller & return address \\
+  \code{s1}--\code{s10} & callee & variables \\
+  \code{s11} & callee & root stack pointer (chapter~\ref{ch:Lvec}) \\
+  \code{fp} (\code{s0}) & callee & frame pointer \\
+  \code{sp} & callee & stack pointer \\
+\end{tabular}
+\end{center}
 
 Returning to the example in
 figure~\ref{riscv-fig:example-calling-conventions}, let us analyze the
@@ -7769,6 +7807,27 @@ it, and a function that makes calls must save it
 (section~\ref{sec:x86-arm}). The register \code{x18} is the
 \emph{platform register}, which some operating systems, such as
 Apple's, reserve for their own use, so our compilers never use it.
+The following table gives the role of each register in our
+compilers, including the roles that later sections and chapters give
+to the registers that are not allocated to variables.
+\begin{center}
+\begin{tabular}{llp{0.56\textwidth}}
+  \textbf{Registers} & \textbf{Saved by} & \textbf{Role} \\ \hline
+  \code{x0}--\code{x7} & caller & arguments (\code{x0} also the return value); variables \\
+  \code{x8} & caller & variables \\
+  \code{x9} & caller & scratch (section~\ref{sec:select-Lvar}); target of a tail call (chapter~\ref{ch:Lfun}) \\
+  \code{x10} & caller & scratch (section~\ref{sec:select-Lvar}) \\
+  \code{x11}--\code{x15} & caller & variables \\
+  \code{x16} & caller & address of a global variable (chapter~\ref{ch:Lvec}) \\
+  \code{x17} & caller & address of a stack location out of reach of an offset, and a frame size too big for an immediate (section~\ref{sec:select-Lvar}) \\
+  \code{x18} & & platform register; not used \\
+  \code{x19}--\code{x27} & callee & variables \\
+  \code{x28} & callee & root stack pointer (chapter~\ref{ch:Lvec}) \\
+  \code{x29} & callee & frame pointer \\
+  \code{x30} & & return address (link register) \\
+  \code{sp} & callee & stack pointer \\
+\end{tabular}
+\end{center}
 
 Returning to the example in
 figure~\ref{arm-fig:example-calling-conventions}, let us analyze the
@@ -8353,8 +8412,8 @@ The arithmetic of \racket{\LangCVar{}}\python{\LangVar{}} meets these
 conditions (section~\ref{sec:select-reg-alloc}).
 \racket{The \code{return} statement also stays high level. Instruction
 selection computes its value in the return register, which may
-overwrite an allocated register on RISC-V and ARM, but no variable is
-live after a \code{return}.}
+overwrite an allocated register, but no variable is live after a
+\code{return}.}
 Calls do not meet condition 3, because a call overwrites the
 caller-saved registers, and their arguments and results must be in
 particular registers. The statements of later chapters, such as
@@ -9098,17 +9157,21 @@ register allocation. In particular, we recommend the following
 correspondence, with $k=11$.
 \begin{lstlisting}
   0: rcx, 1: rdx, 2: rsi, 3: rdi, 4: r8, 5: r9,
-  6: r10, 7: rbx, 8: r12, 9: r13, 10: r14
+  6: rax, 7: rbx, 8: r12, 9: r13, 10: r14
 \end{lstlisting}
 The integers $k$ and larger correspond to stack locations. The
 registers that are not used for register allocation, such as
-\code{rax}, are assigned to negative integers. In particular, we
-recommend the following correspondence. The registers \code{rax} and
+\code{r10}, are assigned to negative integers. In particular, we
+recommend the following correspondence. The registers \code{r10} and
 \code{r11} are not used for register allocation because they are the
-scratch registers of instruction selection, and \code{r15} because it
-is reserved for chapter~\ref{ch:Lvec}.
+scratch registers of instruction selection
+(section~\ref{sec:select-Lvar}); \code{r11} also holds the address of
+a tuple (chapter~\ref{ch:Lvec}), and \code{r10} the target of a tail
+call (chapter~\ref{ch:Lfun}). The register \code{r15} holds the root
+stack pointer (chapter~\ref{ch:Lvec}), and \code{rsp} and \code{rbp}
+hold the stack pointer and the frame pointer.
 \begin{lstlisting}
-  -1: rax, -2: rsp, -3: rbp, -4: r11, -5: r15
+  -1: r10, -2: rsp, -3: rbp, -4: r11, -5: r15
 \end{lstlisting}
 \end{arch}
 \begin{arch}[paragraph]{riscv}
@@ -9139,9 +9202,13 @@ registers that are not used for register allocation, such as
 \code{t0}, are assigned to negative integers. In particular, we
 recommend the following correspondence. The registers \code{t0},
 \code{t1}, and \code{t2} are not used for register allocation because
-they are the scratch registers of instruction selection, and
-\code{s11} because it is reserved for
-chapter~\ref{ch:Lvec}.
+they are the scratch registers of instruction selection
+(section~\ref{sec:select-Lvar}); \code{t2} also holds the address of a
+global variable that is stored to (chapter~\ref{ch:Lvec}), and
+\code{t0} the target of a tail call (chapter~\ref{ch:Lfun}). The
+register \code{s11} holds the root stack pointer
+(chapter~\ref{ch:Lvec}), and \code{sp} and \code{fp} hold the stack
+pointer and the frame pointer.
 \begin{lstlisting}
   -1: t0, -2: sp, -3: fp, -4: t1, -5: s11, -6: t2
 \end{lstlisting}
@@ -9175,7 +9242,9 @@ registers that are not used for register allocation, such as
 \code{x9}, are assigned to negative integers. In particular, we
 recommend the following correspondence. The registers \code{x9} and
 \code{x10} are not used for register allocation because they are the
-scratch registers of instruction selection. The registers \code{x16}
+scratch registers of instruction selection
+(section~\ref{sec:select-Lvar}); \code{x9} also holds the target of a
+tail call (chapter~\ref{ch:Lfun}). The registers \code{x16}
 and \code{x17} hold addresses: \code{x16} the address of a global
 variable (chapter~\ref{ch:Lvec}) and \code{x17} the address of a
 stack location that is out of reach of an \code{ldr} or \code{str}
@@ -9183,8 +9252,8 @@ offset (section~\ref{sec:select-Lvar}). They suit this purpose
 because the calling convention already lets a linker insert code that
 overwrites them between a call and the function it calls. The
 register \code{x18} is the platform register
-(section~\ref{sec:calling-conventions}), \code{x28} is reserved for
-chapter~\ref{ch:Lvec}, and \code{x29}, \code{x30}, and \code{sp} hold
+(section~\ref{sec:calling-conventions}), \code{x28} holds the root
+stack pointer (chapter~\ref{ch:Lvec}), and \code{x29}, \code{x30}, and \code{sp} hold
 the frame pointer, the return address, and the stack pointer.
 \begin{lstlisting}
   -1: x9, -2: sp, -3: x29, -4: x10, -5: x28,
@@ -10843,9 +10912,11 @@ and the move disappears.
 \begin{arch}[subsection]{x86}
 In this program, \racket{\code{x.1}}\python{\code{x}} gets the callee-saved register \code{rbx},
 and without move biasing \racket{\code{z.3}}\python{\code{z}} gets color $1$, which is
-\code{rdx}. The following listings show the code without move biasing
-on the left and with move biasing on the right, without the prelude
-and conclusion, which are the same in both.
+\code{rdx}. With move biasing, \racket{\code{y.2}}\python{\code{y}}
+also gets \code{rax}, the register that it is moved from, so the move
+after the second call disappears as well. The following listings show
+the code without move biasing on the left and with move biasing on the
+right, without the prelude and conclusion, which are the same in both.
 \begin{center}
 \begin{tabular}{ll}
 \begin{minipage}[t]{0.4\textwidth}
@@ -10879,26 +10950,23 @@ callq print_int
 &
 \begin{minipage}[t]{0.4\textwidth}
 \if\edition\racketEd
-% listing: racket reg_int x86 '(let ([x (read)]) (let ([y (read)]) (let ([z x]) (+ z y))))' select-instructions --lines=12-18 --reindent=0
+% listing: racket reg_int x86 '(let ([x (read)]) (let ([y (read)]) (let ([z x]) (+ z y))))' select-instructions --lines=12-16 --reindent=0
 \begin{lstlisting}
 callq read_int
 movq %rax, %rbx
 callq read_int
-movq %rax, %rcx
-movq %rbx, %rax
-addq %rcx, %rax
+addq %rbx, %rax
 jmp conclusion
 \end{lstlisting}
 \fi
 \if\edition\pythonEd
-% listing: python reg x86 'x = input_int()\ny = input_int()\nz = x\nprint(z + y)' select_instructions --input=1,2 --lines=7-13 --dedent=4
+% listing: python reg x86 'x = input_int()\ny = input_int()\nz = x\nprint(z + y)' select_instructions --input=1,2 --lines=7-12 --dedent=4
 \begin{lstlisting}
 callq read_int
 movq %rax, %rbx
 callq read_int
-movq %rax, %rcx
-addq %rbx, %rcx
-movq %rcx, %rdi
+movq %rbx, %rdi
+addq %rax, %rdi
 callq print_int
 \end{lstlisting}
 \fi
@@ -10959,8 +11027,8 @@ With move biasing, the allocator first colors \code{x}, because
 \code{x} and \code{y} are equally saturated and \code{x} comes first
 by name. It is move related to \code{\%rdi}, whose color is $3$, so
 \code{x} gets color $3$. Then \code{y} is move related to \code{x}
-(color $3$) and to \code{\%rax}, which is not an allocatable register
-and has a negative color, so \code{y} also gets color $3$. With
+(color $3$) and to \code{\%rax} (color $6$), and it takes the smaller
+color, so \code{y} also gets color $3$. With
 \code{x} and \code{y} in \code{rdi}, the code becomes
 % listing: python reg x86 'y = input_int()\nx = y + 10\nprint(x)' select_instructions --input=1,2 --lines=5-8 --dedent=4
 \begin{lstlisting}
@@ -12288,7 +12356,7 @@ approach of encoding Booleans as integers, with \code{True} as $1$ and
 \newcommand{\GrammarXIfRacket}{
 \begin{array}{lcl}
   \itm{bytereg} &::=& \key{ah} \MID \key{al} \MID \key{bh} \MID \key{bl}
-    \MID \key{ch} \MID \key{cl} \MID \key{dh} \MID \key{dl} \\
+    \MID \key{ch} \MID \key{cl} \MID \key{dh} \MID \key{dl} \MID \key{r10b} \\
 \Dst &::=& \key{\%}\itm{bytereg}\\
 \itm{cc} & ::= & \key{e} \MID \key{ne} \MID \key{l} \MID \key{le} \MID \key{g} \MID \key{ge} \\
 \Instr &::=& \key{xorq}~\Src\key{,}~\Dst
@@ -12301,7 +12369,7 @@ approach of encoding Booleans as integers, with \code{True} as $1$ and
 \newcommand{\GrammarXIfPython}{
 \begin{array}{lcl}
   \itm{bytereg} &::=& \key{ah} \MID \key{al} \MID \key{bh} \MID \key{bl}
-    \MID \key{ch} \MID \key{cl} \MID \key{dh} \MID \key{dl} \\
+    \MID \key{ch} \MID \key{cl} \MID \key{dh} \MID \key{dl} \MID \key{r10b} \\
 \Dst &::=& \key{\%}\itm{bytereg}\\
 \itm{cc} & ::= & \key{e} \MID \key{ne} \MID \key{l} \MID \key{le} \MID \key{g} \MID \key{ge} \\
 \Instr &::=& \key{xorq}~\Src\key{,}~\Dst
@@ -12315,7 +12383,7 @@ approach of encoding Booleans as integers, with \code{True} as $1$ and
 \newcommand{\ASTXIfRacket}{
 \begin{array}{lcl}
 \itm{bytereg} &::=& \key{ah} \MID \key{al} \MID \key{bh} \MID \key{bl}
-    \MID \key{ch} \MID \key{cl} \MID \key{dh} \MID \key{dl} \\
+    \MID \key{ch} \MID \key{cl} \MID \key{dh} \MID \key{dl} \MID \key{r10b} \\
 \Dst &::=&  \BYTEREG{\itm{bytereg}} \\
 \itm{cc} & ::= & \key{e} \MID \key{l} \MID \key{le} \MID \key{g} \MID \key{ge} \\
 \Instr &::=& \BININSTR{\code{xorq}}{\Src}{\Dst}
@@ -12328,7 +12396,7 @@ approach of encoding Booleans as integers, with \code{True} as $1$ and
 \newcommand{\ASTXIfPython}{
 \begin{array}{lcl}
 \itm{bytereg} &::=& \skey{ah} \MID \skey{al} \MID \skey{bh} \MID \skey{bl}
-    \MID \skey{ch} \MID \skey{cl} \MID \skey{dh} \MID \skey{dl} \\
+    \MID \skey{ch} \MID \skey{cl} \MID \skey{dh} \MID \skey{dl} \MID \skey{r10b} \\
 \Dst &::=&  \gray{\REG{\Reg} \MID \DEREF{\Reg}{\Int}} 
      \MID \BYTEREG{\itm{bytereg}} \\
 \Src &::=&  \gray{\IMM{\Int} \MID \Dst} \\
@@ -12459,7 +12527,10 @@ for less-or-equal, \key{g} for greater, \key{ge} for greater-or-equal.
 The \key{set} instruction has a quirk in that its destination argument
 must be a single-byte register, such as \code{al} (\code{l} for lower bits) or
 \code{ah} (\code{h} for higher bits), which are part of the \code{rax}
-register.  Thankfully, the \key{movzbq} instruction can be used to
+register, or \code{r10b}, the lowest byte of \code{r10}. We use
+\code{r10b}, because \code{r10} is the scratch register of
+section~\ref{sec:select-Lvar}, whereas \code{rax} may hold a
+variable. Thankfully, the \key{movzbq} instruction can be used to
 move from a single-byte register to a normal 64-bit register.  The
 abstract syntax for the \code{set} instruction differs from the
 concrete syntax in that it separates the instruction name from the
@@ -13023,8 +13094,8 @@ example would be as follows:
 \begin{minipage}{0.96\textwidth}
 \begin{lstlisting}
  cmpq $1, x
- setl %al
- movzbq %al, tmp
+ setl %r10b
+ movzbq %r10b, tmp
  cmpq $1, tmp
  je then_branch_1
  jmp else_branch_1
@@ -14169,8 +14240,8 @@ block.4:
     goto block.2
 start:
     %rax = input_int()
-    %rcx = %rax
-    if %rcx == 1:
+    %rax = %rax
+    if %rax == 1:
       goto block.3
     else:
       goto block.4
@@ -14179,10 +14250,9 @@ start:
 The variable \code{tmp.1} is placed in \code{rdi} because it is moved
 to \code{rdi}, the argument register of \code{print}, and move biasing
 (section~\ref{sec:move-biasing}) gives a variable the register of a
-location it is moved to or from. The variable \code{tmp.0} is moved
-from \code{rax}, but \code{rax} is not available for variables
-(section~\ref{sec:graph-coloring}), so \code{tmp.0} gets \code{rcx},
-the register with the lowest color.
+location it is moved to or from. Likewise, the variable \code{tmp.0}
+is moved from \code{rax}, so it gets \code{rax}, and the move
+\code{\%rax = \%rax} needs no instruction.
 \end{arch}
 \begin{arch}[paragraph]{riscv}
 \begin{transformation}
@@ -14434,16 +14504,16 @@ block.2:
     return 42;
 start:
     %rax = (read);
-    %rcx = %rax;
-    if (eq? %rcx 1)
+    %rax = %rax;
+    if (eq? %rax 1)
        goto block.2;
     else
        goto block.3;
 \end{lstlisting}
 \end{transformation}
-The variable \code{tmp.1} is moved from \code{rax}, but \code{rax} is
-not available for variables (section~\ref{sec:graph-coloring}), so
-\code{tmp.1} gets \code{rcx}, the register with the lowest color.
+The variable \code{tmp.1} is moved from \code{rax}, so move biasing
+(section~\ref{sec:move-biasing}) gives it \code{rax}, and the move
+\code{\%rax = \%rax;} needs no instruction.
 \end{arch}
 \begin{arch}[paragraph]{riscv}
 \begin{transformation}
@@ -14602,8 +14672,8 @@ $\Rightarrow$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
 cmpq |$\Src_2$|, |$\Src_1$|
-sete %al
-movzbq %al, |$\Var$|
+sete %r10b
+movzbq %r10b, |$\Var$|
 \end{lstlisting}
 \end{minipage}
 \end{tabular}  \\
@@ -14615,12 +14685,12 @@ These instructions have restrictions on their arguments, which
 section~\ref{sec:select-Lvar}. As usual, \key{cmpq} may have at most
 one memory reference. The second argument of \key{cmpq} must not be
 an immediate, so if $\Atm_1$ is an integer, or if $\Src_1$ and
-$\Src_2$ are both on the stack, we first move $\Src_1$ into \key{rax}
-and then compare \key{rax} with $\Src_2$. (If you implemented the
+$\Src_2$ are both on the stack, we first move $\Src_1$ into \key{r10}
+and then compare \key{r10} with $\Src_2$. (If you implemented the
 partial evaluator of section~\ref{sec:pe-Lvar} and update it for
 \LangIf{}, a comparison of two integers does not arise.) The second
 argument of \key{movzbq} must be a register, so if $\Var$ is on the
-stack, the \key{movzbq} writes to \key{rax}, which is then moved to
+stack, the \key{movzbq} writes to \key{r10}, which is then moved to
 $\Var$.
 {\if\edition\pythonEd\pythonColor
 For example, in the program
@@ -14632,20 +14702,20 @@ b = x == y
 c = not a
 print(1 if (a if b else c) else 0)
 \end{lstlisting}
-register allocation places \code{x} in \code{rbx}, \code{a} in
-\code{rcx}, \code{y} and \code{b} in \code{rdx}, and \code{c} in
-\code{rsi}, and \code{select\_instructions} translates the
+register allocation places \code{x} in \code{rbx}, \code{y} and
+\code{b} in \code{rax}, \code{a} in \code{rcx}, and \code{c} in
+\code{rdx}, and \code{select\_instructions} translates the
 assignments to \code{a}, \code{b}, and \code{c} as follows.
-% listing: python cond x86 'x = input_int()\ny = input_int()\na = x <= y\nb = x == y\nc = not a\nprint(1 if (a if b else c) else 0)' select_instructions --input=1,2 --lines=35-42 --dedent=4
+% listing: python cond x86 'x = input_int()\ny = input_int()\na = x <= y\nb = x == y\nc = not a\nprint(1 if (a if b else c) else 0)' select_instructions --input=1,2 --lines=34-41 --dedent=4
 \begin{lstlisting}
-cmpq %rdx, %rbx
-setle %al
-movzbq %al, %rcx
-cmpq %rdx, %rbx
-sete %al
-movzbq %al, %rdx
-movq %rcx, %rsi
-xorq $1, %rsi
+cmpq %rax, %rbx
+setle %r10b
+movzbq %r10b, %rcx
+cmpq %rax, %rbx
+sete %r10b
+movzbq %r10b, %rax
+movq %rcx, %rdx
+xorq $1, %rdx
 \end{lstlisting}
 % Generated by python-compiler 3ea1774 cond_x86.ConditionalsX86.
 \fi}
@@ -14659,20 +14729,20 @@ For example, in the program
         (let ([c (not a)])
           (if (if b a c) 1 0))))))
 \end{lstlisting}
-register allocation places \code{x.1} in \code{rbx}, \code{a.3} in
-\code{rcx}, \code{y.2} and \code{b.4} in \code{rdx}, and \code{c.5} in
-\code{rsi}, and \code{select\_instructions} translates the
+register allocation places \code{x.1} in \code{rbx}, \code{y.2} and
+\code{b.4} in \code{rax}, \code{a.3} in \code{rcx}, and \code{c.5} in
+\code{rdx}, and \code{select\_instructions} translates the
 assignments to \code{a.3}, \code{b.4}, and \code{c.5} as follows.
-% listing: racket cond x86 '(let ([x (read)]) (let ([y (read)]) (let ([a (<= x y)]) (let ([b (eq? x y)]) (let ([c (not a)]) (if (if b a c) 1 0))))))' select-instructions --lines=38-45 --reindent=0
+% listing: racket cond x86 '(let ([x (read)]) (let ([y (read)]) (let ([a (<= x y)]) (let ([b (eq? x y)]) (let ([c (not a)]) (if (if b a c) 1 0))))))' select-instructions --lines=37-44 --reindent=0
 \begin{lstlisting}
-cmpq %rdx, %rbx
-setle %al
-movzbq %al, %rcx
-cmpq %rdx, %rbx
-sete %al
-movzbq %al, %rdx
-movq %rcx, %rsi
-xorq $1, %rsi
+cmpq %rax, %rbx
+setle %r10b
+movzbq %r10b, %rcx
+cmpq %rax, %rbx
+sete %r10b
+movzbq %r10b, %rax
+movq %rcx, %rdx
+xorq $1, %rdx
 \end{lstlisting}
 % Generated by course-compiler 54d6f70 (cond-passes of x86.rkt).
 \fi}
@@ -14770,8 +14840,7 @@ block.2:
 
 start:
     callq read_int
-    movq %rax, %rcx
-    cmpq $1, %rcx
+    cmpq $1, %rax
     je block.2
     jmp block.3
 
@@ -14836,8 +14905,7 @@ block.4:
 .align 16
 start:
     callq read_int
-    movq %rax, %rcx
-    cmpq $1, %rcx
+    cmpq $1, %rax
     je block.3
     jmp block.4
 
@@ -14861,8 +14929,8 @@ conclusion:
   \caption{Example compilation of an \key{if} expression to x86, showing
   the results of \code{explicate\_control} and of
   \code{select\_instructions}\racket{ (after register allocation has
-    placed \code{tmp.1} in \code{rcx})}\python{ (after register allocation has
-    placed \code{tmp.0} in \code{rcx} and \code{tmp.1} in
+    placed \code{tmp.1} in \code{rax})}\python{ (after register allocation has
+    placed \code{tmp.0} in \code{rax} and \code{tmp.1} in
     \code{rdi})}, which is the final x86 assembly code.}
 \label{fig:if-example-x86}
 \end{figure}
@@ -20395,17 +20463,17 @@ to hold the address, and because the allocator never places a
 variable in \code{r11}. The store then reads two values that may be
 in memory, the address and $\itm{rhs}'$. An instruction can have at
 most one memory operand, so if $\itm{rhs}'$ is also on the stack, it
-goes through \code{rax}, as in section~\ref{sec:select-Lvar}:
+goes through \code{r10}, as in section~\ref{sec:select-Lvar}:
 \begin{lstlisting}
    movq -8(%r15), %r11
-   movq -16(%rbp), %rax
-   movq %rax, 8(%r11)
+   movq -16(%rbp), %r10
+   movq %r10, 8(%r11)
 \end{lstlisting}
-This is why the address goes in \code{r11} rather than \code{rax}:
+This is why the address goes in \code{r11} rather than \code{r10}:
 both values must be in registers at the same time. In the running
 example, the spilled \racket{\code{vecinit.5}}\python{\code{init.3}}
-is stored with \code{movq -8(\%r15), \%rax} and
-\code{movq \%rax, 8(\%rcx)}.
+is stored with \code{movq -8(\%r15), \%r10} and
+\code{movq \%r10, 8(\%rcx)}.
 
 
 The \racket{\code{vector-length}}\python{\code{len}} operation should
@@ -20474,10 +20542,10 @@ moment and then changes the \code{free\_ptr(\%rip)} argument to
 The bit of the pointer mask for the element at index $i$ is bit
 $7+i$ of the tag, so if an element at index $24$ or higher is a
 tuple, the tag does not fit in 32 bits. Then the tag goes through
-\code{rax}, as in section~\ref{sec:select-Lvar}. For example, if only
+\code{r10}, as in section~\ref{sec:select-Lvar}. For example, if only
 the element at index $24$ of a tuple of length $25$ is a tuple, the
 tag is $2^{31} + 2 \cdot 25 + 1 = 2147483699$, and its move becomes
-\code{movq \$2147483699, \%rax} followed by \code{movq \%rax, 0(}$p$\code{)}.
+\code{movq \$2147483699, \%r10} followed by \code{movq \%r10, 0(}$p$\code{)}.
 
 The \code{collect} form is compiled to a call to the \code{collect}
 function in the runtime. The arguments to \code{collect} are (1) the
@@ -20520,8 +20588,8 @@ $\Rightarrow$
 \begin{minipage}{0.4\textwidth}
 \begin{lstlisting}
 cmpq |$\Src_2$|, |$\Src_1$|
-sete %al
-movzbq %al, |$\Var$|
+sete %r10b
+movzbq %r10b, |$\Var$|
 \end{lstlisting}
 \end{minipage}
 \end{tabular}
@@ -20656,8 +20724,8 @@ block.15:
     movq free_ptr(%rip), %rcx
     addq $16, free_ptr(%rip)
     movq $131, 0(%rcx)
-    movq -8(%r15), %rax
-    movq %rax, 8(%rcx)
+    movq -8(%r15), %r10
+    movq %r10, 8(%rcx)
     movq $0, %rdx
     movq 8(%rcx), %rcx
     movq 8(%rcx), %rax
@@ -20685,8 +20753,8 @@ block.8:
     movq free_ptr(%rip), %rcx
     addq $16, free_ptr(%rip)
     movq $131, 0(%rcx)
-    movq -8(%r15), %rax
-    movq %rax, 8(%rcx)
+    movq -8(%r15), %r10
+    movq %r10, 8(%rcx)
     movq 8(%rcx), %rcx
     movq 8(%rcx), %rcx
     movq %rcx, %rdi
@@ -23058,11 +23126,11 @@ After \code{cmpq}, the condition \code{b} (below) holds if the second
 operand is less than the first as an unsigned number. So the bounds
 check jumps with \code{jb}, and \code{setb} gives the value of a
 \code{<u} comparison. In the example, the index \code{i} is in
-\code{rcx} and the length in \code{rdx}.\\
+\code{rax} and the length in \code{rcx}.\\
 \begin{minipage}{0.5\textwidth}
-% listing: python arrays x86 'v = [10, 20, 30]\ni = input_int()\nprint(v[i])' select_instructions --input=1,2 --lines=37-39
+% listing: python arrays x86 'v = [10, 20, 30]\ni = input_int()\nprint(v[i])' select_instructions --input=1,2 --lines=35-37
 \begin{lstlisting}
-    cmpq %rdx, %rcx
+    cmpq %rcx, %rax
     jb block.10
     jmp block.11
 \end{lstlisting}
@@ -24084,11 +24152,11 @@ right one, and we should not use \key{callq} to make the tail call
 because that would overwrite the return address. Instead we simply use
 the \key{jmp} instruction. As with the indirect function call, we write
 an \emph{indirect jump}\index{subject}{indirect jump} with a register
-prefixed with an asterisk.  We recommend using \code{rax} to hold the
+prefixed with an asterisk.  We recommend using \code{r10} to hold the
 jump target because the conclusion can overwrite just about everything
 else.
 \begin{lstlisting}
-   jmp *%rax
+   jmp *%r10
 \end{lstlisting}
 \end{arch}
 \begin{arch}[subsection]{riscv}
@@ -25235,16 +25303,16 @@ take the parameters from the first two argument-passing registers. In
 
 The conclusion pops the callee-saved registers that the
 function uses and \code{rbp}, adds to \code{rsp}, and subtracts from
-the root stack pointer \code{r15}. We use \code{rax} as the tail-call
+the root stack pointer \code{r15}. We use \code{r10} as the tail-call
 register because the conclusion does not write it and it is not an
 argument-passing register, so it still holds the target at the jump.
-Another register with these two properties, such as \code{r10}, would
-work equally well. We use \code{rax} simply because it is already
+Another register with these two properties, such as \code{r11}, would
+work equally well. We use \code{r10} simply because it is already
 reserved as a scratch register for instruction selection. For example, the tail call
 \code{tail tmp.0(tmp.1, tmp.2)}, from a function that ends with
 \code{return tail\_sum(n - 1, n + r)}, becomes \code{\%rdi = tmp.1},
-\code{\%rsi = tmp.2}, \code{\%rax = tmp.0}, and
-\code{tail \%rax(\%rdi, \%rsi)}.
+\code{\%rsi = tmp.2}, \code{\%r10 = tmp.0}, and
+\code{tail \%r10(\%rdi, \%rsi)}.
 
 \begin{figure}[tbp]
 % tests/function/add.py: the outputs of explicate_control and
@@ -25528,15 +25596,15 @@ argument-passing registers. In \code{main}, the call becomes
 
 The conclusion pops the callee-saved registers that the
 function uses and \code{rbp}, adds to \code{rsp}, and subtracts from
-the root stack pointer \code{r15}. We use \code{rax} as the tail-call
+the root stack pointer \code{r15}. We use \code{r10} as the tail-call
 register because the conclusion does not write it and it is not an
 argument-passing register, so it still holds the target at the jump.
-Another register with these two properties, such as \code{r10}, would
-work equally well. We use \code{rax} simply because it is already
+Another register with these two properties, such as \code{r11}, would
+work equally well. We use \code{r10} simply because it is already
 reserved as a scratch register for instruction selection. For example,
 in the \code{tail\_sum} function of section~\ref{sec:tail-call}, the
 tail call \code{(tail-call tmp.4 tmp.5 tmp.6)} becomes
-\code{\%rdi = tmp.5;}, \code{\%rsi = tmp.6;}, \code{\%rax = tmp.4;}, and \code{(tail-call \%rax \%rdi \%rsi)}.
+\code{\%rdi = tmp.5;}, \code{\%rsi = tmp.6;}, \code{\%r10 = tmp.4;}, and \code{(tail-call \%r10 \%rdi \%rsi)}.
 
 \begin{figure}[tbp]
 % tests/functions_test_2.rkt: the outputs of explicate-control and
@@ -26062,7 +26130,7 @@ For example, in figure~\ref{fig:add-fun},
 \code{tmp.4 = (fun-ref add.1 2);} becomes
 \code{leaq add.1(\%rip), \%rcx}. The destination of \code{leaq} must be
 a register, so if $\itm{lhs}'$ is a stack location,
-\code{select\_instructions} computes the address in \code{rax} and
+\code{select\_instructions} computes the address in \code{r10} and
 moves it from there.
 
 Regarding function definitions, the parameters are already handled,
@@ -26132,7 +26200,7 @@ For example, in figure~\ref{fig:add-fun}, \code{tmp.0 = \{fun.add\}}
 (the printed form of a \code{FunRef}) becomes
 \code{leaq fun.add(\%rip), \%rcx}. The destination of \code{leaq} must be
 a register, so if $\itm{lhs}'$ is a stack location,
-\code{select\_instructions} computes the address in \code{rax} and
+\code{select\_instructions} computes the address in \code{r10} and
 moves it from there.
 
 Regarding function definitions, the parameters are already handled,
@@ -26178,13 +26246,13 @@ The result is already in \code{rax}, so no move follows the
 For tail calls, the parameter passing is the same as for non-tail
 calls, because \code{lower\_calls} has already moved the arguments into
 the argument-passing registers. It has also moved the function being
-called into the tail-call register \code{rax}
+called into the tail-call register \code{r10}
 (section~\ref{sec:lower-calls-r4}). The tail call then jumps to the
-address in \code{rax} with an indirect jump, \code{jmp *\%rax}. However,
+address in \code{r10} with an indirect jump, \code{jmp *\%r10}. However,
 before the jump we need to pop the current frame to achieve efficient
 tail calls. The instructions that pop the frame are those of the
 conclusion of the function, except for the \code{retq}, so a tail
-call becomes those instructions followed by \code{jmp *\%rax}. For
+call becomes those instructions followed by \code{jmp *\%r10}. For
 example, the recursive call of \code{tail\_sum}
 (section~\ref{sec:tail-call}), in a function with no spills and no
 callee-saved registers, ends as follows:
@@ -26195,9 +26263,9 @@ callee-saved registers, ends as follows:
 % listing: racket functions x86 '(define (tail_sum [n : Integer] [r : Integer]) : Integer (if (eq? n 0) r (tail_sum (- n 1) (+ n r)))) (+ (tail_sum 3 0) 36)' select-instructions --lines=14-16 --reindent=4
 % listing: python functions x86 tests/function/tail-recursive-sum.py select_instructions --lines=17-19
 \begin{lstlisting}
-    movq %rcx, %rax
+    movq %rcx, %r10
     popq %rbp
-    jmp *%rax
+    jmp *%r10
 \end{lstlisting}
 The arguments are already in \code{rdi} and \code{rsi}, and the
 conclusion does not touch them. We do not jump to the conclusion
@@ -29188,15 +29256,15 @@ The \code{AllocateClosure} form becomes the instructions for
 \code{allocate} (section~\ref{sec:select-instructions-gc}) with the
 arity in the tag. If the arity is not zero, the tag has a bit set at
 position $57$ or above, so it does not fit in the 32-bit immediate of a
-\key{movq} to memory, and it goes through \code{rax}:
+\key{movq} to memory, and it goes through \code{r10}:
 {\if\edition\racketEd
 \begin{lstlisting}
    |$\itm{lhs}$| = (allocate-closure |$\itm{len}$| (Vector |$\itm{type} \ldots$|) |$\itm{arity}$|);
    |$\Longrightarrow$|
    movq free_ptr(%rip), |$p$|
    addq |$8(\itm{len}+1)$|, free_ptr(%rip)
-   movq $|$\itm{tag}$|, %rax
-   movq %rax, 0(|$p$|)
+   movq $|$\itm{tag}$|, %r10
+   movq %r10, 0(|$p$|)
    movq |$p$|, |$\itm{lhs}'$|
 \end{lstlisting}
 \fi}
@@ -29206,8 +29274,8 @@ position $57$ or above, so it does not fit in the 32-bit immediate of a
    |$\Longrightarrow$|
    movq free_ptr(%rip), |$p$|
    addq |$8(\itm{len}+1)$|, free_ptr(%rip)
-   movq $|$\itm{tag}$|, %rax
-   movq %rax, 0(|$p$|)
+   movq $|$\itm{tag}$|, %r10
+   movq %r10, 0(|$p$|)
    movq |$p$|, |$\itm{lhs}'$|
 \end{lstlisting}
 \fi}
@@ -29228,7 +29296,7 @@ the tag at offset $0$, the function pointer at offset $8$, and the
 values of \code{x} and \code{y} at offsets $16$ and $24$.
 \racket{Each \code{movq \$0} is the void result of a
   \code{vector-set!}.}\python{The box of \code{y} is on the root
-  stack, so it is stored through \code{rax}.}
+  stack, so it is stored through \code{r10}.}
 
 The \racket{\code{procedure-arity}}\python{\code{arity}} operation
 reads the tag of the closure. Then \key{sarq} shifts bits $57$ to $61$
@@ -29255,7 +29323,7 @@ come from bits $62$ and $63$ of the tag:
 \fi}
 Here $r$ is $e'$ if that is a register. Otherwise $e'$ is first moved
 into the register that computes the result, which is $\itm{lhs}'$, or
-\code{rax} if $\itm{lhs}'$ is on the stack, and then \code{rax} is
+\code{r10} if $\itm{lhs}'$ is on the stack, and then \code{r10} is
 moved to $\itm{lhs}'$.
 
 The right side of figure~\ref{fig:select-Llambda} shows the call
@@ -29297,8 +29365,8 @@ that follows.
 block.42:
     movq free_ptr(%rip), %rcx
     addq $32, free_ptr(%rip)
-    movq $144115188075855879, %rax
-    movq %rax, 0(%rcx)
+    movq $144115188075855879, %r10
+    movq %r10, 0(%rcx)
     movq %rbx, 8(%rcx)
     movq $0, %rbx
     movq %r12, 16(%rcx)
@@ -29345,12 +29413,12 @@ movq %rax, %rbx
 block.32:
     movq free_ptr(%rip), %rcx
     addq $32, free_ptr(%rip)
-    movq $144115188075856391, %rax
-    movq %rax, 0(%rcx)
+    movq $144115188075856391, %r10
+    movq %r10, 0(%rcx)
     movq %rbx, 8(%rcx)
     movq %r12, 16(%rcx)
-    movq -8(%r15), %rax
-    movq %rax, 24(%rcx)
+    movq -8(%r15), %r10
+    movq %r10, 24(%rcx)
     movq %rcx, %rax
     jmp fun.f.conclusion
 \end{lstlisting}
@@ -31927,7 +31995,7 @@ tmp.4 = valueof(tmp.3, tuple[Callable[[bottom,Any], Any]])
 \begin{lstlisting}
 %rdx = valueof(%rdx, tuple[Callable[[bottom,Any], Any]])
 \end{lstlisting}
-% listing: python dynamic x86 tests/dynamic/direct.py select_instructions --lines=119 --dedent=4
+% listing: python dynamic x86 tests/dynamic/direct.py select_instructions --lines=118 --dedent=4
 \begin{lstlisting}
 andq $-8, %rdx
 \end{lstlisting}
@@ -31954,7 +32022,7 @@ andq $-8, %rdx
 \if\edition\racketEd
 For \code{any-vector-length}, the scratch register \code{r11} holds
 the address of the tuple, and the tag and then the length are computed
-in $\itm{lhs}'$ (in \code{rax} if $\itm{lhs}'$ is in memory, which
+in $\itm{lhs}'$ (in \code{r10} if $\itm{lhs}'$ is in memory, which
 is then moved to $\itm{lhs}'$).
 \begin{lstlisting}
 (Assign |\itm{lhs}| (Prim 'any-vector-length (list |$e$|)))
@@ -34738,14 +34806,14 @@ Injecting a tuple proxy sets bit $63$ of the tag. As in
 section~\ref{sec:select-instructions-gc}, let $r$ be $e'_1$ if that is
 a register. If $e'_1$ is a stack location, we first move it into the
 scratch register \code{r11} and use \code{r11} as $r$. The bit is put
-in \code{rax} first, because the immediate operand of \code{orq} has
+in \code{r10} first, because the immediate operand of \code{orq} has
 only 32 bits.
 \if\edition\racketEd
 \begin{lstlisting}
 (Assign |$\itm{lhs}$| (Prim 'inject-proxy (list |$e_1$|)))
 |$\Rightarrow$|
-movq $|$(1 << 63)$|, %rax
-orq %rax, 0(|$r$|)
+movq $|$(1 << 63)$|, %r10
+orq %r10, 0(|$r$|)
 movq |$r$|, |$\itm{lhs'}$|
 \end{lstlisting}
 \fi
@@ -34753,14 +34821,14 @@ movq |$r$|, |$\itm{lhs'}$|
 \begin{lstlisting}
 Assign([|$\itm{lhs}$|], InjectTupleProxy(|$e_1$|))
 |$\Rightarrow$|
-movq $|$(1 << 63)$|, %rax
-orq %rax, 0(|$r$|)
+movq $|$(1 << 63)$|, %r10
+orq %r10, 0(|$r$|)
 movq |$r$|, |$\itm{lhs'}$|
 \end{lstlisting}
 \fi
 \if\edition\racketEd
 The translation of \code{proxy?} isolates bit $63$ of the tag. Here
-the result is computed in $\itm{lhs}'$ (in \code{rax} if
+the result is computed in $\itm{lhs}'$ (in \code{r10} if
 $\itm{lhs}'$ is in memory, which is then moved to $\itm{lhs}'$), and
 if $e'_1$ is not a register, it is moved into that register first and
 used as $r$.
@@ -34774,10 +34842,10 @@ andq $1, |$\itm{lhs'}$|
 \fi
 \if\edition\pythonEd
 The translation of \code{InjectListProxy} is the same, except that it
-moves $(1 \ll 63) \mid (1 \ll 62)$ into \code{rax}, to set both bits.
+moves $(1 \ll 63) \mid (1 \ll 62)$ into \code{r10}, to set both bits.
 The translation of \code{is\_array\_proxy} is the same as that of
 \code{is\_tuple\_proxy}, which isolates bit $63$ of the tag. Here
-the result is computed in $\itm{lhs}'$ (in \code{rax} if
+the result is computed in $\itm{lhs}'$ (in \code{r10} if
 $\itm{lhs}'$ is in memory, which is then moved to $\itm{lhs}'$), and
 if $e'_1$ is not a register, it is moved into that register first and
 used as $r$.
@@ -34887,16 +34955,15 @@ print( len(a) + 40 )
 %rdi = make_any(%rcx, 2)
 %rdi = %rdi
 %rax = any_len(%rdi)
-%rcx = %rax
+%rax = %rax
 \end{lstlisting}
 \compilesto
-% listing: python gradual x86 tests/gradual/any_len.py select_instructions --lines=64-68 --dedent=4
+% listing: python gradual x86 tests/gradual/any_len.py select_instructions --lines=64-67 --dedent=4
 \begin{lstlisting}
 movq %rcx, %rdi
 orq $2, %rdi
 andq $-8, %rdi
 callq proxy_vec_length
-movq %rax, %rcx
 \end{lstlisting}
 \end{transformation}
 \fi
@@ -34918,7 +34985,8 @@ movq %rax, %rcx
 \caption{A program (top) whose list, cast to \CANYTY{}, is an array
   proxy, so that \code{len(a)} calls \code{proxy\_vec\_length}. Register
   allocation places \code{a} in \code{rdi}, the register into which
-  \code{lower\_calls} moves it for the call, so that move needs no
+  \code{lower\_calls} moves it for the call, and the result of the call
+  in \code{rax}, where the call leaves it, so neither move needs an
   instruction (left). The translation by
   \code{select\_instructions} adds the tag $2$ to \code{a} and removes
   it again before the call (right).}
