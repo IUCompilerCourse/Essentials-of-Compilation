@@ -28,6 +28,8 @@ its text), followed by these, applied in order:
                     after the indentation replaced by spaces (assembly)
   --unparen         Python statements without the parentheses that
                     Python does not need
+  --rename=A:B,...  each name A (such as a register %rax) replaced by B,
+                    for a listing written once for all architectures
   --tokens          the listing was laid out by hand: compare it up to
                     whitespace (and Python line continuations)
 
@@ -281,6 +283,11 @@ def select(text, options):
                      else ' ' * int(arg) + l.strip().replace('\t', ' ') for l in lines]
         elif name == '--unparen':
             lines = [unparen(l) for l in lines]
+        elif name == '--rename':
+            for pair in arg.split(','):
+                a, _, b = pair.partition(':')
+                pat = re.compile(re.escape(a) + r'(?!\w)')
+                lines = [pat.sub(lambda m: b, l) for l in lines]
         elif name != '--tokens':
             raise ValueError('unknown option ' + o)
     return normalize(lines)
