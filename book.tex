@@ -44,7 +44,10 @@
 % Text for one architecture goes in an arch environment:
 %   \begin{arch}{riscv} ... \end{arch}
 % It is typeset if the architecture is listed in \architectures and
-% skipped otherwise. With an optional sectioning command, as in
+% skipped otherwise. Text for several architectures lists them, as in
+%   \begin{arch}{riscv,arm} ... \end{arch}
+% and is typeset if any of them is typeset; inside, \TargetArchs names
+% those of them that are typeset. With an optional sectioning command, as in
 %   \begin{arch}[subsection]{riscv} ... \end{arch}
 % it starts with a heading naming the architecture, when more than one
 % architecture is typeset. Put \begin{arch} and \end{arch} on lines of
@@ -52,8 +55,8 @@
 %
 % \ArchName is the name of the current architecture: that of the
 % enclosing arch environment, or else the first one listed.
-% \TargetArchs names the architectures of the text: "x86, RISC-V, or
-% ARM" in shared text when all three are typeset ("x86 or RISC-V" for
+% \TargetArchs names the architectures of the text: "x86, RISC-V, and
+% ARM" in shared text when all three are typeset ("RISC-V and ARM" for
 % two), "RISC-V" inside an arch environment for RISC-V.
 % \archref{label} refers to the current architecture's version of an
 % object: \ref{label} for x86, \ref{riscv-label} for RISC-V and
@@ -62,6 +65,8 @@
 % \archcitep{x86 key}{RISC-V key}{ARM key} cites the references of the
 % current architectures, such as their instruction set manuals, in one
 % \citep.
+% \ArchRegisterCounts gives the number of registers of each typeset
+% architecture: "16 on x86, 32 on RISC-V, and 31 on ARM".
 % \MultiArch{text} typesets the text only when more than one
 % architecture is typeset.
 % \ArchSubsectionRef{label} is "Section~\ref{label}" when more than one
@@ -93,18 +98,23 @@
 \newcommand{\XNameSS}[2]{\ifx\curlangarch\arch@any\textrm{assembly}\else
   \textrm{\ArchLang}^{#1}_{#2}\fi}
 % \arch@enum\cmd typesets \cmd{a} for each architecture a of
-% \arch@list, joined as "A", "A or B", or "A, B, or C".
+% \arch@list, joined as "A", "A and B", or "A, B, and C".
 \def\arch@enum#1{\expandafter\arch@enum@first\expandafter#1\arch@list,\@nil}
 \def\arch@enum@first#1#2,#3\@nil{#1{#2}%
   \ifx\relax#3\relax\else\arch@enum@second#1#3\@nil\fi}
 \def\arch@enum@second#1#2,#3\@nil{%
-  \ifx\relax#3\relax\space or #1{#2}%
+  \ifx\relax#3\relax\space and #1{#2}%
   \else, #1{#2}\arch@enum@rest#1#3\@nil\fi}
 \def\arch@enum@rest#1#2,#3\@nil{%
   \ifx\relax#3\relax, and #1{#2}%
   \else, #1{#2}\arch@enum@rest#1#3\@nil\fi}
 \def\arch@nameof#1{\csname arch@name@#1\endcsname}
 \newcommand{\TargetArchs}{\arch@enum\arch@nameof}
+\@namedef{arch@regs@x86}{16}
+\@namedef{arch@regs@riscv}{32}
+\@namedef{arch@regs@arm}{31}
+\def\arch@regsof#1{\csname arch@regs@#1\endcsname{} on \arch@nameof{#1}}
+\newcommand{\ArchRegisterCounts}{\arch@enum\arch@regsof}
 % \ArchLangNames{\LangXInt{}} names that language of each architecture:
 % "x86_Int, RISC_Int, or ARM_Int".
 \def\arch@langof#1{{\def\curlangarch{#1}\arch@langcmd}}
@@ -154,17 +164,21 @@
 % the Python edition's listings.
 \@namedef{arch@setup@arm}{\lstset{deletecomment=[l]\#}}
 \newenvironment{arch}[2][]{%
-  \arch@in{#2}{\architectures}%
+  % the architectures of #2 that are typeset, in the order of #2
+  \let\arch@sel\@empty
+  \@for\arch@x:=#2\do{\arch@in{\arch@x}{\architectures}%
+    \ifin@\edef\arch@sel{\ifx\arch@sel\@empty\else\arch@sel,\fi\arch@x}\fi}%
   \let\arch@end\ignorespacesafterend
-  \ifin@
-    \def\curarch{#2}%
-    \def\curlangarch{#2}%
-    \def\arch@list{#2}%
-    \csname arch@setup@#2\endcsname
-    \arch@heading{#1}{#2}%
-    \expandafter\ignorespaces
-  \else
+  \ifx\arch@sel\@empty
     \expandafter\arch@skip
+  \else
+    \let\arch@list\arch@sel
+    \edef\curarch{\expandafter\arch@first\arch@sel,\@nil}%
+    \edef\arch@tmp{\noexpand\in@{,}{\arch@sel}}\arch@tmp
+    \ifin@\let\curlangarch\arch@any\else\let\curlangarch\curarch\fi
+    \csname arch@setup@\curarch\endcsname
+    \arch@heading{#1}{\curarch}%
+    \expandafter\ignorespaces
   \fi}{\arch@end}
 % skip the body like the comment environment of the verbatim package,
 % but without its space-hack, which adds glue in horizontal mode
@@ -4125,8 +4139,8 @@ those that are specific to each architecture}:
 \fi}
 
 \item A program in \LangVar{} can have any number of variables,
-  whereas assembly code has a fixed number of registers and the
-  procedure call stack.
+  whereas assembly code has a fixed number of registers
+  (\ArchRegisterCounts) and the procedure call stack.
 {\if\edition\racketEd
 \item Variables in \LangVar{} can shadow other variables with the
   same name. In assembly code, registers have unique names, and memory
@@ -4139,23 +4153,16 @@ those that are specific to each architecture}:
   arithmetic operations take two arguments and produce a new value.
   An x86 instruction may have at most one memory-accessing argument.
   Furthermore, some x86 instructions place special restrictions on
-  their arguments. x86 has 16 registers.
+  their arguments.
 \end{arch}
-\begin{arch}{riscv}
-\item RISC-V arithmetic instructions have three register arguments,
-  the first one being the destination register. In contrast,
-  \LangVar{} arithmetic operations take two arguments and produce a
-  new value. A RISC-V arithmetic instruction cannot have a
-  memory-accessing argument, so a value in memory must first be loaded
-  into a register. RISC-V has 32 registers.
-\end{arch}
-\begin{arch}{arm}
-\item ARM arithmetic instructions have three arguments, the first one
-  being the destination register. In contrast, \LangVar{} arithmetic
-  operations take two arguments and produce a new value. An ARM
-  arithmetic instruction cannot have a memory-accessing argument, so a
-  value in memory must first be loaded into a register. ARM has 31
-  registers.
+\begin{arch}{riscv,arm}
+\item \TargetArchs{} arithmetic instructions have three arguments: the
+  destination register followed by two source registers, the second of
+  which can be an integer constant in some instructions. They cannot
+  access memory. Instead, separate load and store instructions move
+  values between memory and registers. Architectures like this are
+  called \emph{load-store architectures}.\index{subject}{load-store
+    architecture}
 \end{arch}
 \end{enumerate}
 
