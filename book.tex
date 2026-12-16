@@ -10135,7 +10135,7 @@ the support code.
       (let ([d 4])
         (+ (+ a b) (+ c d))))))
 \end{lstlisting}
-The three registers are \code{rsi}, \code{rdi}, and \code{rbx}, which
+The three registers are \code{rax}, \code{rdi}, and \code{rbx}, which
 get the colors $0$, $1$, and $2$, and color $3$ maps to a stack
 location. They include the callee-saved register \code{rbx}, so the
 example also shows how the prelude saves it and the conclusion
@@ -10150,7 +10150,7 @@ interfere with each other. At each step the uncolored ones among them
 are the most saturated, and they are equally saturated, so the
 allocator colors them in order of name. The coloring gives
 \code{a.1} and \code{tmp.5} color $0$, so they are assigned to
-\code{rsi}. It gives \code{b.2} and \code{tmp.6} color $1$, which is
+\code{rax}. It gives \code{b.2} and \code{tmp.6} color $1$, which is
 \code{rdi}, and \code{c.3} color $2$, which is \code{rbx}. When
 \code{d.4} comes last, colors $0$, $1$, and $2$ are taken by the other
 three, so it gets color $3$ and is spilled.
@@ -10158,8 +10158,10 @@ The prelude saves \code{rbx} at \code{-8(\%rbp)}, and the spilled
 variables must be placed lower on the stack than the saved
 callee-saved registers, so \code{d.4} is placed at
 \code{-16(\%rbp)}. For example, \code{a.1 = 1;} becomes
-\code{movq \$1, \%rsi} and \code{d.4 = 4;} becomes
-\code{movq \$4, -16(\%rbp)}.
+\code{movq \$1, \%rax} and \code{d.4 = 4;} becomes
+\code{movq \$4, -16(\%rbp)}. Because \code{tmp.5} is in \code{rax},
+the return register, the final addition becomes the single
+instruction \code{addq \%rdi, \%rax}.
 \fi
 \if\edition\pythonEd
 Figure~\ref{fig:running-example-x86} shows the x86 code generated for
@@ -10220,14 +10222,13 @@ main:
 	jmp start
 
 start:
-	movq	$1, %rsi
+	movq	$1, %rax
 	movq	$2, %rdi
 	movq	$3, %rbx
 	movq	$4, -16(%rbp)
-	addq	%rdi, %rsi
+	addq	%rdi, %rax
 	movq	%rbx, %rdi
 	addq	-16(%rbp), %rdi
-	movq	%rsi, %rax
 	addq	%rdi, %rax
 	jmp conclusion
 
@@ -10264,7 +10265,7 @@ main:
 \end{tcolorbox}
 \end{minipage}
 \caption{\racket{The x86 output for a program with four variables
-    live at the same time, limiting allocation to \code{rsi},
+    live at the same time, limiting allocation to \code{rax},
     \code{rdi}, and \code{rbx}.}\python{The x86 output from the running example
   (figure~\ref{fig:reg-eg}), limiting allocation to just \code{rbx}.}}
 \label{fig:running-example-x86}
@@ -10980,14 +10981,16 @@ sharing a home with \code{r} gives \code{negq p} followed by
 \code{subq r, p}.
 
 {\if\edition\pythonEd\pythonColor
-On x86, unlike RISC-V and ARM, the return register and the first
-argument register differ, so a value that one call returns and the
-next call takes as its argument needs a move, with or without move
-biasing. In the following program, the value read by
-\code{input\_int} becomes the argument of \code{print} after one
-addition.
+On x86, unlike RISC-V and ARM, the first argument register is not
+color $0$: color $0$ is the return register \code{rax}, and the first
+argument register \code{rdi} is color $1$. Without move biasing, the
+allocator gives a variable the lowest free color, so a variable whose value
+becomes the argument of a call often gets \code{rax}, and its value
+must then be moved to \code{rdi}. In the
+following program, the value of \code{x} becomes the argument of
+\code{print}.
 \begin{lstlisting}
-y = input_int()
+y = 32
 x = y + 10
 print(x)
 \end{lstlisting}
@@ -10996,18 +10999,17 @@ code that the register allocator described so far, without move
 biasing, produces for it is on the right (without the prelude and
 conclusion).
 \begin{transformation}
-% listing: python reg x86 'y = input_int()\nx = y + 10\nprint(x)' lower_calls --input=1,2 --unparen --dedent=2
+% listing: python reg x86 'y = 32\nx = y + 10\nprint(x)' lower_calls --unparen --dedent=2
 \begin{lstlisting}
-%rax = input_int()
-y = %rax
+y = 32
 x = y + 10
 %rdi = x
 print(%rdi)
 \end{lstlisting}
 \compilesto
-% listing: python reg x86 'y = input_int()\nx = y + 10\nprint(x)' select_instructions --input=1,2 --no-move-biasing --lines=5-8 --dedent=4
+% listing: python reg x86 'y = 32\nx = y + 10\nprint(x)' select_instructions --no-move-biasing --lines=5-8 --dedent=4
 \begin{lstlisting}
-callq read_int
+movq $32, %rax
 addq $10, %rax
 movq %rax, %rdi
 callq print_int
@@ -11015,29 +11017,27 @@ callq print_int
 \end{transformation}
 No two of \code{x}, \code{y}, and \code{\%rdi} interfere, so the
 allocator gives \code{x} and \code{y} the lowest color, $0$, which is
-\code{rax}. The move \code{y = \%rax} then disappears, but the move
-\code{\%rdi = x} remains.
-Here \code{y} is move related to \code{\%rax} and to
-\code{x}, and \code{x} is move related to \code{\%rdi}.
+\code{rax}, and the move \code{\%rdi = x} remains as a \code{movq}.
+Here \code{x} is move related to \code{y} and to \code{\%rdi}, and
+\code{y} is move related to \code{x}.
 With move biasing, the allocator first colors \code{x}, because
 \code{x} and \code{y} are equally saturated and \code{x} comes first
-by name. It is move related to \code{\%rdi}, whose color is $1$, so
-\code{x} gets color $1$. Then \code{y} is move related to \code{x}
-(color $1$) and to \code{\%rax} (color $0$), and it takes the smaller
-color, $0$. With \code{y} in \code{rax} and \code{x} in \code{rdi},
-the code becomes
-% listing: python reg x86 'y = input_int()\nx = y + 10\nprint(x)' select_instructions --input=1,2 --lines=5-8 --dedent=4
+by name. Of the locations that \code{x} is move related to, only
+\code{\%rdi} has a color, $1$, so \code{x} gets color $1$. Then
+\code{y} is move related to \code{x} (color $1$), so \code{y} also
+gets color $1$. With \code{x} and \code{y} in \code{rdi}, the move
+\code{\%rdi = x} needs no instruction, and the code becomes
+% listing: python reg x86 'y = 32\nx = y + 10\nprint(x)' select_instructions --lines=5-7 --dedent=4
 \begin{lstlisting}
-callq read_int
-movq %rax, %rdi
+movq $32, %rdi
 addq $10, %rdi
 callq print_int
 \end{lstlisting}
-The move now comes before the addition instead of after it, and the
-code is no shorter. No choice of homes avoids a \code{movq} here:
-with \code{y} in \code{rax} and \code{x} in \code{rdi}, the moves
-\code{y = \%rax} and \code{\%rdi = x} disappear, but
-\code{x = y + 10} needs one.
+which is one instruction shorter. Move biasing cannot remove the
+\code{movq} when the value comes from a call, as in
+\code{y = input\_int()}: the value arrives in \code{rax}, and it must
+end up in \code{rdi}, so the code needs a \code{movq} somewhere
+between the two calls, with or without move biasing.
 \fi}
 \end{arch}
 \begin{arch}[subsection]{riscv}
@@ -11099,14 +11099,15 @@ call print_int
 \end{center}
 
 {\if\edition\pythonEd\pythonColor
-A program in which the value read by \code{input\_int} becomes the
-argument of \code{print} after one addition, such as
-\code{y = input\_int()}, \code{x = y + 10}, \code{print(x)}, needs
-no move biasing on RISC-V, because the register \code{a0} is both the
-return register and the first argument register, and it is color $0$.
-So \code{x} and \code{y} are put in \code{a0} even without move
-biasing, and the code is \code{call read\_int},
-\code{addi a0, a0, 10}, \code{call print\_int}.
+A program in which a value becomes the argument of \code{print} after
+one addition, such as \code{y = 32}, \code{x = y + 10},
+\code{print(x)}, needs no move biasing on RISC-V, because the first
+argument register \code{a0} is color $0$. So \code{x} and \code{y}
+are put in \code{a0} even without move biasing, and the code is
+\code{li a0, 32}, \code{addi a0, a0, 10}, \code{call print\_int}.
+Because \code{a0} is also the return register, the same holds when
+the value comes from \code{y = input\_int()}: the code is
+\code{call read\_int}, \code{addi a0, a0, 10}, \code{call print\_int}.
 \fi}
 \end{arch}
 \begin{arch}[subsection]{arm}
@@ -11172,14 +11173,15 @@ bl print_int
 % --no-move-biasing).
 
 {\if\edition\pythonEd\pythonColor
-A program in which the value read by \code{input\_int} becomes the
-argument of \code{print} after one addition, such as
-\code{y = input\_int()}, \code{x = y + 10}, \code{print(x)}, needs
-no move biasing on ARM, because the register \code{x0} is both the
-return register and the first argument register, and it is color $0$.
-So \code{x} and \code{y} are put in \code{x0} even without move
-biasing, and the code is \code{bl read\_int},
-\code{add x0, x0, \#10}, \code{bl print\_int}.
+A program in which a value becomes the argument of \code{print} after
+one addition, such as \code{y = 32}, \code{x = y + 10},
+\code{print(x)}, needs no move biasing on ARM, because the first
+argument register \code{x0} is color $0$. So \code{x} and \code{y}
+are put in \code{x0} even without move biasing, and the code is
+\code{mov x0, \#32}, \code{add x0, x0, \#10}, \code{bl print\_int}.
+Because \code{x0} is also the return register, the same holds when
+the value comes from \code{y = input\_int()}: the code is
+\code{bl read\_int}, \code{add x0, x0, \#10}, \code{bl print\_int}.
 % Generated by python-compiler 3ea1774
 % (register_allocator_arm.RegisterAllocatorArm, --no-move-biasing).
 \fi}
@@ -17734,13 +17736,13 @@ cost and with eviction.
 % (run-tests.rkt --small-register-set --spill-costs tie|evict),
 % in the order the compiler prints the blocks.
 \begin{arch}[paragraph]{x86}
-The registers are \code{rsi}, \code{rdi}, and \code{rbx}. DSATUR
+The registers are \code{rax}, \code{rdi}, and \code{rbx}. DSATUR
 spills \code{b} and \code{t}, so the loop makes three memory accesses
 in each iteration: \code{addq \%rdi, -24(\%rbp)} reads and writes
 \code{t}, and \racket{\code{(set! s (+ s b))}}\python{\code{s = s + b}}
 reads \code{b}. Breaking ties by spill
 cost spills \code{a} and \code{t} instead, which leaves two accesses:
-\code{addq \%rsi, -24(\%rbp)} reads and writes \code{t}. With
+\code{addq \%rax, -24(\%rbp)} reads and writes \code{t}. With
 eviction, \code{t} gets \code{rbx}, \code{a} and \code{b} are spilled,
 and one access is left, the read of \code{b}.
 \if\edition\racketEd
@@ -17750,13 +17752,13 @@ DSATUR
 % listing: racket loop x86 '(let ([a (read)]) (let ([b (read)]) (let ([n (read)]) (let ([s 0]) (let ([t 0]) (begin (while (> n 0) (begin (set! t (+ t s)) (set! s (+ s b)) (set! n (- n 1)))) (+ (+ s t) (+ a b))))))))' select-instructions --small-register-set --blocks=loop.15,block.17 --drop=^(.align|$) --reindent=4
 \begin{lstlisting}
 loop.15:
-    cmpq $0, %rsi
+    cmpq $0, %rax
     jg block.17
     jmp block.16
 block.17:
     addq %rdi, -24(%rbp)
     addq -16(%rbp), %rdi
-    subq $1, %rsi
+    subq $1, %rax
     jmp loop.15
 \end{lstlisting}
 \end{minipage}
@@ -17770,8 +17772,8 @@ loop.15:
     jg block.17
     jmp block.16
 block.17:
-    addq %rsi, -24(%rbp)
-    addq %rbx, %rsi
+    addq %rax, -24(%rbp)
+    addq %rbx, %rax
     subq $1, %rdi
     jmp loop.15
 \end{lstlisting}
@@ -17786,8 +17788,8 @@ loop.15:
     jg block.17
     jmp block.16
 block.17:
-    addq %rsi, %rbx
-    addq -24(%rbp), %rsi
+    addq %rax, %rbx
+    addq -24(%rbp), %rax
     subq $1, %rdi
     jmp loop.15
 \end{lstlisting}
@@ -17803,10 +17805,10 @@ DSATUR
 block.3:
     addq %rdi, -24(%rbp)
     addq -16(%rbp), %rdi
-    subq $1, %rsi
+    subq $1, %rax
     jmp loop.2
 loop.2:
-    cmpq $0, %rsi
+    cmpq $0, %rax
     jg block.3
     jmp block.4
 \end{lstlisting}
@@ -17816,8 +17818,8 @@ loop.2:
 ties broken by spill cost
 \begin{lstlisting}
 block.3:
-    addq %rsi, -24(%rbp)
-    addq %rbx, %rsi
+    addq %rax, -24(%rbp)
+    addq %rbx, %rax
     subq $1, %rdi
     jmp loop.2
 loop.2:
@@ -17832,8 +17834,8 @@ with eviction
 % listing: python loop_ch x86 tests/loop/spill_costs.py select_instructions --small-register-set --blocks=block.3,loop.2 --drop=^(.align|$)
 \begin{lstlisting}
 block.3:
-    addq %rsi, %rbx
-    addq -24(%rbp), %rsi
+    addq %rax, %rbx
+    addq -24(%rbp), %rax
     subq $1, %rdi
     jmp loop.2
 loop.2:
@@ -18179,9 +18181,8 @@ in the queue is the pair of its saturation and its spill cost,
 compared lexicographically.
 
 \begin{arch}[paragraph]{x86}
-In the example, \code{a} and \code{b} interfere with \code{rax}, which
-the later calls to \racket{\code{read}}\python{\code{input\_int}} write, and with \code{rsi} and
-\code{rdi}, so they come first, both with saturation $3$.
+In the example, \code{a} and \code{b} interfere with \code{rax} and
+\code{rdi}, so they come first, both with saturation $2$.
 \end{arch}
 
 \begin{arch}[paragraph]{riscv}
